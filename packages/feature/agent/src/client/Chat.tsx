@@ -1323,6 +1323,9 @@ export function Chat({ tabId, initialCwd, initialSessionId, engine, planMode: pl
           // that runs commands, so it asks a shorter thing and the floor has
           // less to defend. `ephemeral` IS "this is the popup".
           compactPlaceholder={ephemeral}
+          // Cmd/Ctrl+W asks before closing a tab with an unsent message
+          // (composerDrafts.ts). The popup is no tab.
+          draftKey={ephemeral ? undefined : tabId}
         />
         {/* Atlassian / Skill Hub at a glance, under the composer
             (org-harness-sync §3.9). Hidden for a user with neither, and in the

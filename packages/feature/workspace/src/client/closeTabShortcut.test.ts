@@ -23,7 +23,9 @@ describe('Cmd/Ctrl+W — close the active tab', () => {
     // Swallow the browser default; close through the same ref indirection the
     // other shortcuts use, so the single stable listener never goes stale.
     expect(branch).toContain('e.preventDefault()');
-    expect(branch).toContain('closeTabRef.current(activeId)');
+    // It closes through the asking path (requestCloseTab), which closes through
+    // the ref indirection.
+    expect(branch).toContain('requestCloseTab(activeId)');
     expect(src).toContain('activeTabIdRef.current = activeTabId');
     expect(src).toContain('closeTabRef.current = closeTab');
     // And the branch sits inside the modifier-guarded listener (meta/ctrl only).
@@ -38,5 +40,45 @@ describe('Cmd/Ctrl+W — close the active tab', () => {
     expect(closer, 'closeTab was reshaped — re-point this guard').toBeDefined();
     expect(closer).toContain('newTabs.length === 0');
     expect(closer).toContain('publishTopic(Topics.GoHome');
+  });
+});
+
+describe('closing a tab with an unsent message asks first — Cmd/Ctrl+W and the × button (2026-11-30)', () => {
+  const src = read('TabManager.tsx');
+  const start = src.indexOf('const requestCloseTab = useCallback(');
+  const fn = src.slice(start, src.indexOf('}, []);', start));
+
+  it('closes straight away only when the composer holds nothing', () => {
+    expect(fn).toMatch(/if \(!hasComposerDraft\(tabId\)\) \{\s*closeTabRef\.current\(tabId\);\s*return;\s*\}/);
+  });
+
+  it('otherwise asks once, with Cancel focused, and closes only on yes', () => {
+    expect(fn).toContain('if (closeAskingRef.current) return;');
+    expect(fn).toContain("confirm(tr('tabBar.closeDraftMessage')");
+    expect(fn).toContain('focusCancel: true');
+    expect(fn).toMatch(/if \(agreed && tabsRef\.current\.some\(\(tab\) => tab\.id === tabId\)\) closeTabRef\.current\(tabId\);/);
+    expect(fn).toContain('closeAskingRef.current = false;');
+  });
+
+  it('both the shortcut and the tab bar close through it', () => {
+    const k = src.indexOf("if (e.key === 'w') {");
+    expect(src.slice(k, src.indexOf("if (e.key === 't') {", k))).toContain('requestCloseTab(activeId)');
+    expect(src).toContain('onCloseTab={requestCloseTab}');
+    expect(src).not.toContain('onCloseTab={closeTab}');
+  });
+
+  it('the dialog has its words in both languages', () => {
+    for (const lang of ['en', 'ko']) {
+      const dict = JSON.parse(readFileSync(join(CLIENT, `../../../../shared/i18n/locales/${lang}.json`), 'utf8'));
+      for (const k of ['closeDraftTitle', 'closeDraftMessage', 'closeDraftConfirm', 'closeDraftCancel']) {
+        expect(dict.tabBar[k], `${lang} tabBar.${k}`).toBeTruthy();
+      }
+    }
+  });
+
+  it('confirm() with focusCancel focuses Cancel and lets Enter cancel', () => {
+    const toast = readFileSync(join(CLIENT, '../../../../shared/ui/src/Toast.tsx'), 'utf8');
+    expect(toast).toContain('cleanup(!focusCancel);');
+    expect(toast).toContain('((focusCancel ? cancelBtn : confirmBtn) as HTMLButtonElement).focus();');
   });
 });

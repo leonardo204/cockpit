@@ -16,7 +16,7 @@ import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ProjectSessionsModal } from '@cockpit/feature-agent';
 import { ChatProvider } from '@cockpit/feature-agent';
-import { PanelPortalProvider, ResizeHandle, toast } from '@cockpit/shared-ui';
+import { PanelPortalProvider, ResizeHandle, confirm, toast } from '@cockpit/shared-ui';
 import { useTabState } from './useTabState';
 import { TabManagerTopBar } from './TabManagerTopBar';
 import { TabBar } from './TabBar';
@@ -36,7 +36,7 @@ import {
 } from './FileBrowserPanel';
 import { GitPanel } from './GitPanel';
 import { fetchProjects, saveFilesWidth as saveFilesWidthEffect } from './effect/projectClient';
-import { ChatPanel } from '@cockpit/feature-agent';
+import { ChatPanel, hasComposerDraft } from '@cockpit/feature-agent';
 import { insertFileRef, insertFileRefWhenReady } from '@cockpit/feature-agent';
 import { usePinnedSessions } from '@cockpit/feature-agent';
 import {
@@ -607,6 +607,38 @@ export function TabManager({ initialCwd, initialSessionId }: TabManagerProps) {
   // Cmd/Ctrl+T (open a new tab) reads through the same indirection.
   const handleNewTabRef = useRef(handleNewTab);
   handleNewTabRef.current = handleNewTab;
+  // Cmd/Ctrl+W on a tab whose composer holds an unsent message asks first
+  // (2026-11-30 field report: a half-typed message lost to a stray Cmd+W).
+  // The ref keeps a second press from stacking a second dialog.
+  const closeAskingRef = useRef(false);
+  const tRef = useRef(t);
+  tRef.current = t;
+  // CLOSE A TAB, ASKING FIRST WHEN ITS COMPOSER HOLDS AN UNSENT MESSAGE — the
+  // one path for Cmd/Ctrl+W and the tab's × button (2026-11-30). Cancel is
+  // focused, so a reflexive Enter or another Cmd+W keeps the tab and the
+  // message. Stable (reads only refs), so the keydown listener can hold it.
+  const requestCloseTab = useCallback((tabId: string) => {
+    if (!hasComposerDraft(tabId)) {
+      closeTabRef.current(tabId);
+      return;
+    }
+    if (closeAskingRef.current) return;
+    closeAskingRef.current = true;
+    const tr = tRef.current;
+    void confirm(tr('tabBar.closeDraftMessage'), {
+      title: tr('tabBar.closeDraftTitle'),
+      confirmText: tr('tabBar.closeDraftConfirm'),
+      cancelText: tr('tabBar.closeDraftCancel'),
+      danger: true,
+      focusCancel: true,
+    })
+      .then((agreed) => {
+        if (agreed && tabsRef.current.some((tab) => tab.id === tabId)) closeTabRef.current(tabId);
+      })
+      .finally(() => {
+        closeAskingRef.current = false;
+      });
+  }, []);
 
   // Global keyboard shortcuts for the chat host. This listener lives on the
   // project iframe's own window (the same window the tab UI renders into), so
@@ -632,7 +664,8 @@ export function TabManager({ initialCwd, initialSessionId }: TabManagerProps) {
       if (e.key === 'w') {
         e.preventDefault();
         const activeId = activeTabIdRef.current;
-        if (activeId) closeTabRef.current(activeId);
+        // Asks first when the composer holds an unsent message.
+        if (activeId) requestCloseTab(activeId);
         return;
       }
       // Cmd/Ctrl+T → open a NEW tab, the mirror of the Cmd/Ctrl+W above and the
@@ -664,7 +697,7 @@ export function TabManager({ initialCwd, initialSessionId }: TabManagerProps) {
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, []);
+  }, [requestCloseTab]);
 
   // Listen for messages from the parent window (used by Workspace to switch sessions)
   useEffect(() => {
@@ -782,7 +815,7 @@ export function TabManager({ initialCwd, initialSessionId }: TabManagerProps) {
                 onRenameCommit={commitRename}
                 onRenameCancel={() => setRenamingTabId(null)}
                 onSwitchTab={switchTab}
-                onCloseTab={closeTab}
+                onCloseTab={requestCloseTab}
                 onNewTab={handleNewTab}
                 onOpenProjectSessions={initialCwd ? () => setIsProjectSessionsOpen(true) : undefined}
                 onDragStart={handleTabDragStart}

@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useLayoutEffect, useRef, KeyboardEvent, ClipboardEvent, ChangeEvent, DragEvent, useCallback, useMemo, memo } from 'react';
+import { isComposerDraft, setComposerDraft } from './composerDrafts';
 import type { ImageInfo, ImageMediaType, ChatEngine } from './types';
 import { toast } from '@cockpit/shared-ui';
 import { useTranslation } from 'react-i18next';
@@ -207,6 +208,10 @@ interface ChatInputProps {
    *  that the floor which keeps it unclipped is itself what squeezes the
    *  transcript. Set by the popup, which is one question and not a session. */
   compactPlaceholder?: boolean;
+  /** The tab this composer belongs to. While it holds an unsent message the
+   *  tab host asks before Cmd/Ctrl+W closes the tab (composerDrafts.ts).
+   *  Omitted in the selection popup, which is no tab. */
+  draftKey?: string;
 }
 
 /** A row the palette can show: a harness command, a naby agent, or a file/folder
@@ -222,7 +227,7 @@ const GROWTH_GLYPH: Record<'egg' | 'larva' | 'pupa' | 'butterfly', string> = {
   butterfly: '🦋',
 };
 
-export const ChatInput = memo(function ChatInput({ onSend, disabled, running, onQueue, restoreDraft, cwd, isActive = true, engine: _engine, history = EMPTY_COMPOSER_HISTORY, onShowUserMessages, onOpenNote, onCreateScheduledTask, composerViewport, compactPlaceholder }: ChatInputProps) {
+export const ChatInput = memo(function ChatInput({ onSend, disabled, running, onQueue, restoreDraft, cwd, isActive = true, engine: _engine, history = EMPTY_COMPOSER_HISTORY, onShowUserMessages, onOpenNote, onCreateScheduledTask, composerViewport, compactPlaceholder, draftKey }: ChatInputProps) {
   const { t } = useTranslation();
   // multi-agent-chat R6.3: the `@` palette puts this conversation's participants
   // first and greys registered ones that are not in it.
@@ -232,6 +237,17 @@ export const ChatInput = memo(function ChatInput({ onSend, disabled, running, on
   // Caret offset into `input`; drives line-aware command autocomplete.
   const [caret, setCaret] = useState(0);
   const [images, setImages] = useState<ImageInfo[]>([]);
+  // Tell the tab host whether this composer holds an unsent message, so
+  // Cmd/Ctrl+W asks before closing the tab (composerDrafts.ts, 2026-11-30).
+  const holdsDraft = isComposerDraft(input, images.length);
+  useEffect(() => {
+    if (!draftKey) return;
+    setComposerDraft(draftKey, holdsDraft);
+  }, [draftKey, holdsDraft]);
+  useEffect(() => {
+    if (!draftKey) return;
+    return () => setComposerDraft(draftKey, false);
+  }, [draftKey]);
   const [commands, setCommands] = useState<CommandInfo[]>([]);
   const [showScheduler, setShowScheduler] = useState(false);
   const [selectedIndex, setSelectedIndex] = useState(0);

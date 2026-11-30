@@ -87,7 +87,11 @@ describe('tab host — a document tab has no chat-only menu', () => {
   it('still lets a document tab be closed', () => {
     // The ✕ on the tab and Cmd/Ctrl+W both bypass the menu, so refusing the menu
     // must not strand the tab.
-    expect(MANAGER).toContain('onCloseTab={closeTab}');
+    // Since 2026-11-30 the ✕ goes through requestCloseTab, which asks only
+    // when a composer holds an unsent message; a document tab has none, so it
+    // closes straight away.
+    expect(MANAGER).toContain('onCloseTab={requestCloseTab}');
+    expect(MANAGER).toMatch(/if \(!hasComposerDraft\(tabId\)\) \{\s*closeTabRef\.current\(tabId\);/);
   });
 });
 

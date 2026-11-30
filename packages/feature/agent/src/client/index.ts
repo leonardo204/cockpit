@@ -4,6 +4,7 @@
 export { Chat } from './Chat';
 export { ChatPanel } from './ChatPanel';
 export { ChatInput } from './ChatInput';
+export { hasComposerDraft } from './composerDrafts';
 // The file-browser panel (workspace) inserts a path reference into the active
 // chat input through this same-window channel.
 export {

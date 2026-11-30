@@ -43,12 +43,17 @@ export function confirm(message: string, options?: {
   confirmText?: string;
   cancelText?: string;
   danger?: boolean;
+  /** Focus Cancel instead of the confirm button, and let Enter cancel: for a
+   *  question asked to stop an accident (closing a tab with an unsent message),
+   *  where a reflexive Enter must not go through with it. */
+  focusCancel?: boolean;
 }): Promise<boolean> {
   const {
     title = i18n.t('confirm.title', { defaultValue: 'Confirm' }),
     confirmText = i18n.t('confirm.ok', { defaultValue: 'OK' }),
     cancelText = i18n.t('confirm.cancel', { defaultValue: 'Cancel' }),
     danger = false,
+    focusCancel = false,
   } = options || {};
 
   return new Promise((resolve) => {
@@ -77,8 +82,9 @@ export function confirm(message: string, options?: {
         cleanup(false);
       } else if (e.key === 'Enter') {
         e.stopPropagation();
+        e.preventDefault();
         document.removeEventListener('keydown', handleKey, true);
-        cleanup(true);
+        cleanup(!focusCancel);
       }
     };
     document.addEventListener('keydown', handleKey, true);
@@ -121,8 +127,8 @@ export function confirm(message: string, options?: {
 
     document.body.appendChild(overlay);
 
-    // Auto-focus the confirm button
-    (confirmBtn as HTMLButtonElement).focus();
+    // Auto-focus the confirm button (or Cancel, when the question guards an accident)
+    ((focusCancel ? cancelBtn : confirmBtn) as HTMLButtonElement).focus();
   });
 }
 

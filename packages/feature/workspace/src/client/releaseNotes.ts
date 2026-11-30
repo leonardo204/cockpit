@@ -85,6 +85,24 @@
  * the list is as long as this file lets it be.
  */
 export const RELEASE_NOTES_MARKDOWN = `
+## 1.48.33 — 2026-11-30
+
+### en
+
+Closing a tab no longer throws away a message you are still writing.
+
+**Improved**
+
+- **A warning before closing a tab with an unsent message.** If the message box still holds text or an image you have not sent, closing the tab with Cmd+W (Ctrl+W on Windows and Linux) or its × button first asks whether to close it. "Keep writing" is the default, so pressing Enter or Esc keeps the tab and your message. A tab with an empty message box closes right away, as before.
+
+### ko
+
+작성 중인 메시지가 있는 탭을 실수로 닫아 내용을 잃는 일이 없어져요.
+
+**나아진 것**
+
+- **보내지 않은 메시지가 있으면 탭을 닫기 전에 물어봐요.** 입력창에 아직 보내지 않은 글이나 이미지가 있을 때 Cmd+W(Windows와 Linux는 Ctrl+W)나 탭의 × 버튼으로 닫으면 먼저 확인창이 떠요. 기본 선택은 "계속 쓰기"라서 Enter나 Esc를 누르면 탭과 메시지가 그대로 남아요. 입력창이 비어 있으면 지금처럼 바로 닫혀요.
+
 ## 1.48.32 — 2026-11-27
 
 ### en
