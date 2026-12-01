@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { hasComposerDraft, isComposerDraft, setComposerDraft } from './composerDrafts';
+import { hasComposerDraft, hasSessionWork, isComposerDraft, setComposerDraft, setSessionWork } from './composerDrafts';
 
 /**
  * CMD/CTRL+W ASKS BEFORE CLOSING A TAB WITH AN UNSENT MESSAGE (2026-11-30).
@@ -42,5 +42,22 @@ describe('the composer reports it (source facts)', () => {
 
   it("a tab's chat keys it by the tab id; the selection popup (no tab) does not report", () => {
     expect(chat).toContain('draftKey={ephemeral ? undefined : tabId}');
+  });
+});
+
+describe('the session-work registry (2026-12-01)', () => {
+  it('a tab holds work only while it says so; tabs are independent', () => {
+    expect(hasSessionWork('w1')).toBe(false);
+    setSessionWork('w1', true);
+    expect(hasSessionWork('w1')).toBe(true);
+    expect(hasSessionWork('w2')).toBe(false);
+    setSessionWork('w1', false);
+    expect(hasSessionWork('w1')).toBe(false);
+  });
+
+  it('no tab id is never work', () => {
+    expect(hasSessionWork(undefined)).toBe(false);
+    expect(hasSessionWork(null)).toBe(false);
+    expect(hasSessionWork('')).toBe(false);
   });
 });

@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useCallback, useMemo, useRef, useEffect } from 'react';
+import { setSessionWork } from './composerDrafts';
 import { reconcileTurnLimit } from './reconcileWindow';
 import { ClipboardList } from 'lucide-react';
 import { toast } from '@cockpit/shared-ui';
@@ -178,6 +179,19 @@ export function Chat({ tabId, initialCwd, initialSessionId, engine, planMode: pl
   // the render it needs (reconcileWindow.ts).
   const messagesRef = useRef(messages);
   messagesRef.current = messages;
+  // Tell the tab host whether this tab holds a conversation, so closing it asks
+  // first (composerDrafts.ts, 2026-12-01). The popup is no tab.
+  // A system notice alone (an engine switch, a sign-in card) is not work.
+  const holdsWork = messages.some((m) => m.role !== 'system');
+  const workKey = ephemeral ? undefined : tabId;
+  useEffect(() => {
+    if (!workKey) return;
+    setSessionWork(workKey, holdsWork);
+  }, [workKey, holdsWork]);
+  useEffect(() => {
+    if (!workKey) return;
+    return () => setSessionWork(workKey, false);
+  }, [workKey]);
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [isHovered, setIsHovered] = useState(false);
   const [isProjectSessionsOpen, setIsProjectSessionsOpen] = useState(false);

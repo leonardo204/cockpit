@@ -30,3 +30,25 @@ export function setComposerDraft(tabId: string, has: boolean): void {
 export function isComposerDraft(text: string, imageCount: number): boolean {
   return text.trim().length > 0 || imageCount > 0;
 }
+
+// WHICH TABS HOLD A CONVERSATION (2026-12-01).
+//
+// Field request: "세션 내에 작업한 내역이 있으면 경고창을 띄워주세요. 입력 텍스트가
+// 없더라도 실수 방지가 필요해보입니다." So a tab whose chat shows any message — a
+// new session that has been used, or a past session opened in it — asks before
+// closing too. Only a fresh, untouched session closes silently. Same shape and
+// same reason as the draft set above: the chat owns its messages, the tab host
+// only needs a yes/no at the moment of closing.
+
+const withWork = new Set<string>();
+
+/** Does this tab's chat hold any message (work done in the session)? */
+export function hasSessionWork(tabId: string | undefined | null): boolean {
+  return !!tabId && withWork.has(tabId);
+}
+
+/** Called by the chat whenever whether it holds messages changes. */
+export function setSessionWork(tabId: string, has: boolean): void {
+  if (has) withWork.add(tabId);
+  else withWork.delete(tabId);
+}

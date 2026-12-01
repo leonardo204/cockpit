@@ -36,7 +36,7 @@ import {
 } from './FileBrowserPanel';
 import { GitPanel } from './GitPanel';
 import { fetchProjects, saveFilesWidth as saveFilesWidthEffect } from './effect/projectClient';
-import { ChatPanel, hasComposerDraft } from '@cockpit/feature-agent';
+import { ChatPanel, hasComposerDraft, hasSessionWork } from '@cockpit/feature-agent';
 import { insertFileRef, insertFileRefWhenReady } from '@cockpit/feature-agent';
 import { usePinnedSessions } from '@cockpit/feature-agent';
 import {
@@ -613,22 +613,27 @@ export function TabManager({ initialCwd, initialSessionId }: TabManagerProps) {
   const closeAskingRef = useRef(false);
   const tRef = useRef(t);
   tRef.current = t;
-  // CLOSE A TAB, ASKING FIRST WHEN ITS COMPOSER HOLDS AN UNSENT MESSAGE — the
-  // one path for Cmd/Ctrl+W and the tab's × button (2026-11-30). Cancel is
-  // focused, so a reflexive Enter or another Cmd+W keeps the tab and the
-  // message. Stable (reads only refs), so the keydown listener can hold it.
+  // CLOSE A TAB, ASKING FIRST WHEN IT HOLDS SOMETHING — an unsent message in the
+  // composer (2026-11-30) or any work in the session (2026-12-01). Only a fresh,
+  // untouched session closes silently. The one path for Cmd/Ctrl+W and the
+  // tab's × button. Cancel is focused, so a reflexive Enter or another Cmd+W
+  // keeps the tab. Stable (reads only refs), so the keydown listener can hold it.
   const requestCloseTab = useCallback((tabId: string) => {
-    if (!hasComposerDraft(tabId)) {
+    const draft = hasComposerDraft(tabId);
+    if (!draft && !hasSessionWork(tabId)) {
       closeTabRef.current(tabId);
       return;
     }
     if (closeAskingRef.current) return;
     closeAskingRef.current = true;
     const tr = tRef.current;
-    void confirm(tr('tabBar.closeDraftMessage'), {
-      title: tr('tabBar.closeDraftTitle'),
-      confirmText: tr('tabBar.closeDraftConfirm'),
-      cancelText: tr('tabBar.closeDraftCancel'),
+    // An unsent message is the bigger loss (it is gone for good), so its words
+    // win; otherwise the session's own (it stays in the session list).
+    const k = draft ? 'closeDraft' : 'closeWork';
+    void confirm(tr(`tabBar.${k}Message`), {
+      title: tr(`tabBar.${k}Title`),
+      confirmText: tr(`tabBar.${k}Confirm`),
+      cancelText: tr(`tabBar.${k}Cancel`),
       danger: true,
       focusCancel: true,
     })

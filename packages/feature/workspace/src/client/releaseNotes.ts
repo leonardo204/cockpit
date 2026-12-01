@@ -85,6 +85,24 @@
  * the list is as long as this file lets it be.
  */
 export const RELEASE_NOTES_MARKDOWN = `
+## 1.48.35 — 2026-12-01
+
+### en
+
+Closing a tab that holds a conversation now asks first, so a stray Cmd+W does not close a session you were working in.
+
+**Improved**
+
+- **A warning before closing a tab with work in its session.** If the tab's session has any conversation, whether you just used it or opened a past session in it, closing the tab with Cmd+W (Ctrl+W on Windows and Linux) or its × button first asks whether to close it. Closing the tab does not delete the session; you can open it again from the session list. "Cancel" is the default, so pressing Enter or Esc keeps the tab. An unsent message in the message box still shows its own warning, as before. Only a new session with nothing in it closes right away.
+
+### ko
+
+대화가 있는 탭을 닫으면 먼저 물어봐요. Cmd+W를 잘못 눌러 작업하던 세션이 닫히는 일이 없어져요.
+
+**나아진 것**
+
+- **작업한 내역이 있는 세션 탭을 닫기 전에 물어봐요.** 방금 대화한 세션이든 지난 세션을 연 탭이든, 대화가 하나라도 있으면 Cmd+W(Windows와 Linux는 Ctrl+W)나 탭의 × 버튼으로 닫을 때 먼저 확인창이 떠요. 탭을 닫아도 세션은 지워지지 않고 세션 목록에서 다시 열 수 있어요. 기본 선택은 "취소"라서 Enter나 Esc를 누르면 탭이 그대로 남아요. 입력창에 보내지 않은 메시지가 있으면 지금처럼 그 내용을 알리는 확인창이 떠요. 아무것도 하지 않은 새 세션만 바로 닫혀요.
+
 ## 1.48.34 — 2026-12-01
 
 ### en
