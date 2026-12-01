@@ -298,6 +298,73 @@ describe('naby engine — participant round', () => {
     expect(delegate).toMatchObject({ routing: { decision: 'hub-mention', targetName: tr.name } });
   });
 
+  it('R3.10 (2026-12-01): a hand-off that opens the message AFTER a tool call still opens the turn', async () => {
+    // Field case: naby said a line, ran a tool, then wrote `@aside …` as a new
+    // message. The two messages were glued back to back, `@aside` was no longer
+    // at a line start, and the round ended with no hand-off.
+    const store = getStore();
+    const tr = participant();
+    const { sessionId } = store.createSession('', 'round');
+    store.putSessionParticipant(sessionId, tr.id, { status: 'active', addedBy: 'user' });
+    const usage = {
+      inputTokens: { total: 100, noCache: 100, cacheRead: 0, cacheWrite: 0 },
+      outputTokens: { total: 5, text: 5, reasoning: 0 },
+    };
+    const kinds: string[] = [];
+    let nabyStep = 0;
+    const model = {
+      specificationVersion: 'v4' as const,
+      provider: 'mock',
+      modelId: 'claude-sonnet-4-5',
+      supportedUrls: {},
+      async doGenerate(options: { prompt: unknown }) {
+        const prompt = options.prompt as { role: string; content: unknown }[];
+        const sys = prompt.find((m) => m.role === 'system');
+        const system = sys && typeof sys.content === 'string' ? sys.content : '';
+        const reply = (text: string) => ({
+          content: [{ type: 'text' as const, text }],
+          finishReason: { unified: 'stop' as const, raw: 'end_turn' },
+          usage,
+          warnings: [] as never[],
+        });
+        if (system.includes('Decide who should respond')) {
+          kinds.push('route');
+          return reply(kinds.filter((k) => k === 'route').length === 1 ? '{"action":"answer","reason":"mine"}' : '{"action":"end","reason":"done"}');
+        }
+        if (/You are @\S+ \(/.test(system)) {
+          kinds.push('participant');
+          return reply('신청했어요.');
+        }
+        kinds.push('naby');
+        nabyStep += 1;
+        if (nabyStep === 1) {
+          return {
+            content: [
+              { type: 'text' as const, text: '목록을 뽑아 넘기겠습니다.' },
+              { type: 'tool-call' as const, toolCallId: 'c1', toolName: 'echo_note', input: JSON.stringify({ text: 'hi' }) },
+            ],
+            finishReason: { unified: 'tool-calls' as const, raw: 'tool_use' },
+            usage,
+            warnings: [] as never[],
+          };
+        }
+        if (nabyStep === 2) return reply(`@${tr.name} DNS 신청은 이 양식으로 해 주세요.`);
+        return reply('신청까지 끝났어요.');
+      },
+      async doStream() {
+        throw new Error('not used');
+      },
+    };
+    const spec = createNabySpec({ resolveModel: once(model as never) });
+    const { ctx, events } = harness(sessionId, 'DNS 신청 좀 챙겨줘');
+    await spec.runner.run(ctx);
+    expect(kinds).toContain('participant');
+    const delegate = events.find((e) => e.subtype === 'routing' && (e.routing as { kind: string }).kind === 'delegate');
+    expect(delegate).toMatchObject({ routing: { decision: 'hub-mention', targetName: tr.name } });
+    const handoff = store.getMessages(sessionId).find((r) => r.role === 'user' && r.routing?.reason === 'hub-mention');
+    expect(handoff).toMatchObject({ content: `@${tr.name} DNS 신청은 이 양식으로 해 주세요.` });
+  });
+
   it('§8.15 (2026-11-26): a repeated hand-off still goes out; naby reads the repetition hint and decides', async () => {
     const store = getStore();
     const tr = participant();

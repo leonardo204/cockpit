@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { planTextRender } from './textRender';
+import { appendAssistantBlock, planTextRender } from './textRender';
 
 describe('planTextRender — the same words must not appear twice', () => {
   it('a streaming message: deltas render, the complete event only accumulates', () => {
@@ -40,5 +40,24 @@ describe('planTextRender — the same words must not appear twice', () => {
     for (const saw of [false, true]) {
       expect(planTextRender(true, saw).accumulate).toBe(false);
     }
+  });
+});
+
+describe('appendAssistantBlock — each complete message is its own paragraph', () => {
+  it('a second message starts on its own line, so a line-start @name stays at a line start', () => {
+    expect(appendAssistantBlock('', '정리합니다.')).toBe('정리합니다.');
+    expect(appendAssistantBlock('정리합니다.', '@aside 사용자 요청입니다.')).toBe('정리합니다.\n\n@aside 사용자 요청입니다.');
+  });
+
+  it('existing newlines count toward the break — never more than one blank line is added', () => {
+    expect(appendAssistantBlock('a\n', 'b')).toBe('a\n\nb');
+    expect(appendAssistantBlock('a', '\nb')).toBe('a\n\nb');
+    expect(appendAssistantBlock('a\n\n', 'b')).toBe('a\n\nb');
+    expect(appendAssistantBlock('a\n\n\n', 'b')).toBe('a\n\n\nb');
+  });
+
+  it('an empty side changes nothing', () => {
+    expect(appendAssistantBlock('a', '')).toBe('a');
+    expect(appendAssistantBlock('', '')).toBe('');
   });
 });

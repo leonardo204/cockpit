@@ -264,7 +264,7 @@ import {
 import { createVoicePort } from '../lib/voice';
 import type { JudgeBackend } from '../lib/reflection';
 import { runNestedTurn } from '../lib/delegation';
-import { planTextRender } from './textRender';
+import { appendAssistantBlock, planTextRender } from './textRender';
 import {
   canCheckIn,
   checkinInstruction,
@@ -3599,10 +3599,11 @@ export function createNabySpec(deps: NabyEngineDeps = {}): EngineSpec {
                     break;
                   }
                   if (plan.accumulate) {
-                    assistantText += ev.text;
+                    // One message per paragraph — see `appendAssistantBlock`.
+                    assistantText = appendAssistantBlock(assistantText, ev.text);
                     // Per-step copy: the stop decision looks for the done marker in
                     // THIS step's words, not in something the agent said earlier.
-                    stepText += ev.text;
+                    stepText = appendAssistantBlock(stepText, ev.text);
                     turns += 1;
                   }
                   if (plan.render) {

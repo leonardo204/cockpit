@@ -85,6 +85,24 @@
  * the list is as long as this file lets it be.
  */
 export const RELEASE_NOTES_MARKDOWN = `
+## 1.48.34 — 2026-12-01
+
+### en
+
+When naby hands work to a participant right after using a tool, the participant now takes it.
+
+**Fixed**
+
+- **A hand-off written after a tool call now reaches the participant.** If naby said a line, used a tool, and then started a new message with \`@name\`, the participant never got a turn, although the message on screen began with \`@name\`. naby's messages in one turn were joined without a line break before the hand-off was read, so \`@name\` was no longer at the start of a line. Each message now starts on its own line. The same fix applies when a participant asks naby back with \`@naby\` after using a tool.
+
+### ko
+
+naby가 도구를 쓴 뒤 대화 참가자에게 일을 넘기면 이제 참가자가 그 일을 받아요.
+
+**고친 것**
+
+- **도구를 쓴 뒤에 넘긴 일이 참가자에게 전달돼요.** naby가 한 줄 말하고 도구를 쓴 다음 새 메시지를 \`@이름\`으로 시작하면, 화면에는 \`@이름\`이 맨 앞에 보이는데도 그 참가자는 차례를 받지 못했어요. 한 턴의 메시지를 줄바꿈 없이 이어붙인 뒤 넘길 대상을 찾아서, \`@이름\`이 줄 맨 앞이 아니게 됐기 때문이에요. 이제 메시지마다 새 줄에서 시작해요. 참가자가 도구를 쓴 뒤 \`@naby\`로 되묻는 경우도 같이 고쳐졌어요.
+
 ## 1.48.33 — 2026-11-30
 
 ### en
