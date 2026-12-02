@@ -32,6 +32,8 @@ import { useParticipants } from './ParticipantsContext';
 import { RoutingChip } from './RoutingChip';
 import { ParticipantAvatar } from './ParticipantAvatar';
 import { resolveSpeaker, type ResolvedSpeaker } from './participants';
+import { splitAttachedFiles } from '../shared/attachedFiles';
+import { AttachedFileChips } from './AttachedFileChips';
 
 // Migrated from src/components/project/MessageBubble.tsx.
 
@@ -410,6 +412,14 @@ export const MessageBubble = memo(function MessageBubble({ message, cwd, session
   const [showEventDetail, setShowEventDetail] = useState(false);
   const isUser = message.role === 'user';
   const hasImages = message.images && message.images.length > 0;
+  // A user message's attached files (specs/chat-file-attachments.md §3.6): the
+  // block is taken off the text and drawn as chips where images sit.
+  const attached = useMemo(
+    () => (isUser && message.content ? splitAttachedFiles(message.content) : null),
+    [isUser, message.content],
+  );
+  const shownText = attached && attached.files.length > 0 ? attached.body : message.content;
+  const hasFiles = !!attached && attached.files.length > 0;
 
   // Last TodoWrite call
   const lastTodoWrite = useMemo(() => {
@@ -582,11 +592,11 @@ export const MessageBubble = memo(function MessageBubble({ message, cwd, session
   );
 
   const handleCopy = useCallback(() => {
-    if (message.content) {
-      navigator.clipboard.writeText(message.content);
+    if (shownText || message.content) {
+      navigator.clipboard.writeText(shownText || message.content);
       toast(t('toast.copiedMessage'));
     }
-  }, [message.content, t]);
+  }, [shownText, message.content, t]);
 
   // RESEND sends the message AGAIN, verbatim — a new turn with the same text
   // (and images), not a rewrite of history. The common case it serves: the run
@@ -670,8 +680,10 @@ export const MessageBubble = memo(function MessageBubble({ message, cwd, session
 
   // Attachments. Drawn at the TOP of the turn's first balloon, where they always
   // were — they came with the message, not with whatever it ended on.
-  const imagesBlock = hasImages ? (
-    <div className={`flex flex-wrap gap-2 ${message.content ? 'mb-2' : ''}`}>
+  const imagesBlock = hasImages || hasFiles ? (
+    <div className={`flex flex-col gap-2 ${shownText ? 'mb-2' : ''}`}>
+      {hasImages && (
+    <div className="flex flex-wrap gap-2">
       {message.images!.map((image, index) => (
         <div
           key={index}
@@ -685,6 +697,9 @@ export const MessageBubble = memo(function MessageBubble({ message, cwd, session
           />
         </div>
       ))}
+    </div>
+      )}
+      {hasFiles && <AttachedFileChips files={attached!.files} />}
     </div>
   ) : undefined;
 
@@ -1027,7 +1042,7 @@ export const MessageBubble = memo(function MessageBubble({ message, cwd, session
             somewhere. Above the machinery, exactly where it always sat. */}
         {showLegacyBubble && (
           <MessageBalloon
-            text={message.content}
+            text={shownText}
             isUser={isUser}
             speakerColor={isUser ? undefined : speaker?.color}
             isStreaming={!isUser && !!message.isStreaming}

@@ -13,6 +13,7 @@
  * stable (CLAUDE.md, React Performance Conventions).
  */
 
+import { attachedFileName, splitAttachedFiles } from '../shared/attachedFiles';
 import { memo, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pencil, Trash2, Clock } from 'lucide-react';
@@ -44,7 +45,7 @@ const QueuedMessageRow = memo(function QueuedMessageRow({
     >
       <div className="min-w-0 flex-1">
         {item.content ? (
-          <p className="line-clamp-2 whitespace-pre-wrap break-words text-foreground">{item.content}</p>
+          <p className="line-clamp-2 whitespace-pre-wrap break-words text-foreground">{queuedPreview(item.content)}</p>
         ) : null}
         {imageCount > 0 ? (
           <p className="mt-0.5 text-xs text-muted-foreground" data-testid="queued-message-images">
@@ -75,6 +76,14 @@ const QueuedMessageRow = memo(function QueuedMessageRow({
     </li>
   );
 });
+
+/** Queued words, or the file names of a files-only message (chat-file-attachments §3.6). */
+function queuedPreview(content: string): string {
+  const { body, files } = splitAttachedFiles(content);
+  if (files.length === 0) return content;
+  const names = files.map((f) => attachedFileName(f.path)).join(', ');
+  return body.trim() ? `${body}\n📎 ${names}` : `📎 ${names}`;
+}
 
 export const QueuedMessages = memo(function QueuedMessages({ items, onEdit, onDelete }: QueuedMessagesProps) {
   const { t } = useTranslation();

@@ -5,7 +5,7 @@ import { isComposerDraft, setComposerDraft } from './composerDrafts';
 import type { ImageInfo, ImageMediaType, ChatEngine } from './types';
 import { toast } from '@cockpit/shared-ui';
 import { useTranslation } from 'react-i18next';
-import { ArrowUp } from 'lucide-react';
+import { ArrowUp, Paperclip } from 'lucide-react';
 import { ImagePreview } from '@cockpit/shared-ui';
 import { ScheduleTaskPopover } from './ScheduleTaskPopover';
 import { BrowserRuntime } from '@cockpit/effect-runtime';
@@ -13,6 +13,9 @@ import { loadSlashCommands } from './effect/agentClient';
 import { isHarnessChangedMessage } from './harnessSignal';
 import { composerHeight, type ComposerViewport } from './composerHeight';
 import { appendToDraft } from './messageQueue';
+import { addComposerFiles, composerFileFrom, isInlineImage, textOnlyNamesFiles, type ComposerFile } from './composerAttachments';
+import { AttachedFileChips } from './AttachedFileChips';
+import { appendAttachedFiles, splitAttachedFiles } from '../shared/attachedFiles';
 import {
   FILE_REF_MIME,
   setActiveFileRefInserter,
@@ -20,7 +23,7 @@ import {
   setActiveComposerSetter,
   clearActiveComposerSetter,
   osFilePath,
-  quotePath,
+  copiedFilesOnClipboard,
 } from './fileRefBus';
 import {
   composerHistoryKey,
@@ -153,6 +156,18 @@ export interface ComposerRestore {
   images?: ImageInfo[];
 }
 
+/** Whether a dragged or pasted item is a folder (Chromium's entry API; false
+ *  when it cannot tell). Read during the event — the items expire after it. */
+function entryIsDirectory(item: DataTransferItem): boolean {
+  try {
+    const entry = (item as DataTransferItem & { webkitGetAsEntry?: () => { isDirectory?: boolean } | null })
+      .webkitGetAsEntry?.();
+    return entry?.isDirectory === true;
+  } catch {
+    return false;
+  }
+}
+
 interface ChatInputProps {
   onSend: (message: string, images?: ImageInfo[]) => void;
   disabled?: boolean;
@@ -237,9 +252,12 @@ export const ChatInput = memo(function ChatInput({ onSend, disabled, running, on
   // Caret offset into `input`; drives line-aware command autocomplete.
   const [caret, setCaret] = useState(0);
   const [images, setImages] = useState<ImageInfo[]>([]);
+  // Files attached by path — chips; the message names them on send
+  // (specs/chat-file-attachments.md).
+  const [files, setFiles] = useState<ComposerFile[]>([]);
   // Tell the tab host whether this composer holds an unsent message, so
   // Cmd/Ctrl+W asks before closing the tab (composerDrafts.ts, 2026-11-30).
-  const holdsDraft = isComposerDraft(input, images.length);
+  const holdsDraft = isComposerDraft(input, images.length + files.length);
   useEffect(() => {
     if (!draftKey) return;
     setComposerDraft(draftKey, holdsDraft);
@@ -288,7 +306,10 @@ export const ChatInput = memo(function ChatInput({ onSend, disabled, running, on
 
   // Replace the WHOLE draft (the message-bubble Edit button). Caret to the
   // end and focus, so the user lands ready to revise and resend.
-  const replaceDraft = useCallback((text: string) => {
+  const replaceDraft = useCallback((raw: string) => {
+    // A message that carried attached files comes back as its text plus chips.
+    const { body: text, files: carried } = splitAttachedFiles(raw);
+    if (carried.length > 0) setFiles(carried.map((f) => composerFileFrom(f.path, { folder: f.folder })));
     setInput(text);
     setCaret(text.length);
     requestAnimationFrame(() => {
@@ -306,7 +327,11 @@ export const ChatInput = memo(function ChatInput({ onSend, disabled, running, on
   useEffect(() => {
     if (!restoreDraft || appliedRestoreRef.current === restoreDraft.nonce) return;
     appliedRestoreRef.current = restoreDraft.nonce;
-    const next = appendToDraft(inputRef.current, restoreDraft.content);
+    const { body: restoredText, files: restoredFiles } = splitAttachedFiles(restoreDraft.content);
+    if (restoredFiles.length > 0) {
+      setFiles((prev) => addComposerFiles(prev, restoredFiles.map((f) => composerFileFrom(f.path, { folder: f.folder }))));
+    }
+    const next = appendToDraft(inputRef.current, restoredText);
     const restoredImages = restoreDraft.images;
     if (restoredImages && restoredImages.length > 0) setImages((prev) => [...prev, ...restoredImages]);
     if (next === inputRef.current) return;
@@ -637,7 +662,7 @@ export const ChatInput = memo(function ChatInput({ onSend, disabled, running, on
 
   const handleSend = useCallback(() => {
     const trimmed = input.trim();
-    const hasContent = trimmed || images.length > 0;
+    const hasContent = trimmed || images.length > 0 || files.length > 0;
     if (!hasContent || disabled) return;
     // A run is in flight: park the message instead of sending (one run per
     // session — a concurrent POST would 409). No queue wired → keep the draft.
@@ -646,14 +671,16 @@ export const ChatInput = memo(function ChatInput({ onSend, disabled, running, on
     // Slash/at commands (/qa, @new-branch, multi-line) are resolved server-side
     // by resolveCommandPrompt — send the raw text so the displayed message stays
     // readable and a single resolver handles builtins + sequential multi-command.
-    (running ? onQueue! : onSend)(trimmed, images.length > 0 ? images : undefined);
+    const message = appendAttachedFiles(trimmed, files);
+    (running ? onQueue! : onSend)(message, images.length > 0 ? images : undefined);
     setInput('');
     setImages([]);
+    setFiles([]);
     // Reset textarea height
     if (textareaRef.current) {
       textareaRef.current.style.height = 'auto';
     }
-  }, [input, images, disabled, running, onQueue, onSend]);
+  }, [input, images, files, disabled, running, onQueue, onSend]);
 
   const handleSelectCommand = useCallback((command: PaletteEntry) => {
     // P3-M12a: THE BLOCK THAT USED TO BE HERE IS GONE. Until M12 a non-butterfly
@@ -836,34 +863,103 @@ export const ChatInput = memo(function ChatInput({ onSend, disabled, running, on
     [t],
   );
 
-  const handlePaste = useCallback(
-    (e: ClipboardEvent<HTMLTextAreaElement>) => {
-      const items = e.clipboardData?.items;
-      if (!items) return;
-      let handled = false;
-      for (const item of Array.from(items)) {
-        if (item.kind === 'file' && item.type.startsWith('image/')) {
-          const file = item.getAsFile();
-          if (file) {
-            addImageFile(file);
-            handled = true;
-          }
+  // ONE RULE FOR PASTE, DROP AND THE ATTACH BUTTON (specs/chat-file-attachments.md
+  // §3.1): a supported image attaches inline; any other file or folder becomes a
+  // chip carrying its absolute path. A file with no path behind it (a plain
+  // browser, a bitmap an app put on the clipboard) is skipped. `dirs[i]` says
+  // whether `list[i]` is a folder — read from the event's items while it lasts.
+  const takeOsFiles = useCallback(
+    (list: readonly File[], dirs: readonly boolean[]) => {
+      const chips: ComposerFile[] = [];
+      list.forEach((f, i) => {
+        const folder = dirs[i] === true;
+        if (!folder && isInlineImage(f)) {
+          void addImageFile(f);
+          return;
         }
-      }
-      if (handled) e.preventDefault();
+        const p = osFilePath(f);
+        if (p) chips.push(composerFileFrom(p, { size: f.size, modified: f.lastModified, folder }));
+      });
+      if (chips.length > 0) setFiles((prev) => addComposerFiles(prev, chips));
+      return chips.length;
     },
     [addImageFile],
+  );
+
+  const handlePaste = useCallback(
+    (e: ClipboardEvent<HTMLTextAreaElement>) => {
+      const dt = e.clipboardData;
+      if (!dt) return;
+      const fileItems = Array.from(dt.items ?? []).filter((item) => item.kind === 'file');
+      const list: File[] = [];
+      const dirs: boolean[] = [];
+      for (const item of fileItems) {
+        const f = item.getAsFile();
+        if (!f) continue;
+        list.push(f);
+        dirs.push(entryIsDirectory(item));
+      }
+      const text = dt.getData('text/plain');
+      // Files copied in Finder / Explorer: every one has a path and the text on
+      // the clipboard only names them → attach them all. Copied words beside the
+      // files, or a file without a path, falls back to images-only as before.
+      const others = list.filter((f, i) => dirs[i] || !isInlineImage(f));
+      if (others.length > 0) {
+        const paths = others.map((f) => osFilePath(f));
+        if (paths.every((p): p is string => !!p) && textOnlyNamesFiles(text, paths)) {
+          e.preventDefault();
+          takeOsFiles(list, dirs);
+          return;
+        }
+      }
+      // Chromium does not always hand the event the copied files: a Finder copy
+      // can arrive as the file's name in text, or as "Files" with an empty list
+      // and no text at all, and its default paste then types the name. The main
+      // process reads the real list off the system clipboard. Files there mean
+      // the last copy WAS a file copy (copying text elsewhere clears them), so
+      // the text beside them is not re-checked. Asked for every paste not handled
+      // above except a long text — one synchronous IPC is a few milliseconds.
+      if (text.length <= 8192) {
+        const copied = copiedFilesOnClipboard();
+        if (copied.length > 0) {
+          e.preventDefault();
+          const inline = new Set<string>();
+          list.forEach((f, i) => {
+            if (!dirs[i] && isInlineImage(f)) {
+              void addImageFile(f);
+              const p = osFilePath(f);
+              if (p) inline.add(p);
+            }
+          });
+          const chips = copied
+            .filter((c) => !inline.has(c.path))
+            .map((c) => composerFileFrom(c.path, { size: c.size, modified: c.modified, folder: c.folder }));
+          if (chips.length > 0) setFiles((prev) => addComposerFiles(prev, chips));
+          return;
+        }
+      }
+      if (list.length === 0) return;
+      let handled = false;
+      list.forEach((f, i) => {
+        if (!dirs[i] && isInlineImage(f)) {
+          void addImageFile(f);
+          handled = true;
+        }
+      });
+      if (handled) e.preventDefault();
+    },
+    [addImageFile, takeOsFiles],
   );
 
   // File-picker: a hidden <input type="file"> the attach button triggers.
   const fileInputRef = useRef<HTMLInputElement>(null);
   const onPickFiles = useCallback(
     (e: ChangeEvent<HTMLInputElement>) => {
-      const files = e.target.files;
-      if (files) for (const f of Array.from(files)) addImageFile(f);
+      const picked = e.target.files;
+      if (picked) takeOsFiles(Array.from(picked), []);
       e.target.value = ''; // allow re-picking the same file
     },
-    [addImageFile],
+    [takeOsFiles],
   );
 
   // Drag-and-drop onto the composer.
@@ -878,21 +974,14 @@ export const ChatInput = memo(function ChatInput({ onSend, disabled, running, on
       setDragOver(false);
       setDragKind(null);
       // Files dragged from the OS (Finder/Explorer): a supported image ATTACHES
-      // (multimodal, unchanged); any other file inserts its ABSOLUTE path at the
-      // caret so the agent can read it. A drop can mix both.
-      const files = e.dataTransfer?.files;
-      if (files && files.length > 0) {
-        const supportedImage = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif']);
-        const paths: string[] = [];
-        for (const f of Array.from(files)) {
-          if (supportedImage.has(f.type)) {
-            addImageFile(f);
-            continue;
-          }
-          const p = osFilePath(f);
-          if (p) paths.push(quotePath(p));
-        }
-        if (paths.length > 0) insertAtCaret(`${paths.join(' ')} `);
+      // inline; any other file or folder becomes a chip carrying its absolute
+      // path (specs/chat-file-attachments.md §3.1). A drop can mix both.
+      const dropped = e.dataTransfer?.files;
+      if (dropped && dropped.length > 0) {
+        const dirs = Array.from(e.dataTransfer?.items ?? [])
+          .filter((item) => item.kind === 'file')
+          .map(entryIsDirectory);
+        takeOsFiles(Array.from(dropped), dirs);
         return;
       }
       // A file/folder dragged from the in-app file browser → insert its cwd-
@@ -901,7 +990,7 @@ export const ChatInput = memo(function ChatInput({ onSend, disabled, running, on
       const ref = e.dataTransfer?.getData(FILE_REF_MIME) ?? '';
       if (ref) insertAtCaret(ref.endsWith(' ') ? ref : `${ref} `);
     },
-    [addImageFile, insertAtCaret],
+    [takeOsFiles, insertAtCaret],
   );
   const onDragOver = useCallback((e: DragEvent) => {
     const types = Array.from(e.dataTransfer?.types ?? []);
@@ -921,6 +1010,9 @@ export const ChatInput = memo(function ChatInput({ onSend, disabled, running, on
 
   const handleRemoveImage = useCallback((id: string) => {
     setImages((prev) => prev.filter((img) => img.id !== id));
+  }, []);
+  const handleRemoveFile = useCallback((path: string) => {
+    setFiles((prev) => prev.filter((f) => f.path !== path));
   }, []);
 
   // Every row in the "/" list now comes from the harness, so there is one badge
@@ -958,10 +1050,11 @@ export const ChatInput = memo(function ChatInput({ onSend, disabled, running, on
         <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-brand/5 text-xs text-brand">
           {dragKind === 'ref'
             ? t('chat.dropPath', { defaultValue: 'Drop to insert file path' })
-            : t('chat.dropOsFiles', { defaultValue: 'Drop: images attach · other files insert their path' })}
+            : t('chat.dropOsFiles', { defaultValue: 'Drop to attach files' })}
         </div>
       )}
       <ImagePreview images={images} onRemove={handleRemoveImage} disabled={disabled} />
+      <AttachedFileChips files={files} onRemove={handleRemoveFile} disabled={disabled} className="px-4 pt-3" />
 
       {/* Command candidate list */}
       {showCommands && filteredCommands.length > 0 && (
@@ -1186,11 +1279,10 @@ export const ChatInput = memo(function ChatInput({ onSend, disabled, running, on
 
           {/* Action toolbar */}
           <div className="flex items-center gap-1 px-2 pb-2">
-            {/* Attach image: opens the file picker (paste and drag-drop also work). */}
+            {/* Attach files: opens the file picker (paste and drag-drop also work). */}
             <input
               ref={fileInputRef}
               type="file"
-              accept="image/png,image/jpeg,image/webp,image/gif"
               multiple
               className="hidden"
               onChange={onPickFiles}
@@ -1200,13 +1292,9 @@ export const ChatInput = memo(function ChatInput({ onSend, disabled, running, on
               onClick={() => fileInputRef.current?.click()}
               disabled={disabled}
               className="p-2 text-muted-foreground hover:text-foreground hover:bg-accent active:bg-muted active:scale-95 rounded-lg transition-all disabled:opacity-40"
-              title={t('chat.attachImage', { defaultValue: 'Attach image' })}
+              title={t('chat.attachFile', { defaultValue: 'Attach files' })}
             >
-              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <rect x="3" y="3" width="18" height="18" rx="2" strokeWidth={2} />
-                <circle cx="8.5" cy="8.5" r="1.5" strokeWidth={2} />
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 15l-5-5L5 21" />
-              </svg>
+              <Paperclip className="w-5 h-5" aria-hidden />
             </button>
 
             {/* User messages list button */}

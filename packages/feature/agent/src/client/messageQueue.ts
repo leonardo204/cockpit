@@ -17,6 +17,8 @@
 import type { ImageInfo } from './types';
 
 /** One parked message. `id` is display-side only (React key, edit/delete). */
+import { joinAttachedMessages } from '../shared/attachedFiles';
+
 export interface QueuedMessage {
   id: string;
   content: string;
@@ -89,10 +91,9 @@ export function takeQueued(
  */
 export function mergeQueued(items: readonly QueuedMessage[]): MergedMessage | null {
   if (items.length === 0) return null;
-  const content = items
-    .map((m) => m.content)
-    .filter((c) => c.length > 0)
-    .join('\n\n');
+  // Attached-file blocks are gathered into one at the end
+  // (specs/chat-file-attachments.md §3.3).
+  const content = joinAttachedMessages(items.map((m) => m.content).filter((c) => c.length > 0));
   const images = items.flatMap((m) => m.images ?? []);
   if (!content && images.length === 0) return null;
   return images.length > 0 ? { content, images } : { content };

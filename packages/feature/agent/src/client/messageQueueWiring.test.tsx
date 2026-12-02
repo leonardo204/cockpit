@@ -77,8 +77,8 @@ describe('ChatInput — a send during a run is queued, not blocked', () => {
   const src = read('ChatInput.tsx');
 
   it('routes to onQueue while running, onSend otherwise', () => {
-    expect(src).toContain('(running ? onQueue! : onSend)(trimmed, images.length > 0 ? images : undefined);');
-    expect(src).toContain('}, [input, images, disabled, running, onQueue, onSend]);');
+    expect(src).toContain('(running ? onQueue! : onSend)(message, images.length > 0 ? images : undefined);');
+    expect(src).toContain('}, [input, images, files, disabled, running, onQueue, onSend]);');
   });
 
   it('shows the running placeholder while a run is in flight', () => {
@@ -87,7 +87,7 @@ describe('ChatInput — a send during a run is queued, not blocked', () => {
 
   it('applies a hand-back once per nonce and appends after the draft', () => {
     expect(src).toContain('appliedRestoreRef.current === restoreDraft.nonce');
-    expect(src).toContain('appendToDraft(inputRef.current, restoreDraft.content)');
+    expect(src).toContain('appendToDraft(inputRef.current, restoredText)');
   });
 });
 

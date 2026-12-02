@@ -12,6 +12,7 @@
  * These helpers touch NO filesystem transcript source — only the store.
  */
 import { defaultSessionName, encodePath } from '@cockpit/shared-utils';
+import { attachedFileName, splitAttachedFiles } from '../../../shared/attachedFiles';
 import { getStore } from '../../engines/naby';
 import type { RuntimeMessage, SessionRef } from '../../engines/naby';
 import { isUserAuthored } from '../../../../../../../../dist/naby-runtime.mjs';
@@ -40,6 +41,15 @@ function truncate(msg: string): string {
   return msg.length <= MAX_TEXT_LEN ? msg : msg.slice(0, MAX_TEXT_LEN) + '...';
 }
 
+/** A message's words without its attached-files block
+ *  (specs/chat-file-attachments.md §3.6); a files-only message reads as the
+ *  file names, so a session started with one still gets a name. */
+function withoutAttachedBlock(content: string): string {
+  const { body, files } = splitAttachedFiles(content);
+  if (files.length === 0) return content;
+  return body.trim() ? body : files.map((f) => attachedFileName(f.path)).join(', ');
+}
+
 /** Every user message's text, in append order. Tool/assistant rows are skipped
  *  — the previews sample user turns, exactly like the old jsonl readers did. */
 export function userTexts(messages: RuntimeMessage[]): string[] {
@@ -47,7 +57,7 @@ export function userTexts(messages: RuntimeMessage[]): string[] {
   for (const m of messages) {
     // Only what the USER typed (multi-agent-chat §8.1): naby's hand-off to a
     // participant is a labelled user row and must not become a session title.
-    if (m.role === 'user' && isUserAuthored(m) && m.content.trim()) out.push(m.content);
+    if (m.role === 'user' && isUserAuthored(m) && m.content.trim()) out.push(withoutAttachedBlock(m.content));
   }
   return out;
 }

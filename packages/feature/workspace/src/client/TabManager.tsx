@@ -12,6 +12,10 @@
  * and the HTML-apps launcher all went with the panels they drove.
  */
 
+// The startup iframe may lack the preload's bridge (nabyBridgeShim.ts). Called
+// by name, not imported for effect: this package is `sideEffects: false`, so a
+// bare import is dropped from the bundle.
+import { adoptParentNabyBridge } from './nabyBridgeShim';
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ProjectSessionsModal } from '@cockpit/feature-agent';
@@ -50,6 +54,8 @@ import { IframeBus, Topics } from '@cockpit/effect-services';
 import { publishTopic } from '@cockpit/effect-react';
 import { BrowserRuntime } from '@cockpit/effect-runtime';
 import { updateSessionStatus, renameSession, markScheduledTasksReadBySession } from './effect/stateClient';
+
+adoptParentNabyBridge();
 
 interface TabManagerProps {
   initialCwd?: string;

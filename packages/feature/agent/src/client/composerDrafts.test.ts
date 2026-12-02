@@ -35,7 +35,7 @@ describe('the composer reports it (source facts)', () => {
   const chat = readFileSync(join(__dirname, 'Chat.tsx'), 'utf8');
 
   it('ChatInput reports whether it holds text or images, and clears it when it goes away', () => {
-    expect(input).toContain('const holdsDraft = isComposerDraft(input, images.length);');
+    expect(input).toContain('const holdsDraft = isComposerDraft(input, images.length + files.length);');
     expect(input).toContain('setComposerDraft(draftKey, holdsDraft);');
     expect(input).toContain('return () => setComposerDraft(draftKey, false);');
   });

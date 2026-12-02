@@ -85,6 +85,36 @@
  * the list is as long as this file lets it be.
  */
 export const RELEASE_NOTES_MARKDOWN = `
+## 1.48.36 — 2026-12-02
+
+### en
+
+You can now attach any file or folder to a message: paste it from Finder or Explorer, drag it in, or pick it with the paperclip button.
+
+**New**
+
+- **Attach files and folders, not just images.** Copy a file in Finder or Explorer and paste it into the message box, drag it in, or click the paperclip button. It shows above the message box with its name and size, and × takes it off. Images still attach as before. Other files are not uploaded: naby is given the file's location on your computer and reads it itself, so large files and folders work too. A file in a temporary folder (a screenshot tool's file, for example) is copied into naby's folder first, so it is still there later.
+- **naby can read the files you attach with any engine.** With an API-key engine, naby could only read files inside the open project. A file you attach is now readable in that session too — reading only, never changing it.
+- **Attached files show in the conversation.** A sent message shows its files under the text. Editing the message or calling it back with ↑ brings the files back into the message box.
+
+**Fixed**
+
+- **Dragging a file in from Finder works right after naby starts.** The chat could not reach the app in the window opened at startup, so a dropped file's location was lost until the chat was reloaded.
+
+### ko
+
+이제 이미지뿐 아니라 어떤 파일이나 폴더도 메시지에 첨부할 수 있어요. Finder나 탐색기에서 복사해 붙여 넣거나, 끌어다 놓거나, 클립 버튼으로 고르면 돼요.
+
+**새로 생긴 것**
+
+- **이미지가 아닌 파일과 폴더도 첨부돼요.** Finder나 탐색기에서 파일을 복사해 입력창에 붙여 넣거나, 끌어다 놓거나, 클립 버튼을 누르세요. 입력창 위에 이름과 크기가 보이고 ×로 뺄 수 있어요. 이미지는 지금처럼 바로 첨부돼요. 그 밖의 파일은 올리지 않고, 내 컴퓨터에 있는 위치를 나비에게 알려 주면 나비가 직접 읽어요. 그래서 큰 파일이나 폴더도 첨부할 수 있어요. 임시 폴더에 있는 파일(스크린샷 도구가 만든 파일 등)은 나중에도 남아 있도록 나비 폴더로 먼저 복사해요.
+- **어떤 엔진이든 첨부한 파일을 읽어요.** API 키 엔진에서는 열린 프로젝트 안의 파일만 읽을 수 있었어요. 이제 첨부한 파일은 그 세션에서 읽을 수 있어요. 읽기만 하고 고치지는 않아요.
+- **보낸 메시지에 첨부 파일이 보여요.** 보낸 메시지에는 글 아래에 파일이 표시돼요. 메시지를 편집하거나 ↑로 다시 불러오면 첨부 파일도 입력창에 함께 돌아와요.
+
+**고친 것**
+
+- **나비를 막 실행한 뒤에도 Finder에서 끌어다 놓은 파일이 들어가요.** 시작할 때 열린 창에서는 채팅이 앱 기능에 닿지 못해, 채팅을 새로고침하기 전까지 끌어다 놓은 파일의 위치가 사라졌어요.
+
 ## 1.48.35 — 2026-12-01
 
 ### en

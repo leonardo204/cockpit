@@ -199,6 +199,7 @@ import type { DispatchParams, EngineSpec, RunCtx, RunEvent } from './types';
 import { ensureCockpitImport } from './cockpitImport';
 import { registerApproval, unregisterApproval } from '../lib/approvalRegistry';
 import { shellSystemNote } from '../lib/shellNote';
+import { attachedReadRoots } from '../lib/attachedFilesServer';
 import {
   agentToolRefsReason,
   approvalTimeoutReason,
@@ -1861,6 +1862,18 @@ export function createNabySpec(deps: NabyEngineDeps = {}): EngineSpec {
         });
         const orgListed = orgTurnListsSkills(orgTurn);
 
+        // The paths attached in this session's user messages and in this turn
+        // (specs/chat-file-attachments.md §3.4). Read lazily: only an ai-sdk
+        // turn in a project builds file tools.
+        const attachedRootsForTurn = (): string[] => {
+          try {
+            const rows = sessionId ? store.getMessages(sessionId) : [];
+            const texts = rows.flatMap((r) => (r.role === 'user' && typeof r.content === 'string' ? [r.content] : []));
+            return attachedReadRoots([...texts, ctx.prompt ?? '']);
+          } catch {
+            return [];
+          }
+        };
         const workspace =
           projectCwd && engineId !== 'dev-claude'
             ? buildWorkspaceTools({
@@ -1869,7 +1882,9 @@ export function createNabySpec(deps: NabyEngineDeps = {}): EngineSpec {
                 // §3.3: the org skill folders are readable by `read_file` /
                 // `list_dir` (never writable — the read root does not reach the
                 // writing tools, and the gate below refuses writes there).
-                readRoots: orgReadRoots(orgTurn),
+                // Files the user attached in this session are readable too
+                // (specs/chat-file-attachments.md §3.4) — never writable.
+                readRoots: [...orgReadRoots(orgTurn), ...attachedRootsForTurn()],
                 // §3.4: a command that runs a package script gets the plugin env.
                 commandEnv: (command, cwd) => orgCommandEnv(orgTurn, command, cwd),
               })

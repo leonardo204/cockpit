@@ -137,9 +137,22 @@ type NabyPathBridge = { getPathForFile?: (file: File) => string }
 
 /** Resolve an OS-dropped File to its absolute on-disk path, or null when not in
  *  Electron / the bridge is unavailable (e.g. the plain browser dev server). */
+/** The preload bridge — this frame's, else the parent's: Electron does not run
+ *  the preload in the /project iframe loaded at startup (see the workspace's
+ *  nabyBridgeShim.ts, which normally copies it in first). */
+function bridgeOf<T>(): T | undefined {
+  const g = globalThis as unknown as { naby?: T; parent?: { naby?: T } }
+  if (g.naby) return g.naby
+  try {
+    return g.parent && g.parent !== (globalThis as unknown) ? g.parent.naby : undefined
+  } catch {
+    return undefined
+  }
+}
+
 export function osFilePath(file: File): string | null {
   try {
-    const bridge = (globalThis as unknown as { naby?: NabyPathBridge }).naby
+    const bridge = bridgeOf<NabyPathBridge>()
     const p = bridge?.getPathForFile?.(file)
     return p && p.length > 0 ? p : null
   } catch {
@@ -151,4 +164,25 @@ export function osFilePath(file: File): string | null {
  *  token in the prompt (an unquoted "/a b/c.ts" would look like two args). */
 export function quotePath(p: string): string {
   return /\s/.test(p) ? `"${p}"` : p
+}
+
+/** A file a file manager copied, as the main process read it off the clipboard. */
+export type CopiedFile = { path: string; size?: number; modified?: number; folder?: boolean }
+
+type NabyClipboardBridge = { copiedFiles?: () => CopiedFile[] }
+
+/**
+ * The files Finder / Explorer copied (specs/chat-file-attachments.md §3.1). A
+ * paste event does not carry them unless they are images, so the preload asks
+ * the main process, which reads the native clipboard formats. [] outside
+ * Electron or when nothing was copied as files. Synchronous.
+ */
+export function copiedFilesOnClipboard(): CopiedFile[] {
+  try {
+    const bridge = bridgeOf<NabyClipboardBridge>()
+    const list = bridge?.copiedFiles?.()
+    return Array.isArray(list) ? list.filter((f) => f && typeof f.path === 'string' && f.path.length > 0) : []
+  } catch {
+    return []
+  }
 }

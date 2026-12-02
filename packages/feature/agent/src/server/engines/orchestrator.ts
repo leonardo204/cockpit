@@ -14,7 +14,8 @@ import { mirrorTurn } from '../lib/telegramSync';
 import { resolveCommandPrompt } from '../lib/slashCommands';
 import { createTranscriptRecorder } from '../state/transcriptRecorder';
 import { getStore } from './naby';
-import { logActivity } from '../../../../../../../dist/naby-runtime.mjs';
+import { logActivity, nabyHomeDir } from '../../../../../../../dist/naby-runtime.mjs';
+import { stageAttachedFiles } from '../lib/attachedFilesServer';
 import { randomUUID } from 'crypto';
 import { statSync } from 'node:fs';
 import type { DispatchParams, DispatchOutcome, RunCtx, RunEvent, EngineSpec } from './types';
@@ -48,6 +49,19 @@ export async function dispatchChat(
   // project's project-scope commands); owned commands override a builtin of the
   // same verb (Phase 1.6 HP-02). Expansion is provider-independent (above the
   // engine seam), so it behaves identically on every engine.
+  // A file attached from a temp folder is copied under the naby home first and
+  // the message names the copy (specs/chat-file-attachments.md §3.5). Done on
+  // `body` so `ctx.params.prompt` (the typed text the engine stores) and the
+  // expanded prompt name the same file. Never throws.
+  if (typeof body.prompt === 'string') {
+    let staged = body.prompt;
+    try {
+      staged = stageAttachedFiles(body.prompt, { home: nabyHomeDir() });
+    } catch {
+      /* keep the paths as given */
+    }
+    if (staged !== body.prompt) body = { ...body, prompt: staged };
+  }
   const rawPrompt = body.prompt;
   const prompt =
     typeof rawPrompt === 'string'

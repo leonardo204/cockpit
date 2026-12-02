@@ -18,6 +18,8 @@
 /** The shape this module needs off a chat message. Structurally satisfied by
  *  `ChatMessage`, but stated narrowly so the derivation never grows a
  *  dependency on the rest of the transcript model. */
+import { attachedFileName, splitAttachedFiles } from '../shared/attachedFiles';
+
 export interface ComposerHistorySource {
   role: string;
   content: string;
@@ -84,7 +86,11 @@ export function sameComposerHistory(a: readonly string[], b: readonly string[]):
  *  line and are marked as cut, so a pasted spec does not become a wall of text
  *  in a pick list. */
 export function composerHistoryPreview(entry: string, max: number = PREVIEW_MAX): string {
-  const lines = entry.split('\n');
+  // A message sent with attached files previews as its words, or its file names
+  // when it had none (specs/chat-file-attachments.md §3.6).
+  const { body, files } = splitAttachedFiles(entry);
+  const shown = files.length === 0 ? entry : body.trim() ? body : files.map((f) => attachedFileName(f.path)).join(', ');
+  const lines = shown.split('\n');
   const first = (lines.find((l) => l.trim() !== '') ?? '').trim();
   const hasMore = lines.length > 1 && lines.slice(1).some((l) => l.trim() !== '');
   const cut = first.length > max ? `${first.slice(0, max).trimEnd()}…` : first;

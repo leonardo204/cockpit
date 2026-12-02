@@ -282,7 +282,7 @@ describe('org harness in a turn — wiring the spike cannot see', () => {
     const pins = [...SRC.matchAll(/pinOrgHarnessForTurn\(/g)];
     expect(pins).toHaveLength(1);
     const pinAt = pins[0]!.index!;
-    expect(SRC.indexOf('readRoots: orgReadRoots(orgTurn)')).toBeGreaterThan(pinAt);
+    expect(SRC.indexOf('readRoots: [...orgReadRoots(orgTurn), ...attachedRootsForTurn()]')).toBeGreaterThan(pinAt);
     expect(SRC.indexOf('commandEnv: (command, cwd) => orgCommandEnv(orgTurn, command, cwd)')).toBeGreaterThan(pinAt);
     expect(SRC.indexOf('loadBody: orgSkillPreloader(orgTurn)')).toBeGreaterThan(pinAt);
   });
