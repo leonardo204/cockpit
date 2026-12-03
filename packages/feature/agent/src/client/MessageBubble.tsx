@@ -971,6 +971,16 @@ export const MessageBubble = memo(function MessageBubble({ message, cwd, session
     <div className="mb-0.5 flex flex-wrap items-center gap-1.5 px-0.5 text-xs font-bold" data-testid="speaker-line">
       <span style={{ color: speaker.color }}>{speaker.displayName}</span>
       <span className="font-medium text-muted-foreground">@{speaker.name}</span>
+      {speaker.runner?.kind === 'agy' ? (
+        // agy-subagent §4.3: which runner and model answered — agy, not naby's engine.
+        <span
+          className="inline-flex items-center rounded-sm bg-muted px-1.5 py-px font-mono text-[0.714rem] font-medium text-muted-foreground"
+          title={t('participants.agyRunnerHint', { defaultValue: 'Answered by the Antigravity CLI' })}
+          data-testid="speaker-runner"
+        >
+          agy · {speaker.runner.model ?? t('participants.agyDefaultModel', { defaultValue: 'default model' })}
+        </span>
+      ) : null}
       {relayed ? (
         <span
           className="inline-flex items-center rounded-sm bg-muted px-1.5 py-px text-[0.714rem] font-semibold text-muted-foreground"

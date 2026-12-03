@@ -300,6 +300,28 @@ export const RecommendationBanner = memo(function RecommendationBanner({
   );
 });
 
+type AgyInfo = { state: string; models: { id: string; name: string }[] };
+
+/** The agy connection as the settings card sees it (agy-subagent §4.1). */
+async function readAgyInfo(): Promise<AgyInfo> {
+  try {
+    const res = await fetch('/api/naby', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'agy.get' }),
+    });
+    const json = (await res.json().catch(() => null)) as
+      | { agy?: { status?: { state?: string; models?: { id: string; name: string }[] } } }
+      | null;
+    return {
+      state: json?.agy?.status?.state ?? 'error',
+      models: json?.agy?.status?.models ?? [],
+    };
+  } catch {
+    return { state: 'error', models: [] };
+  }
+}
+
 export const ParticipantEditor = memo(function ParticipantEditor({
   initial,
   cwd,
@@ -324,6 +346,16 @@ export const ParticipantEditor = memo(function ParticipantEditor({
   const [skills, setSkills] = useState<{ name: string; description?: string }[]>([]);
   const [toolNames, setToolNames] = useState<string[]>([]);
   const [toolLevels, setToolLevels] = useState<ToolLevels | undefined>(undefined);
+  // agy-subagent §4.3: the runner's state and models, read when agy is chosen.
+  const [agyInfo, setAgyInfo] = useState<AgyInfo | undefined>(undefined);
+  useEffect(() => {
+    if (form.runner !== 'agy' || agyInfo) return;
+    let alive = true;
+    void readAgyInfo().then((i) => alive && setAgyInfo(i));
+    return () => {
+      alive = false;
+    };
+  }, [form.runner, agyInfo]);
 
   useEffect(() => {
     let alive = true;
@@ -856,6 +888,34 @@ export const ParticipantEditor = memo(function ParticipantEditor({
       {/* 7 — model · memory */}
       <Section n={7} id="model" title={t('participants.editor.sec.model', { defaultValue: 'Model · memory' })}>
         <div className="flex flex-wrap items-end gap-3">
+          <label className="flex flex-col gap-1" data-testid="participant-runner">
+            <span className={LABEL}>{t('participants.editor.runner', { defaultValue: 'Runs on' })}</span>
+            <select
+              value={form.runner}
+              onChange={(e) => set('runner', e.target.value === 'agy' ? 'agy' : 'naby')}
+              className={`${FIELD} w-48`}
+            >
+              <option value="naby">{t('participants.editor.runnerNaby', { defaultValue: "naby's engine" })}</option>
+              <option value="agy">{t('participants.editor.runnerAgy', { defaultValue: 'Antigravity CLI (agy)' })}</option>
+            </select>
+          </label>
+          {form.runner === 'agy' ? (
+            <label className="flex flex-col gap-1" data-testid="participant-agy-model">
+              <span className={LABEL}>{t('participants.editor.agyModel', { defaultValue: 'agy model' })}</span>
+              <select value={form.agyModel} onChange={(e) => set('agyModel', e.target.value)} className={`${FIELD} w-56`}>
+                <option value="">{t('participants.editor.agyModelDefault', { defaultValue: "agy's default" })}</option>
+                {(agyInfo?.models ?? []).map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.name}
+                  </option>
+                ))}
+                {form.agyModel && !(agyInfo?.models ?? []).some((m) => m.id === form.agyModel) ? (
+                  <option value={form.agyModel}>{form.agyModel}</option>
+                ) : null}
+              </select>
+            </label>
+          ) : null}
+          {form.runner === 'agy' ? null : (
           <label className="flex flex-col gap-1">
             <span className={LABEL}>{t('participants.editor.model', { defaultValue: 'Model' })}</span>
             <select value={form.model} onChange={(e) => set('model', e.target.value)} className={`${FIELD} w-48`}>
@@ -869,6 +929,8 @@ export const ParticipantEditor = memo(function ParticipantEditor({
               {!modelKnown ? <option value={form.model}>{form.model}</option> : null}
             </select>
           </label>
+          )}
+          {form.runner === 'agy' ? null : (
           <label className="flex flex-col gap-1">
             <span className={LABEL}>{t('participants.editor.temperature', { defaultValue: 'Temperature (0–2, blank = default)' })}</span>
             <input
@@ -879,6 +941,7 @@ export const ParticipantEditor = memo(function ParticipantEditor({
             />
             <FieldError errors={shown} field="temperature" />
           </label>
+          )}
           <label className="flex flex-col gap-1">
             <span className={LABEL}>{t('participants.editor.memoryScope', { defaultValue: 'Memory it reads' })}</span>
             <select
@@ -893,6 +956,19 @@ export const ParticipantEditor = memo(function ParticipantEditor({
             </select>
           </label>
         </div>
+        {form.runner === 'agy' ? (
+          <p className="mt-2 text-xs text-muted-foreground" data-testid="participant-agy-note">
+            {agyInfo && agyInfo.state !== 'ready'
+              ? t('participants.editor.agyNotReady', {
+                  defaultValue: 'Antigravity CLI is not ready ({{state}}). Set it up in Settings → AI providers → External agent.',
+                  state: agyInfo.state,
+                })
+              : t('participants.editor.agyNote', {
+                  defaultValue:
+                    "agy works with its own tools in the session's folder. Each write, command or outside read it asks for is judged by this participant's permission level.",
+                })}
+          </p>
+        ) : null}
         <p className="text-[0.714rem] text-muted-foreground">
           {t('participants.editor.memoryHint', {
             defaultValue: 'A participant reads this memory but never writes to it; only naby learns.',

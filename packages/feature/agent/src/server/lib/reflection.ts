@@ -1102,7 +1102,18 @@ export function selectedJudgeProviderId(store: JudgeProviderStore): string | und
   // (runtime/settings.ts), so the narrow slice IS its whole dependency. The cast
   // is what lets a caller holding only a settings reader — and a test holding a
   // plain object — reuse the runtime function instead of copying it.
-  return toSelectOptions(readSettings(store as unknown as Store)).providerId;
+  const chosen = toSelectOptions(readSettings(store as unknown as Store));
+  if (chosen.providerId) return chosen.providerId;
+  // THE CLAUDE SUBSCRIPTION IS A CHOICE TOO (2026-12-03 field case). A user who
+  // set the engine to Claude (subscription) and named no metered provider HAS
+  // picked where their calls go. Reading that as "automatic" let the first
+  // stored key answer every background call — in the field, an Azure profile
+  // whose host no longer resolved (ENOTFOUND), so reflection, the voice layer
+  // and the hand-off summaries failed on every turn while the turn itself ran
+  // fine on the subscription. Naming `dev-claude` here matches no key profile,
+  // so `resolveJudgeBackend` drops to the subscription — the one fallback that
+  // cannot bill an account the user did not aim at.
+  return chosen.forced === 'dev-claude' ? 'dev-claude' : undefined;
 }
 
 /** One judge call made by someone else — the memory queue's port. Prompt in,

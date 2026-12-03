@@ -144,6 +144,17 @@ describe('resolveJudgeBackend — the stored choice reaches the background call'
     }
   });
 
+  it('the Claude subscription as the choice never answers on a stored key (the field ENOTFOUND case)', async () => {
+    installBridge();
+
+    const backend = await resolveJudgeBackend({ providerId: 'dev-claude' });
+
+    expect(backend?.model.providerId).not.toBe('azure-openai');
+    expect(backend?.model.providerId).not.toBe('google');
+    if (isClaudeAgentSdkAvailable()) expect(backend?.label).toBe(SUBSCRIPTION_LABEL);
+    else expect(backend).toBeUndefined();
+  });
+
   it('keeps the old fallback when the user has chosen nothing ("automatic")', async () => {
     installBridge();
 
@@ -174,6 +185,14 @@ describe('selectedJudgeProviderId — one spelling of "which provider did the us
     expect(selectedJudgeProviderId(storeWith({ [SETTING_KEYS.selectedProvider]: 'google' }))).toBe(
       'google',
     );
+  });
+
+  it('the Claude subscription engine with no provider named is a choice: dev-claude, never the first stored key', () => {
+    expect(selectedJudgeProviderId(storeWith({ [SETTING_KEYS.enginePreference]: 'dev-claude' }))).toBe('dev-claude');
+    // A metered provider the user named still wins.
+    expect(
+      selectedJudgeProviderId(storeWith({ [SETTING_KEYS.enginePreference]: 'dev-claude', [SETTING_KEYS.selectedProvider]: 'google' })),
+    ).toBe('google');
   });
 
   it('reads "automatic" as no choice at all', () => {

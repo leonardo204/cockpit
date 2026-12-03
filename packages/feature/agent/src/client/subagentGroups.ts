@@ -388,11 +388,15 @@ export function groupSubagentCalls(
               ? 'running'
               : 'unknown'
           : 'unknown';
+    // A reloaded transcript has no `subagent_model` event; the spawning call's
+    // result row carries the model it reported.
+    const model = g.model ?? g.parentCall?.subagentModel;
     return {
       ...g,
       status,
       ...(agentType ? { agentType } : {}),
       ...(description ? { description } : {}),
+      ...(model ? { model } : {}),
     };
   });
 

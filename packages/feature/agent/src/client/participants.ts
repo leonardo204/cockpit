@@ -33,6 +33,8 @@ export interface ParticipantInfo {
   activeSessions?: number;
   /** Where an imported participant came from (MAC-M4) — the card's origin badge. */
   origin?: { format: string; importedAt: number; sourceHash: string; sourceName?: string };
+  /** Runs on the Antigravity CLI (specs/agy-subagent.md §4.3); `model` absent = agy's default. */
+  runner?: { kind: 'agy'; model?: string };
 }
 
 /** naby as the roster reports it (`session.participants.list` → `naby`). */
@@ -95,6 +97,14 @@ export function participantInfoFrom(row: unknown): ParticipantInfo | null {
     color,
     ...(typeof row.activeSessions === 'number' ? { activeSessions: row.activeSessions } : {}),
     ...(originOf(profile.origin) ? { origin: originOf(profile.origin)! } : {}),
+    ...(isObj(profile.runner) && profile.runner.kind === 'agy'
+      ? {
+          runner: {
+            kind: 'agy' as const,
+            ...(typeof profile.runner.model === 'string' && profile.runner.model ? { model: profile.runner.model } : {}),
+          },
+        }
+      : {}),
   };
 }
 
@@ -140,6 +150,8 @@ export interface ResolvedSpeaker {
   displayName: string;
   avatar: ParticipantAvatar;
   color: string;
+  /** From the registry: the participant runs on agy (the name line says which model). */
+  runner?: { kind: 'agy'; model?: string };
 }
 
 export function resolveSpeaker(
@@ -153,6 +165,7 @@ export function resolveSpeaker(
     displayName: speaker.displayName ?? known?.displayName ?? speaker.name,
     avatar: speaker.avatar ?? known?.avatar ?? FALLBACK_AVATAR,
     color: speaker.color ?? known?.color ?? FALLBACK_COLOR,
+    ...(known?.runner ? { runner: known.runner } : {}),
   };
 }
 

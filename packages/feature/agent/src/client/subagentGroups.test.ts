@@ -241,3 +241,28 @@ describe('applySubagentTaskEvent — the lifecycle, idempotently', () => {
     ]);
   });
 });
+
+describe('the run’s model survives a reload (subagent-delegation §4.3)', () => {
+  it('a reloaded block takes the model from its spawning call’s stored result', () => {
+    const out = groupSubagentCalls(
+      [
+        call('task-1', 'Agent', { result: 'done', subagentModel: 'claude-haiku-4-5' }),
+        call('t2', 'Grep', { agentId: 'a1', agentType: 'explorer', parentToolCallId: 'task-1' }),
+      ],
+      undefined,
+    );
+    expect(out.groups).toHaveLength(1);
+    expect(out.groups[0]!.model).toBe('claude-haiku-4-5');
+  });
+
+  it('the live event still wins over the stored value', () => {
+    const out = groupSubagentCalls(
+      [
+        call('task-1', 'Agent', { subagentModel: 'stale' }),
+        call('t2', 'Grep', { agentId: 'a1', parentToolCallId: 'task-1' }),
+      ],
+      [{ id: 'a1', toolCallId: 'task-1', status: 'running', model: 'claude-opus-5' }],
+    );
+    expect(out.groups[0]!.model).toBe('claude-opus-5');
+  });
+});

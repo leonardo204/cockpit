@@ -98,6 +98,8 @@ export interface ChatMessage {
      *  our own use — the transcript reads it to offer a proposed memory's
      *  confirm (pendingMemory.ts). */
     resultData?: unknown;
+    /** On a call that spawned a subagent: the model it ran on (stored on the result row). */
+    subagentModel?: string;
     isLoading: boolean;
     skillContent?: string;
     // Which SUBAGENT made the call, as the backend attributed it when the call
@@ -160,10 +162,12 @@ export function toChatMessages(messages: RuntimeMessage[]): ChatMessage[] {
   // sending the reader to a settings screen to find a row they just watched
   // being written.
   const toolData = new Map<string, unknown>();
+  const subagentModels = new Map<string, string>();
   for (const m of messages) {
     if (m.role === 'tool') {
       toolResults.set(m.toolCallId, m.output?.content ?? '');
       if (m.output?.data !== undefined) toolData.set(m.toolCallId, m.output.data);
+      if (m.subagentModel) subagentModels.set(m.toolCallId, m.subagentModel);
     }
   }
 
@@ -240,6 +244,7 @@ export function toChatMessages(messages: RuntimeMessage[]): ChatMessage[] {
         input: (tc.input as Record<string, unknown>) ?? {},
         result: toolResults.get(tc.toolCallId),
         ...(toolData.has(tc.toolCallId) ? { resultData: toolData.get(tc.toolCallId) } : {}),
+        ...(subagentModels.has(tc.toolCallId) ? { subagentModel: subagentModels.get(tc.toolCallId) } : {}),
         isLoading: false,
         ...(tc.subagent
           ? {

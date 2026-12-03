@@ -37,6 +37,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { AgySetupCard } from './AgySetupCard';
 import {
   announceConnectionsChanged,
   probeMcpOAuthUrl,
@@ -518,6 +519,7 @@ export function NabyProviderSettings({ isOpen }: { isOpen: boolean }) {
         {/* Engine choice is runtime state, not keychain state, so it works here
             even without the desktop bridge. */}
         <NabyEngineSelector isOpen={isOpen} refreshToken={savedTick} />
+        <AgySetupCard isOpen={isOpen} />
       </div>
     );
   }
@@ -556,6 +558,9 @@ export function NabyProviderSettings({ isOpen }: { isOpen: boolean }) {
           )}
         </div>
       ))}
+      {/* agy-subagent §4.1: a participant runner, not an engine — its own card. */}
+      <p className="text-xs font-medium text-foreground pt-2">{t('agySetup.section')}</p>
+      <AgySetupCard isOpen={isOpen} />
     </div>
   );
 }

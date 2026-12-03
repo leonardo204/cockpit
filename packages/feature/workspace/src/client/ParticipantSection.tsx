@@ -434,9 +434,16 @@ export function ParticipantSection({ isOpen, cwd }: { isOpen: boolean; cwd?: str
   const permissions: Record<string, ParticipantPermissionValue | undefined> = {};
   for (const r of rows) {
     if (r && typeof r === 'object') {
-      const o = r as { id?: unknown; model?: unknown; permission?: unknown };
+      const o = r as { id?: unknown; model?: unknown; permission?: unknown; profile?: { runner?: { kind?: unknown; model?: unknown } } };
       if (typeof o.id === 'string') {
-        models[o.id] = typeof o.model === 'string' ? o.model : undefined;
+        // agy-subagent §4.3: a participant run by Antigravity CLI shows that instead.
+        const runner = o.profile?.runner;
+        models[o.id] =
+          runner?.kind === 'agy'
+            ? `Antigravity CLI${typeof runner.model === 'string' && runner.model ? ` · ${runner.model}` : ''}`
+            : typeof o.model === 'string'
+              ? o.model
+              : undefined;
         permissions[o.id] = permissionValueFrom(o.permission);
       }
     }

@@ -2860,7 +2860,14 @@
         "knowledgeSize": "Knowledge item {{n}} is larger than {{kb}} KB.",
         "temperature": "Temperature is a number from 0 to 2."
       },
-      "toolSuggest": "Available here:"
+      "toolSuggest": "Available here:",
+      "runner": "Runs on",
+      "runnerNaby": "naby's engine",
+      "runnerAgy": "Antigravity CLI (agy)",
+      "agyModel": "agy model",
+      "agyModelDefault": "agy's default",
+      "agyNotReady": "Antigravity CLI is not ready ({{state}}). Set it up in Settings → AI providers → External agent.",
+      "agyNote": "agy works with its own tools in the session's folder. Each write, command or outside read it asks for is judged by this participant's permission level."
     },
     "recommend": {
       "badge": "Suggested",
@@ -2916,7 +2923,9 @@
       "approvedLabel": "Tools you have allowed",
       "revoke": "Ask again for {{name}}",
       "approvedHint": "Allowed once from an approval card, so they no longer ask. Remove one with × to be asked again."
-    }
+    },
+    "agyRunnerHint": "Answered by the Antigravity CLI",
+    "agyDefaultModel": "default model"
   },
   "participantImport": {
     "title": "Import a participant",
@@ -3068,5 +3077,34 @@
     "count": "{{count}} / {{max}}",
     "unsaved": "Not saved yet",
     "loading": "Loading…"
+  },
+  "agySetup": {
+    "section": "External agent",
+    "title": "Antigravity CLI",
+    "subtitle": "Connects the Antigravity CLI (agy) on this computer. Once connected, a participant's editor can choose it as the runner.",
+    "stateReady": "Connected",
+    "stateSignedOut": "Sign-in needed",
+    "stateNotInstalled": "Not installed",
+    "stateError": "Error",
+    "modelCount": "{{count}} models",
+    "installWhy": "agy is not on this computer. Run one of these in a terminal to install it.",
+    "installUnix": "macOS · Linux",
+    "installWindows": "Windows (PowerShell)",
+    "docsLink": "Antigravity CLI install guide",
+    "loginTitle": "Sign in with Google",
+    "loginSteps": "Run agy in a terminal, sign in with your Google account, then press Check again. naby never reads your sign-in.",
+    "loginTerminal": "Run in a terminal",
+    "loginHeadless": "Sign in without a browser (paste a code)",
+    "recheck": "Check again",
+    "test": "Connection test",
+    "testing": "Testing…",
+    "testCost": "The connection test asks for one short reply, which uses a little quota.",
+    "testSkipped": "skipped",
+    "stepInstall": "Install",
+    "stepSignIn": "Sign-in · plan",
+    "stepReply": "Reply",
+    "advanced": "Executable path",
+    "pathHint": "Leave empty to look on PATH and in the default install location.",
+    "savePath": "Save"
   }
 }

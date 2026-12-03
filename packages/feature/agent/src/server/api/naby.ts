@@ -164,6 +164,8 @@ import type {
   ImportPlan,
   ParticipantExportResult,
   ParticipantExportReport,
+  AgyStatus,
+  AgyTestResult,
 } from '../../../../../../../dist/naby-runtime.mjs';
 import { AUTONOMY_STEP_CAP, resolveMaxSteps } from '../lib/autonomy';
 import {
@@ -185,6 +187,7 @@ import {
   type ParticipantView,
 } from '../lib/participants';
 import { readCrossSessionEnabled, writeCrossSessionEnabled } from '../lib/crossSession';
+import { agyStatus, readAgySettings, runAgyTest, writeAgySettings, type AgySettings } from '../lib/agyConnection';
 import {
   listCrossProjectApprovals,
   readCrossProjectEnabled,
@@ -892,6 +895,13 @@ export type NabyAction =
   | { action: 'session.recommendations.dismiss'; id: string }
   | { action: 'session.recommendations.accept'; id: string; agentId?: string }
   | { action: 'participants.get' }
+  // specs/agy-subagent.md §4.1–4.2 — the Antigravity CLI connection card. `get`
+  // returns the binary path and the status (cached a minute unless `refresh`);
+  // `set` changes the path; `test` runs the three-step connection test
+  // (`reply: false` stops before the one small model turn).
+  | { action: 'agy.get'; refresh?: boolean }
+  | { action: 'agy.set'; binaryPath?: string }
+  | { action: 'agy.test'; reply?: boolean }
   | {
       action: 'participants.set';
       proposalsEnabled?: boolean;
@@ -1029,6 +1039,10 @@ export type NabyActionResult =
   | {
       ok: true;
       message?: string;
+      /** `agy.get` / `agy.set` (agy-subagent §4.1). */
+      agy?: { settings: AgySettings; status: AgyStatus };
+      /** `agy.test` (agy-subagent §4.2). */
+      agyTest?: AgyTestResult;
       /** `model.get`: the session's pick ('' = engine default or none). */
       model?: string;
       /** `model.get`: whether the session has its own row at all. */
@@ -2145,6 +2159,24 @@ export async function runNabyAction(body: NabyAction): Promise<NabyActionResult>
 
     case 'participants.get': {
       return { ok: true, participantSettings: readParticipantSettings(store) };
+    }
+
+    case 'agy.get': {
+      const status = await agyStatus(store, { refresh: body.refresh === true });
+      return { ok: true, agy: { settings: readAgySettings(store), status } };
+    }
+
+    case 'agy.set': {
+      if (body.binaryPath !== undefined && typeof body.binaryPath !== 'string') {
+        return { ok: false, error: 'binaryPath must be a string' };
+      }
+      const settings = writeAgySettings(store, typeof body.binaryPath === 'string' ? { binaryPath: body.binaryPath } : {});
+      const status = await agyStatus(store, { refresh: typeof body.binaryPath === 'string' });
+      return { ok: true, agy: { settings, status } };
+    }
+
+    case 'agy.test': {
+      return { ok: true, agyTest: await runAgyTest(store, { reply: body.reply !== false }) };
     }
 
     case 'participants.set': {

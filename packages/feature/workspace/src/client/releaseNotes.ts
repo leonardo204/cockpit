@@ -85,6 +85,36 @@
  * the list is as long as this file lets it be.
  */
 export const RELEASE_NOTES_MARKDOWN = `
+## 1.48.37 — 2026-12-03
+
+### en
+
+A conversation participant can now run on the Antigravity CLI: connect it once in Settings, then hand a participant work with @name.
+
+**New**
+
+- **Antigravity CLI participants.** Settings → AI providers → External agent connects the Antigravity CLI (\`agy\`) you installed and signed in to yourself. The card shows the install commands, how to sign in, the connection status and a connection test. In a participant's editor, set "Runs on" to Antigravity CLI and pick its model; that participant then answers with agy's own tools in the session's folder. Every write, command or read outside the folder that agy asks for follows the participant's permission level, and asks you on the approval card when it is outside it. agy is never naby's main engine.
+- **The participant's model is shown.** An agy participant's name line shows the model it ran on, such as "agy · gemini-4-hydrogen-high".
+- **A subagent's model stays after reopening.** The block of a delegated run already showed the model it ran on while it ran; it now still shows it when you reopen the session.
+
+**Fixed**
+
+- **Background work no longer fails on an old API key.** With Claude (subscription) as the engine and no provider chosen, memory tidying, the reply rewrite and hand-off summaries used the first saved API key — on one machine, an Azure endpoint that no longer exists, so they failed on every turn. They now run on the Claude subscription.
+
+### ko
+
+이제 대화 참가자를 Antigravity CLI로 실행할 수 있어요. 설정에서 한 번 연결해 두고, @이름으로 참가자에게 일을 맡기면 돼요.
+
+**새로 생긴 것**
+
+- **Antigravity CLI 참가자.** 설정 → AI 프로바이더 → 외부 에이전트에서, 직접 설치하고 로그인한 Antigravity CLI(\`agy\`)를 연결해요. 카드에서 설치 명령, 로그인 방법, 연결 상태, 연결 테스트를 볼 수 있어요. 참가자 편집기에서 실행기를 Antigravity CLI로 바꾸고 모델을 고르면, 그 참가자는 세션 폴더에서 agy의 도구로 일해요. agy가 파일 쓰기, 명령 실행, 폴더 밖 읽기를 요청하면 참가자의 권한 수준을 따르고, 수준 밖이면 승인 카드로 물어봐요. agy는 나비의 기본 엔진으로는 쓰지 않아요.
+- **참가자가 쓴 모델이 보여요.** agy 참가자의 이름 옆에 "agy · gemini-4-hydrogen-high"처럼 모델이 표시돼요.
+- **서브에이전트의 모델이 다시 열어도 남아요.** 위임한 작업 블록은 진행 중에 쓴 모델을 보여 줬는데, 이제 세션을 다시 열어도 계속 보여요.
+
+**고친 것**
+
+- **보조 작업이 오래된 API 키 때문에 실패하지 않아요.** 엔진이 Claude(구독)이고 프로바이더를 따로 고르지 않았을 때, 기억 정리·응답 재가공·인계 요약이 저장된 첫 번째 API 키로 갔어요. 어떤 컴퓨터에서는 이미 없어진 Azure 주소라 매번 실패했어요. 이제 Claude 구독으로 돌아요.
+
 ## 1.48.36 — 2026-12-02
 
 ### en

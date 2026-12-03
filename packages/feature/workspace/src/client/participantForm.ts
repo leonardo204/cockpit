@@ -68,6 +68,11 @@ export type ParticipantForm = {
   skills: string[];
   /** '' = the session's model. */
   model: string;
+  /** Who runs the speech (specs/agy-subagent.md §4.3): naby's own engine, or the
+   *  user's Antigravity CLI. */
+  runner: 'naby' | 'agy';
+  /** The agy model id when `runner` is `agy`; '' = agy's default. */
+  agyModel: string;
   /** As typed; '' = engine default. */
   temperature: string;
   memoryScope: MemoryScope;
@@ -112,6 +117,8 @@ export function blankParticipantForm(): ParticipantForm {
     mcpServers: [],
     skills: [],
     model: '',
+    runner: 'naby',
+    agyModel: '',
     temperature: '',
     memoryScope: 'user',
     keep: {},
@@ -171,6 +178,8 @@ export function formFromParticipant(row: unknown): ParticipantForm {
     mcpServers: strList(p.mcpServers),
     skills: strList(p.skills),
     model: str(row.model),
+    runner: isObj(p.runner) && p.runner.kind === 'agy' ? 'agy' : 'naby',
+    agyModel: isObj(p.runner) && p.runner.kind === 'agy' ? str(p.runner.model) : '',
     temperature: typeof params.temperature === 'number' ? String(params.temperature) : '',
     memoryScope: scope === 'session' || scope === 'project' || scope === 'org' || scope === 'user' ? scope : 'user',
     keep: {
@@ -326,6 +335,7 @@ export function participantPutBody(f: ParticipantForm): Record<string, unknown> 
       approval: f.permission.approval,
       approvedTools: [...(f.permission.approvedTools ?? [])],
     },
+    ...(f.runner === 'agy' ? { runner: { kind: 'agy', ...(f.agyModel.trim() ? { model: f.agyModel.trim() } : {}) } } : {}),
     ...(Object.keys(params).length ? { params } : {}),
     ...(f.keep.origin !== undefined ? { origin: f.keep.origin } : {}),
     ...(f.keep.extensions !== undefined ? { extensions: f.keep.extensions } : {}),

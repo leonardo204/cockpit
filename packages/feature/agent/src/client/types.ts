@@ -18,6 +18,10 @@ export interface ToolCallInfo {
    *  (pendingMemory.ts). Absent on a LIVE turn: the stream carries only the text,
    *  so the offer appears when the turn settles and the transcript reconciles. */
   resultData?: unknown;
+  /** On a call that spawned a subagent, from a reloaded transcript: the model the
+   *  run reported (subagent-delegation §4.3). The live stream sets the group's
+   *  model from `subagent_model` instead. */
+  subagentModel?: string;
   isLoading?: boolean;
   // Skill body loaded by this call (e.g. the Skill tool). Folded into the tool
   // call's expanded view instead of appearing as a separate user bubble.

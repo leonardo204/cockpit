@@ -175,6 +175,9 @@ import {
   matchKnowledgeKeywords,
   mentionsHub,
   participantCallPlan,
+  participantRunnerOf,
+  AgyAcpEngine,
+  AGY_PROVIDER_ID,
   participantPermissionOf,
   parseMentions,
   ROUTE_TIER,
@@ -307,6 +310,7 @@ import {
   type RoundAgent,
 } from './participantRound';
 import { readParticipantSettings, recordApprovedTool } from '../lib/participants';
+import { agyRunnerFor } from '../lib/agyConnection';
 import {
   makeParticipantDraftTool,
   PARTICIPANT_DRAFT_RULE,
@@ -325,6 +329,21 @@ import {
   HUB_CONTEXT_RULES,
   type RoundSpeechRecord,
 } from '../lib/participantTurn';
+
+
+/**
+ * An engine that only says why it cannot run — an agy participant whose runner
+ * is off or missing (specs/agy-subagent.md §4.3). The round shows the reason in
+ * the participant's bubble instead of failing silently.
+ */
+function unavailableEngine(reason: string): Engine {
+  return {
+    async *run() {
+      yield { kind: 'error', message: reason, code: 'agy_unavailable' };
+      yield { kind: 'result', ok: false };
+    },
+  };
+}
 
 // ---------------------------------------------------------------------------
 // Where the database lives.
@@ -4519,7 +4538,7 @@ export function createNabySpec(deps: NabyEngineDeps = {}): EngineSpec {
                 withDelegatedInstructions(undefined, userInstructionsText),
                 // How to use the Aside tools, when this speech is offered them
                 // (lib/asideUsage.ts, 2026-11-27).
-                asideUsageNote(pSchemas.map((t) => t.name)),
+                participantRunnerOf(profile) ? '' : asideUsageNote(pSchemas.map((t) => t.name)),
               ]
                 .filter(Boolean)
                 .join('\n\n');
@@ -4542,15 +4561,35 @@ export function createNabySpec(deps: NabyEngineDeps = {}): EngineSpec {
                     ...[...OBSERVATION_BUILTINS, ...DANGEROUS_BUILTINS].filter((b) => participantMayBeOffered(b)),
                   ]
                 : pSchemas.map((t) => t.name);
+              // ON AGY (specs/agy-subagent.md §4.3): the same speech — system,
+              // brief, history view, gate, speaker, memory scope — run by the
+              // user's Antigravity CLI instead of this turn's engine. agy brings
+              // its own tools; each permission request it raises is mapped onto
+              // naby's vocabulary and judged by `participantGate` above, so the
+              // level, the user's rules, plan mode and the approval card apply.
+              const onAgy = participantRunnerOf(profile);
+              const agyRunner = onAgy ? agyRunnerFor(store) : undefined;
+              if (onAgy) {
+                console.log(
+                  `[engine:naby] participant @${agent.name}: runner agy (${agyRunner?.ok ? agyRunner.binary : agyRunner?.reason})`,
+                );
+              }
+              const speechEngine: Engine = !onAgy
+                ? engine
+                : agyRunner?.ok
+                  ? new AgyAcpEngine({ binary: agyRunner.binary })
+                  : unavailableEngine(agyRunner && !agyRunner.ok ? agyRunner.reason : 'Antigravity CLI is not available.');
               return {
-                engine,
+                engine: speechEngine,
                 store,
                 sessionId,
-                model: { providerId, ...(picked.model ? { model: picked.model } : {}) },
+                model: onAgy
+                  ? { providerId: AGY_PROVIDER_ID, ...(onAgy.model ? { model: onAgy.model } : {}) }
+                  : { providerId, ...(picked.model ? { model: picked.model } : {}) },
                 userText: i.brief,
                 ...takeImages(),
-                toolSchemas: pSchemas,
-                executors: pExecutors,
+                toolSchemas: onAgy ? [] : pSchemas,
+                executors: onAgy ? {} : pExecutors,
                 gate: participantGate,
                 signal: ctx.signal,
                 system,
@@ -4587,8 +4626,8 @@ export function createNabySpec(deps: NabyEngineDeps = {}): EngineSpec {
                   explicitNames: profile.skills,
                   explicitOnly: true,
                 },
-                engineId,
-                costBasis,
+                engineId: onAgy ? AGY_PROVIDER_ID : engineId,
+                costBasis: onAgy ? ('subscription' as const) : costBasis,
                 activity: {
                   agentId: agent.id,
                   agentName: agent.name,
@@ -4597,7 +4636,7 @@ export function createNabySpec(deps: NabyEngineDeps = {}): EngineSpec {
                   ...(typeof ctx.params.runId === 'string' ? { runId: ctx.params.runId } : {}),
                 },
                 ...(orgHooks.compaction ? { compaction: orgHooks.compaction } : {}),
-                ...(engineId === 'dev-claude' ? { backendEnv: () => orgProcessEnv(orgTurn) } : {}),
+                ...(engineId === 'dev-claude' && !onAgy ? { backendEnv: () => orgProcessEnv(orgTurn) } : {}),
                 onEvent: translateEvent,
               };
             };

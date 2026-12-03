@@ -2860,7 +2860,14 @@
         "knowledgeSize": "지식 {{n}}의 내용이 {{kb}} KB를 넘습니다.",
         "temperature": "온도는 0에서 2 사이 숫자입니다."
       },
-      "toolSuggest": "이 기기에서 쓸 수 있는 도구:"
+      "toolSuggest": "이 기기에서 쓸 수 있는 도구:",
+      "runner": "실행기",
+      "runnerNaby": "나비 엔진",
+      "runnerAgy": "Antigravity CLI (agy)",
+      "agyModel": "agy 모델",
+      "agyModelDefault": "agy 기본값",
+      "agyNotReady": "Antigravity CLI가 준비되지 않았습니다({{state}}). 설정 → AI 프로바이더 → 외부 에이전트에서 연결하세요.",
+      "agyNote": "agy는 세션 폴더에서 자체 도구로 일합니다. 파일 쓰기·명령 실행·폴더 밖 읽기를 요청하면 이 참가자의 권한 수준에 따라 허용하거나 묻습니다."
     },
     "recommend": {
       "badge": "추천",
@@ -2916,7 +2923,9 @@
       "approvedLabel": "허용해 둔 도구",
       "revoke": "{{name}} 다시 묻기",
       "approvedHint": "승인 카드에서 한 번 허용해 더는 묻지 않는 도구입니다. ×로 지우면 다시 묻습니다."
-    }
+    },
+    "agyRunnerHint": "Antigravity CLI가 답했습니다",
+    "agyDefaultModel": "기본 모델"
   },
   "participantImport": {
     "title": "참가자 가져오기",
@@ -3068,5 +3077,34 @@
     "count": "{{count}} / {{max}}",
     "unsaved": "아직 저장하지 않았습니다",
     "loading": "불러오는 중…"
+  },
+  "agySetup": {
+    "section": "외부 에이전트",
+    "title": "Antigravity CLI",
+    "subtitle": "Antigravity CLI(agy)를 이 컴퓨터에 연결합니다. 연결하면 대화 참가자 편집기에서 실행기로 고를 수 있습니다.",
+    "stateReady": "연결됨",
+    "stateSignedOut": "로그인 필요",
+    "stateNotInstalled": "설치 안 됨",
+    "stateError": "오류",
+    "modelCount": "모델 {{count}}개",
+    "installWhy": "agy가 이 컴퓨터에 없습니다. 아래 명령을 터미널에서 실행해 설치하세요.",
+    "installUnix": "macOS · Linux",
+    "installWindows": "Windows (PowerShell)",
+    "docsLink": "Antigravity CLI 설치 문서",
+    "loginTitle": "Google 계정으로 로그인",
+    "loginSteps": "터미널에서 agy를 실행해 Google 계정으로 로그인한 뒤 '다시 확인'을 누르세요. 나비는 로그인 정보를 읽지 않습니다.",
+    "loginTerminal": "터미널에서 실행",
+    "loginHeadless": "브라우저 없이 로그인(코드 붙여넣기)",
+    "recheck": "다시 확인",
+    "test": "연결 테스트",
+    "testing": "테스트 중…",
+    "testCost": "연결 테스트는 짧은 응답을 한 번 받아 할당량을 조금 씁니다.",
+    "testSkipped": "건너뜀",
+    "stepInstall": "설치",
+    "stepSignIn": "로그인·요금제",
+    "stepReply": "응답",
+    "advanced": "실행 파일 경로",
+    "pathHint": "비워 두면 PATH와 기본 설치 위치에서 찾습니다.",
+    "savePath": "저장"
   }
 }
