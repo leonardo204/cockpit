@@ -95,6 +95,7 @@ import {
 import { memoryWork } from '../lib/memoryWorker';
 import { isMemoryPagesAction, runMemoryPagesAction, type MemoryPagesAction } from '../lib/memoryPagesApi';
 import { readAppLanguage } from '../lib/appLanguage';
+import { isAsideAction, runAsideAction, type AsideAction } from '../lib/asideMemoryImport';
 import type { MemoryWorkStore } from '../lib/memoryJobs';
 
 // The slice of the store this route touches. Named so the handlers depend on an
@@ -1229,9 +1230,17 @@ export const GET = handler((request) =>
 
 export const POST = handler((request) =>
   Effect.gen(function* () {
-    const body = (yield* parseJsonRaw(request)) as MemoryAction | MemoryPagesAction;
+    const body = (yield* parseJsonRaw(request)) as MemoryAction | MemoryPagesAction | AsideAction;
     // Every write through this route is the person's own act (memory-pages
     // §8.1): the revisions it causes are labelled `user`.
+    // memory-pages §12a: the Aside import may call the Aside CLI — async.
+    if (isAsideAction((body as { action?: unknown }).action)) {
+      const r = yield* Effect.promise(() => runAsideAction(body as unknown as AsideAction, getStore()));
+      if (!r.ok) {
+        return new Response(JSON.stringify({ error: r.error }), { status: 400, headers: { 'Content-Type': 'application/json' } });
+      }
+      return ok(r);
+    }
     // The app language, for the default filing rules (memory-pages R30).
     const language = yield* Effect.promise(() => readAppLanguage(getStore()));
     const result = yield* Effect.sync(() => {

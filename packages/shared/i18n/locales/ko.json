@@ -3277,5 +3277,43 @@
     "journalRetention": "일지 보관",
     "keepForever": "계속 보관",
     "days": "{{count}}일"
+  },
+  "asideImport": {
+    "title": "Aside 기억 가져오기",
+    "external": "Aside의 기억에는 웹 페이지를 읽으며 쓴 글이 섞여 있어 외부 출처로 다룹니다. 가져온 내용은 참고 문서로 남고, 나비가 필요할 때 읽습니다. 사용자가 고른 줄만 내 기억이 됩니다.",
+    "loading": "Aside 기억을 읽는 중…",
+    "summary": "주제 문서 {{pages}}개, 일지 {{days}}일치({{entries}}개)",
+    "changed": "바뀐 것 {{count}}개",
+    "removed": "사라진 것 {{count}}개",
+    "files": "{{count}}개",
+    "offByDefault": "기본으로 꺼짐",
+    "promoteHint": "가져온 뒤 문서를 열어 줄마다 '내 기억으로'를 누르면 그 줄이 내 기억이 됩니다.",
+    "cancel": "취소",
+    "import": "가져오기",
+    "importing": "가져오는 중…",
+    "done": "문서 {{pages}}개, 일지 {{journal}}개를 가져왔습니다.",
+    "failed": "가져오지 못했습니다: {{error}}",
+    "promptTitle": "Aside의 기억을 나비로 가져올까요?",
+    "promptBody": "이 컴퓨터의 Aside에 주제 문서 {{pages}}개와 일지 {{days}}일치가 있습니다.",
+    "promptLater": "나중에 설정 › 기억에서도 가져올 수 있습니다.",
+    "decline": "가져오지 않기",
+    "later": "나중에",
+    "open": "Aside 기억 가져오기",
+    "linesTitle": "내 기억으로 가져올 줄",
+    "linesHint": "Aside가 쓴 내용입니다. 맞는 줄만 골라 내 기억으로 만드세요.",
+    "promote": "내 기억으로",
+    "promoted": "가져옴",
+    "category": {
+      "me": "USER.md (나)",
+      "agent": "MEMORY.md (작업 방식)",
+      "projects": "프로젝트",
+      "external-projects": "다른 곳의 프로젝트",
+      "concepts": "개념·작업 방식",
+      "services": "사이트·서비스",
+      "people": "사람",
+      "companies": "회사·팀",
+      "routines": "예약 작업 기록",
+      "journal": "일지"
+    }
   }
 }

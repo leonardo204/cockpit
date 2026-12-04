@@ -22,6 +22,7 @@ import { NabyOnboardingWizard } from './NabyProviderSetup';
 // case, including a fresh install and the browser dev server.
 import { WhatsNewGate } from './WhatsNewModal';
 import { MemoryQuestionPopup } from './MemoryQuestionPopup';
+import { AsideImportPrompt } from './AsideImport';
 import { TokenStatsModal } from '@cockpit/feature-agent';
 import { NoteModal } from './NoteModal';
 import { SessionCompleteToastContainer, showSessionCompleteToast, OrgUpdateToast } from '@cockpit/feature-agent';
@@ -955,6 +956,9 @@ export function Workspace({ initialCwd, initialSessionId }: WorkspaceProps) {
         onDotChange={setMemoryQuestionDot}
         reopenSignal={memoryQuestionReopen}
       />
+
+      {/* memory-pages §12a R86: asks once whether to bring Aside's memory in. */}
+      <AsideImportPrompt />
     </div>
   );
 }

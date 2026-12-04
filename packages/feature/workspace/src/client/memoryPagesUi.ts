@@ -156,9 +156,13 @@ export function categoryLabel(t: TFunction, id: string): string {
 }
 
 /** A page's display title: the fixed pages use the localized name. */
-export function pageTitle(t: TFunction, p: Pick<TreePageWire, 'category' | 'title'>): string {
-  if (p.category === 'me') return t('memoryPages.category.me');
-  if (p.category === 'agent') return t('memoryPages.category.agent');
+export function pageTitle(t: TFunction, p: Pick<TreePageWire, 'category' | 'title'> & { slug?: string }): string {
+  // Only the fixed page itself; an imported reference page in the same
+  // category (Aside's USER.md) keeps its own title.
+  if (p.slug === undefined || p.slug === p.category) {
+    if (p.category === 'me') return t('memoryPages.category.me');
+    if (p.category === 'agent') return t('memoryPages.category.agent');
+  }
   return p.title;
 }
 

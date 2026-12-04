@@ -21,6 +21,7 @@ import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from '@cockpit/shared-ui';
 import { MemoryText } from './MemoryText';
+import { AsideLinesPanel } from './AsideImport';
 import {
   categoryAcceptsNewPage,
   categoryLabel,
@@ -112,7 +113,7 @@ export const MemoryTreeNav = memo(function MemoryTreeNav({
       {visibleCategories(tree).map((c) =>
         // The two fixed single pages are one line each, not a heading over a
         // page of the same name.
-        (c.id === 'me' || c.id === 'agent') && c.pages.length === 1 ? (
+        (c.id === 'me' || c.id === 'agent') && c.pages.length === 1 && c.pages[0]!.slug === c.id ? (
           <div key={c.id} className="space-y-0.5" data-memory-category={c.id}>
             {node({ kind: 'page', id: c.pages[0]!.id }, categoryLabel(t, c.id), String(c.pages[0]!.facts))}
           </div>
@@ -376,6 +377,7 @@ export const PageViewPane = memo(function PageViewPane({
   onFactAction,
   onRevert,
   onArchive,
+  onChanged,
 }: {
   view: PageViewWire;
   tree: TreeWire;
@@ -388,12 +390,14 @@ export const PageViewPane = memo(function PageViewPane({
   onFactAction: (kind: 'edit' | 'brief' | 'move' | 'pin' | 'unpin' | 'delete', id: string, arg?: string) => void;
   onRevert: (id: string, force: boolean) => void;
   onArchive: () => void;
+  /** Something changed outside these callbacks (a line made the user's own). */
+  onChanged?: () => void;
 }) {
   const { t } = useTranslation();
   const { page, facts, revisions } = view;
   const unfiled = page.category === 'unfiled';
   const readOnly = page.category === 'org' || page.origin !== 'naby';
-  const fixed = page.category === 'me' || page.category === 'agent';
+  const fixed = (page.category === 'me' || page.category === 'agent') && page.slug === page.category;
   const [tab, setTab] = useState<'facts' | 'history'>('facts');
   const [editingMeta, setEditingMeta] = useState(false);
   const [title, setTitle] = useState(page.title);
@@ -478,6 +482,7 @@ export const PageViewPane = memo(function PageViewPane({
         </div>
       ) : null}
 
+      {page.origin === 'aside' ? <AsideLinesPanel pageId={page.id} onPromoted={() => onChanged?.()} /> : null}
       {page.importedBody ? (
         <div className="space-y-1 rounded-lg border border-dashed border-border p-2" data-testid="memory-page-imported">
           <p className="text-[0.714rem] font-semibold text-muted-foreground">
@@ -1000,6 +1005,7 @@ export function MemoryPagesModal({ onClose }: { onClose: () => void }) {
                 onFactAction={onFactAction}
                 onRevert={(id, f) => void onRevert(id, f)}
                 onArchive={() => view && void act({ action: 'pages.archive', id: view.page.id }).then(() => setNode({ kind: 'briefs' }))}
+                onChanged={() => void refresh()}
               />
             ) : (
               <p className="text-xs text-muted-foreground">{t('memoryPages.loading')}</p>

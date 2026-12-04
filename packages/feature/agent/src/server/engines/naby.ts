@@ -1784,6 +1784,10 @@ export function createNabySpec(deps: NabyEngineDeps = {}): EngineSpec {
                   userId: DEFAULT_USER_ID,
                   orgId: DEFAULT_ORG_ID,
                   ...(projectCwd ? { cwd: projectCwd } : {}),
+                  // R89: reading an imported (Aside) page is outside content.
+                  onExternalRead: () => {
+                    turnExternal.seen = true;
+                  },
                 },
                 // memory-auto-apply §2: the evidence rule's inputs. Everything is
                 // read at CALL time — the external flag especially, which the

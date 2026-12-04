@@ -64,6 +64,7 @@ import { MemoryChoiceCard } from './MemoryChoiceCard';
 import { MemoryText } from './MemoryText';
 import { MemoryWorkRow } from './MemoryWorkRow';
 import { MemoryPagesModal } from './MemoryPagesModal';
+import { AsideImportButton } from './AsideImport';
 
 // ---------------------------------------------------------------------------
 // Wire helpers.
@@ -1209,6 +1210,9 @@ export function NabyMemoryReview({
         >
           {t('memoryPages.open')}
         </button>
+        {/* memory-pages R87: Aside's memory can be brought in any time, even
+            after "don't import" on the popup. Hidden without Aside. */}
+        <AsideImportButton onDone={() => void reload()} />
         {/* memory-tiers §6: anchored memory behind a button, first because it is
             what every conversation uses. Absent when there is none. */}
         {anchored.length > 0 ? (

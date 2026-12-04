@@ -3277,5 +3277,43 @@
     "journalRetention": "Keep journal for",
     "keepForever": "Forever",
     "days": "{{count}} days"
+  },
+  "asideImport": {
+    "title": "Import Aside memory",
+    "external": "Aside's memory mixes in text written while reading web pages, so it is treated as an outside source. It stays as reference pages naby reads when needed; only lines you pick become your memories.",
+    "loading": "Reading Aside memory…",
+    "summary": "{{pages}} subject pages, {{days}} journal days ({{entries}} entries)",
+    "changed": "{{count}} changed",
+    "removed": "{{count}} gone",
+    "files": "{{count}}",
+    "offByDefault": "off by default",
+    "promoteHint": "After importing, open a page and press 'Make it mine' on a line to turn it into your memory.",
+    "cancel": "Cancel",
+    "import": "Import",
+    "importing": "Importing…",
+    "done": "Imported {{pages}} pages and {{journal}} journal entries.",
+    "failed": "Could not import: {{error}}",
+    "promptTitle": "Bring Aside's memory into naby?",
+    "promptBody": "Aside on this computer has {{pages}} subject pages and {{days}} days of journal.",
+    "promptLater": "You can also import later from Settings › Memory.",
+    "decline": "Don't import",
+    "later": "Later",
+    "open": "Import Aside memory",
+    "linesTitle": "Lines you can make your own",
+    "linesHint": "Aside wrote these. Pick the ones that are right to make them your memories.",
+    "promote": "Make it mine",
+    "promoted": "Added",
+    "category": {
+      "me": "USER.md (me)",
+      "agent": "MEMORY.md (how to work)",
+      "projects": "Projects",
+      "external-projects": "Projects elsewhere",
+      "concepts": "Concepts & methods",
+      "services": "Sites & services",
+      "people": "People",
+      "companies": "Companies & teams",
+      "routines": "Scheduled task logs",
+      "journal": "Journal"
+    }
   }
 }

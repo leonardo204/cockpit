@@ -27,6 +27,7 @@
 // user-facing: the org harness is mandatory and Settings has no switch (§4.8). A tick never
 // blocks a turn: rows land at the next turn boundary when a run is active.
 
+import { refreshOrgMemoryPages } from './orgMemoryPages';
 import {
   ackOrgUpdateNotice,
   applyAtlassianOAuthSwapIfDue,
@@ -174,6 +175,8 @@ export function syncOrgHarnessNow(
   }).then((r) => {
     // The rows were applied in this pass, so the addresses go with them.
     if (r.apply) applyOrgHarnessMcp(store, ctx);
+    // memory-pages §7.4: the package's memory pages follow the same version.
+    refreshOrgMemoryPages(store);
     return r;
   });
   inflight = p.finally(() => {
