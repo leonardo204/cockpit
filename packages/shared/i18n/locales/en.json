@@ -3339,5 +3339,37 @@
     "badgeOff": "Word match only",
     "badgeError": "Semantic search failing",
     "brokeToast": "Semantic search stopped — word match is used instead. See Settings › Memory for details."
+  },
+  "memoryMarkdown": {
+    "export": "Export as Markdown",
+    "import": "Import",
+    "exported": "Exported {{count}} files as a zip.",
+    "failed": "Could not do that: {{error}}",
+    "importTitle": "Markdown import — what changed",
+    "importHint": "The edited export compared with your memory now. Only what you pick is applied. Deleted lines (red) start unchecked because a line can vanish by accident; applying one archives that memory, restorable for 30 days.",
+    "noChanges": "Nothing changed.",
+    "empty": "(empty)",
+    "skipped": "{{count}} not applied",
+    "cancel": "Cancel",
+    "apply": "Apply {{count}}",
+    "applied": "Applied {{count}}. {{failed}} failed.",
+    "change": {
+      "note": "{{page}} — my note",
+      "meta": "{{page}} — title and other names",
+      "edit": "{{page}} — memory edited",
+      "add": "{{page}} — new memory",
+      "move": "Moved: {{from}} → {{to}}",
+      "remove": "{{page}} — memory deleted (archived)",
+      "taxonomy": "Filing rules"
+    },
+    "skip": {
+      "read-only": "read-only page",
+      "journal": "journal",
+      "unknown-page": "page no longer exists",
+      "not-a-page": "not a page file",
+      "scope": "cannot move to a page of another scope",
+      "too-long": "too long (over 400 characters)",
+      "unknown-fact": "memory no longer exists"
+    }
   }
 }

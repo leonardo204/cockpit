@@ -24,6 +24,11 @@ import {
   MEMORY_BRIEF_TOKENS_MIN,
   MEMORY_BRIEF_TOKENS_MAX,
   revertMemoryRevision,
+  exportMemoryMarkdown,
+  planMarkdownImport,
+  applyMarkdownImport,
+  type MarkdownFile,
+  type MarkdownPlan,
   readTaxonomy,
   readFilingEnabled,
   readJournalEnabled,
@@ -49,6 +54,20 @@ import {
   type Store,
 } from '../../../../../../../dist/naby-runtime.mjs';
 import { projectDisplayNames } from './projectDisplayName';
+import { readZip, writeZip } from './zipLite';
+
+/** The export's top folder, also stripped on import when every file shares it. */
+function exportFolder(now = new Date()): string {
+  return `naby-memory-${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+}
+
+/** Unzip an edited export into Markdown files (top folder stripped). */
+export function filesFromZip(zipBase64: string): MarkdownFile[] {
+  const entries = readZip(Buffer.from(zipBase64, 'base64')).filter((e) => e.path.endsWith('.md'));
+  const firstSeg = (p: string) => p.split('/')[0] ?? '';
+  const top = entries.length > 0 && entries.every((e) => e.path.includes('/') && firstSeg(e.path) === firstSeg(entries[0]!.path)) ? `${firstSeg(entries[0]!.path)}/` : '';
+  return entries.map((e) => ({ path: top ? e.path.slice(top.length) : e.path, text: Buffer.from(e.data).toString('utf8') }));
+}
 
 export type MemoryPagesAction =
   | { action: 'pages.tree' }
@@ -78,6 +97,9 @@ export type MemoryPagesAction =
   | { action: 'journal.delete'; id: string }
   | { action: 'taxonomy.get' }
   | { action: 'taxonomy.set'; text: string }
+  | { action: 'markdown.export' }
+  | { action: 'markdown.preview'; zipBase64: string }
+  | { action: 'markdown.apply'; zipBase64: string; pick: string[] }
   | { action: 'pagesSettings.get' }
   | { action: 'pagesSettings.set'; filingEnabled?: boolean; journalEnabled?: boolean; journalRetentionDays?: number };
 
@@ -100,6 +122,7 @@ export type MemoryPagesResult =
       projectTitles?: Record<string, string>;
       taxonomy?: { text: string; custom: boolean; defaultText: string; max: number };
       pagesSettings?: { filingEnabled: boolean; journalEnabled: boolean; journalRetentionDays: number };
+      markdown?: { fileName?: string; zipBase64?: string; files?: number; plan?: MarkdownPlan; applied?: number; failed?: { id: string; error: string }[] };
     }
   | { ok: false; error: string; reason?: string };
 
@@ -110,7 +133,7 @@ type BriefWire = Omit<Brief, 'lines' | 'overflow' | 'withheld'> & {
 };
 
 export function isMemoryPagesAction(action: unknown): action is MemoryPagesAction['action'] {
-  return typeof action === 'string' && /^(pages|facts|brief|history|journal|taxonomy|pagesSettings)\./.test(action);
+  return typeof action === 'string' && /^(pages|facts|brief|history|journal|taxonomy|pagesSettings|markdown)\./.test(action);
 }
 
 function briefWire(b: Brief): BriefWire {
@@ -380,6 +403,29 @@ export function runMemoryPagesAction(body: MemoryPagesAction, store: Store, lang
         });
       }
       return { ok: true, taxonomy: taxonomyView(store, language) };
+    }
+
+    case 'markdown.export': {
+      const files = exportMemoryMarkdown(store, { language, projectTitle: projectDisplayNames(store) });
+      const folder = exportFolder();
+      const zip = writeZip(files.map((f) => ({ path: `${folder}/${f.path}`, data: Buffer.from(f.text, 'utf8') })));
+      return { ok: true, markdown: { fileName: `${folder}.zip`, zipBase64: zip.toString('base64'), files: files.length } };
+    }
+
+    case 'markdown.preview':
+    case 'markdown.apply': {
+      if (typeof body.zipBase64 !== 'string' || !body.zipBase64) return { ok: false, error: 'choose a zip file' };
+      let files: MarkdownFile[];
+      try {
+        files = filesFromZip(body.zipBase64);
+      } catch (e) {
+        return { ok: false, error: e instanceof Error ? e.message : String(e) };
+      }
+      const plan = planMarkdownImport(store, files, language);
+      if (body.action === 'markdown.preview') return { ok: true, markdown: { plan, files: files.length } };
+      const pick = new Set(Array.isArray(body.pick) ? body.pick.filter((x): x is string => typeof x === 'string') : []);
+      const r = store.runAsMemoryActor({ ...store.currentMemoryActor(), actor: 'import', reason: 'Markdown import' }, () => applyMarkdownImport(store, plan, pick, language));
+      return { ok: true, markdown: { applied: r.applied, failed: r.failed } };
     }
 
     case 'pagesSettings.get':

@@ -23,6 +23,7 @@ import { toast } from '@cockpit/shared-ui';
 import { MemoryText } from './MemoryText';
 import { AsideLinesPanel } from './AsideImport';
 import { EmbeddingBadge } from './EmbeddingStatus';
+import { MemoryMarkdownButtons } from './MemoryMarkdown';
 import {
   categoryAcceptsNewPage,
   categoryLabel,
@@ -909,9 +910,13 @@ export function MemoryPagesModal({ onClose }: { onClose: () => void }) {
             <h2 className="text-sm font-extrabold text-foreground">{t('memoryPages.title')}</h2>
             <EmbeddingBadge />
           </div>
-          <button type="button" onClick={onClose} className={BTN} data-testid="memory-pages-close">
-            {t('memoryPages.close')}
-          </button>
+          <div className="flex items-center gap-1.5">
+            {/* memory-pages §12 (MP-M4): the whole memory as Markdown, and back. */}
+            <MemoryMarkdownButtons onImported={() => void refresh()} />
+            <button type="button" onClick={onClose} className={BTN} data-testid="memory-pages-close">
+              {t('memoryPages.close')}
+            </button>
+          </div>
         </div>
         <div className="flex min-h-0 flex-1 flex-col md:flex-row">
           <div className="max-h-[35vh] shrink-0 overflow-y-auto border-b border-border p-2 md:max-h-none md:w-64 md:border-b-0 md:border-r">

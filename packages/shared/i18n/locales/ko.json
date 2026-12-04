@@ -3339,5 +3339,37 @@
     "badgeOff": "단어 검색만",
     "badgeError": "의미 검색 장애",
     "brokeToast": "의미 검색이 멈췄습니다 — 단어 검색으로 대신합니다. 설정 › 기억에서 자세히 볼 수 있습니다."
+  },
+  "memoryMarkdown": {
+    "export": "Markdown으로 내보내기",
+    "import": "들여오기",
+    "exported": "파일 {{count}}개를 zip으로 내보냈습니다.",
+    "failed": "하지 못했습니다: {{error}}",
+    "importTitle": "Markdown 들여오기 — 바뀐 점",
+    "importHint": "고친 내보내기 폴더와 지금 기억을 비교한 결과입니다. 고른 것만 반영합니다. 지운 줄(빨간색)은 실수일 수 있어 기본으로 꺼 두었고, 반영하면 그 기억은 보관되어 30일 안에 되살릴 수 있습니다.",
+    "noChanges": "바뀐 점이 없습니다.",
+    "empty": "(비움)",
+    "skipped": "반영하지 않는 것 {{count}}개",
+    "cancel": "취소",
+    "apply": "{{count}}개 반영",
+    "applied": "{{count}}개를 반영했습니다. 실패 {{failed}}개.",
+    "change": {
+      "note": "{{page}} — 내 메모",
+      "meta": "{{page}} — 제목·다른 이름",
+      "edit": "{{page}} — 기억 고침",
+      "add": "{{page}} — 새 기억",
+      "move": "문서 이동: {{from}} → {{to}}",
+      "remove": "{{page}} — 기억 지움(보관)",
+      "taxonomy": "분류 규칙"
+    },
+    "skip": {
+      "read-only": "읽기 전용 문서",
+      "journal": "일지",
+      "unknown-page": "지금은 없는 문서",
+      "not-a-page": "문서 파일이 아님",
+      "scope": "범위가 다른 문서로는 옮길 수 없음",
+      "too-long": "너무 김(400자 넘음)",
+      "unknown-fact": "지금은 없는 기억"
+    }
   }
 }
