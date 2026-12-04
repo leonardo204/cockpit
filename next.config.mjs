@@ -109,6 +109,10 @@ const nextConfig = {
     '@vscode/ripgrep',
     // Pure-JS but Node-only (uses node crypto/https); keep it out of any bundle.
     'web-push',
+    // memory-pages §9a: the embedding runtime loads its .wasm at runtime and the
+    // tokenizer is large — resolved from node_modules, never bundled.
+    'onnxruntime-web',
+    '@huggingface/tokenizers',
   ],
   // For webpack (used by `next build --webpack`), use the standard fallback
   // mechanism. `false` = "this module is unavailable, drop the import."

@@ -11,6 +11,7 @@ import { kickRecommendationSweep } from './participantRecommend';
 import { migrateMemoryToPages } from '../../../../../../../dist/naby-runtime.mjs';
 import { projectDisplayNames } from './projectDisplayName';
 import { refreshOrgMemoryPages } from './orgMemoryPages';
+import { resumeEmbeddings } from './memoryEmbeddings';
 
 /** Settle what an unclean shutdown left behind. Never throws — a boot that
  *  cannot tidy is still a boot. */
@@ -33,6 +34,8 @@ export function runBootReconcile(): void {
     if (r.ran) console.log(`[boot] memory pages: ${r.pages} page(s), ${r.filed} fact(s) filed, ${r.skipped} skipped`);
     // §7.4: the org package's memory pages, if it ships any.
     refreshOrgMemoryPages(store);
+    // §9a: semantic search resumes when the user had it on (loads in the background).
+    resumeEmbeddings(store);
   } catch (e) {
     console.warn(`[boot] memory pages migration skipped: ${e instanceof Error ? e.message : String(e)}`);
   }

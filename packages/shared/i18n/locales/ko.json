@@ -3315,5 +3315,29 @@
       "routines": "예약 작업 기록",
       "journal": "일지"
     }
+  },
+  "embeddings": {
+    "title": "의미 검색",
+    "off": "꺼짐 — 단어 검색만 씁니다",
+    "offDetail": "켜면 뜻이 비슷한 기억도 찾습니다. 모델을 한 번 내려받습니다(약 {{mb}}MB). 이 컴퓨터에서만 돌고 내용은 밖으로 나가지 않습니다.",
+    "downloading": "모델 내려받는 중 {{pct}}%",
+    "indexing": "색인 중 {{done}}/{{total}}",
+    "indexingDetail": "그동안 검색은 단어 검색과 색인된 것만 씁니다.",
+    "ready": "동작 중",
+    "indexed": "색인 {{count}}개",
+    "lastSearch": "마지막 검색 {{min}}분 전({{ms}}ms)",
+    "today": "오늘 {{count}}건 처리",
+    "degraded": "일부 실패 — 단어 검색으로 보충 중",
+    "degradedDetail": "색인하지 못한 항목 {{count}}개",
+    "error": "장애 — 단어 검색으로 대신하고 있습니다",
+    "retryIn": "{{min}}분 뒤 다시 시도",
+    "enable": "켜기 (약 {{mb}}MB 내려받기)",
+    "disable": "끄기",
+    "retry": "다시 시도",
+    "redownload": "모델 다시 받기",
+    "badgeOn": "의미 검색 동작 중",
+    "badgeOff": "단어 검색만",
+    "badgeError": "의미 검색 장애",
+    "brokeToast": "의미 검색이 멈췄습니다 — 단어 검색으로 대신합니다. 설정 › 기억에서 자세히 볼 수 있습니다."
   }
 }

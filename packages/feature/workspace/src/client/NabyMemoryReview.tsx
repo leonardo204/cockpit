@@ -65,6 +65,7 @@ import { MemoryText } from './MemoryText';
 import { MemoryWorkRow } from './MemoryWorkRow';
 import { MemoryPagesModal } from './MemoryPagesModal';
 import { AsideImportButton } from './AsideImport';
+import { EmbeddingStatusRow } from './EmbeddingStatus';
 
 // ---------------------------------------------------------------------------
 // Wire helpers.
@@ -1091,6 +1092,8 @@ export function NabyMemoryReview({
           collapsed row: the state word, and behind it the job, the queue, the
           last result and failure, the model and today's calls. Counts only. */}
       <MemoryWorkRow isOpen={isOpen} />
+      {/* memory-pages §9a R58a: semantic search, working or not, always shown. */}
+      <EmbeddingStatusRow />
 
       {/* ------------------------------------------------------------------
           3. HOW IT LEARNS — both switches, and the four channels they govern.

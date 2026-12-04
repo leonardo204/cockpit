@@ -3315,5 +3315,29 @@
       "routines": "Scheduled task logs",
       "journal": "Journal"
     }
+  },
+  "embeddings": {
+    "title": "Semantic search",
+    "off": "Off — word match only",
+    "offDetail": "Turn it on to also find memories with a similar meaning. Downloads a model once (about {{mb}} MB). It runs on this computer; nothing leaves it.",
+    "downloading": "Downloading the model {{pct}}%",
+    "indexing": "Indexing {{done}}/{{total}}",
+    "indexingDetail": "Meanwhile search uses word match and what is indexed.",
+    "ready": "Working",
+    "indexed": "{{count}} indexed",
+    "lastSearch": "last search {{min}} min ago ({{ms}} ms)",
+    "today": "{{count}} today",
+    "degraded": "Partly failing — word match fills in",
+    "degradedDetail": "{{count}} items could not be indexed",
+    "error": "Not working — word match is used instead",
+    "retryIn": "retrying in {{min}} min",
+    "enable": "Turn on (download about {{mb}} MB)",
+    "disable": "Turn off",
+    "retry": "Retry",
+    "redownload": "Download the model again",
+    "badgeOn": "Semantic search on",
+    "badgeOff": "Word match only",
+    "badgeError": "Semantic search failing",
+    "brokeToast": "Semantic search stopped — word match is used instead. See Settings › Memory for details."
   }
 }

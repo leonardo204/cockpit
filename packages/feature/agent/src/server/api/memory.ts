@@ -96,6 +96,7 @@ import { memoryWork } from '../lib/memoryWorker';
 import { isMemoryPagesAction, runMemoryPagesAction, type MemoryPagesAction } from '../lib/memoryPagesApi';
 import { readAppLanguage } from '../lib/appLanguage';
 import { isAsideAction, runAsideAction, type AsideAction } from '../lib/asideMemoryImport';
+import { isEmbeddingsAction, runEmbeddingsAction, type EmbeddingsAction } from '../lib/memoryEmbeddings';
 import type { MemoryWorkStore } from '../lib/memoryJobs';
 
 // The slice of the store this route touches. Named so the handlers depend on an
@@ -1233,6 +1234,14 @@ export const POST = handler((request) =>
     const body = (yield* parseJsonRaw(request)) as MemoryAction | MemoryPagesAction | AsideAction;
     // Every write through this route is the person's own act (memory-pages
     // §8.1): the revisions it causes are labelled `user`.
+    // memory-pages §9a: semantic search status and switch — async.
+    if (isEmbeddingsAction((body as { action?: unknown }).action)) {
+      const r = yield* Effect.promise(() => runEmbeddingsAction(body as unknown as EmbeddingsAction, getStore()));
+      if (!r.ok) {
+        return new Response(JSON.stringify({ error: r.error }), { status: 400, headers: { 'Content-Type': 'application/json' } });
+      }
+      return ok(r);
+    }
     // memory-pages §12a: the Aside import may call the Aside CLI — async.
     if (isAsideAction((body as { action?: unknown }).action)) {
       const r = yield* Effect.promise(() => runAsideAction(body as unknown as AsideAction, getStore()));

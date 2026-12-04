@@ -57,6 +57,7 @@
  *     gate drops in by replacing the decision policy below and nothing else.
  */
 
+import { semanticScores, semanticSearch } from '../lib/memoryEmbeddings';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
@@ -1788,6 +1789,8 @@ export function createNabySpec(deps: NabyEngineDeps = {}): EngineSpec {
                   onExternalRead: () => {
                     turnExternal.seen = true;
                   },
+                  // §9a: semantic search when the embeddings are ready.
+                  semanticSearch: (q: string, limit: number) => semanticSearch(store, q, limit),
                 },
                 // memory-auto-apply §2: the evidence rule's inputs. Everything is
                 // read at CALL time — the external flag especially, which the
@@ -2175,6 +2178,10 @@ export function createNabySpec(deps: NabyEngineDeps = {}): EngineSpec {
         // Leaving the `@name` in would send the model a handle it has no reason to
         // understand, and stripping the whole line would throw the request away.
         const turnText = addressedAgent ? addressed!.taskText : ctx.prompt ?? '';
+        // memory-pages §9a R59: the turn's words against the stored memory
+        // embeddings, once per turn (every step reuses it). Undefined when
+        // semantic search is off or not ready — the ranking is lexical then.
+        const turnSemantic = await semanticScores(store, turnText).catch(() => undefined);
         // ---- the harness rows this turn NAMED --------------------------------
         //
         // "…자동 편집 툴에 대한 조사을 /plan-review 스킬로 해봐". A `/name` written
@@ -4097,6 +4104,7 @@ export function createNabySpec(deps: NabyEngineDeps = {}): EngineSpec {
                 queryText: turnText,
                 userId: DEFAULT_USER_ID,
                 orgId: DEFAULT_ORG_ID,
+                ...(turnSemantic ? { semanticScores: turnSemantic } : {}),
               },
               onMemoryInjection: (injected) => {
                 // memory-auto-apply R13: what this answer was given, for the

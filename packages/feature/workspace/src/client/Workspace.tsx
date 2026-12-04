@@ -23,6 +23,7 @@ import { NabyOnboardingWizard } from './NabyProviderSetup';
 import { WhatsNewGate } from './WhatsNewModal';
 import { MemoryQuestionPopup } from './MemoryQuestionPopup';
 import { AsideImportPrompt } from './AsideImport';
+import { EmbeddingHealthWatcher } from './EmbeddingStatus';
 import { TokenStatsModal } from '@cockpit/feature-agent';
 import { NoteModal } from './NoteModal';
 import { SessionCompleteToastContainer, showSessionCompleteToast, OrgUpdateToast } from '@cockpit/feature-agent';
@@ -959,6 +960,8 @@ export function Workspace({ initialCwd, initialSessionId }: WorkspaceProps) {
 
       {/* memory-pages §12a R86: asks once whether to bring Aside's memory in. */}
       <AsideImportPrompt />
+      {/* memory-pages §9a R58a: one toast when semantic search breaks. */}
+      <EmbeddingHealthWatcher />
     </div>
   );
 }

@@ -22,6 +22,7 @@ import { useTranslation } from 'react-i18next';
 import { toast } from '@cockpit/shared-ui';
 import { MemoryText } from './MemoryText';
 import { AsideLinesPanel } from './AsideImport';
+import { EmbeddingBadge } from './EmbeddingStatus';
 import {
   categoryAcceptsNewPage,
   categoryLabel,
@@ -904,7 +905,10 @@ export function MemoryPagesModal({ onClose }: { onClose: () => void }) {
       <div className="absolute inset-0 bg-black/40" onClick={onClose} />
       <div className="relative flex h-[85vh] w-[min(1100px,95vw)] flex-col overflow-hidden rounded-xl border border-border bg-card shadow-float">
         <div className="flex items-center justify-between border-b border-border px-4 py-2.5">
-          <h2 className="text-sm font-extrabold text-foreground">{t('memoryPages.title')}</h2>
+          <div className="flex items-center gap-2">
+            <h2 className="text-sm font-extrabold text-foreground">{t('memoryPages.title')}</h2>
+            <EmbeddingBadge />
+          </div>
           <button type="button" onClick={onClose} className={BTN} data-testid="memory-pages-close">
             {t('memoryPages.close')}
           </button>
