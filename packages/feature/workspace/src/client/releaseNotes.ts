@@ -85,7 +85,7 @@
  * the list is as long as this file lets it be.
  */
 export const RELEASE_NOTES_MARKDOWN = `
-## 1.48.38 — 2026-12-04
+## 1.48.39 — 2026-12-04
 
 ### en
 
@@ -106,6 +106,10 @@ naby's memory is now a set of pages you can read and manage, like a small wiki a
 - **Memories are easier to read.** A long memory is shown as a lead sentence with the rest as a short list; paths, addresses and settings names are set in code type, dates are muted, and bold text is shown as bold rather than with asterisks.
 - **Participant recommendations follow your app language** and focus on the repetitive work you ask for most.
 
+**Fixed**
+
+- **Start-up catch-up now runs in the desktop app.** Work meant to happen when naby starts — settling jobs a crash left running, resuming semantic search, refreshing the org's memory pages — only ran when naby was started as a server, never in the desktop app. It now runs on every start.
+
 ### ko
 
 나비의 기억을 이제 문서처럼 읽고 관리할 수 있어요. 나에 대한 작은 위키처럼 정리되고, 바뀐 것은 이력에서 되돌릴 수 있어요.
@@ -124,6 +128,10 @@ naby's memory is now a set of pages you can read and manage, like a small wiki a
 - **기억 탭을 다시 정리했어요.** 맨 위에 숫자 카드 네 개(확인할 것·기억·기억 문서·의미 검색), 그 아래 탭 다섯 개(개요·확인할 것·기억 문서·학습 설정·문체)가 있어요. 확인할 것이 있으면 그 탭이 먼저 열려요.
 - **기억이 읽기 쉬워졌어요.** 긴 기억은 첫 문장을 머리줄로, 나머지를 짧은 목록으로 보여 줘요. 경로·주소·설정 이름은 코드 글꼴로, 날짜는 흐리게, 굵은 글씨는 별표 없이 굵게 보여요.
 - **대화 참가자 추천이 앱 언어를 따르고**, 자주 맡기는 반복 작업 위주로 추천해요.
+
+**고친 것**
+
+- **앱을 켤 때 할 정리가 데스크톱 앱에서도 돌아요.** 갑자기 꺼져서 "실행 중"으로 남은 작업 정리, 의미 검색 다시 켜기, 조직 기억 문서 갱신처럼 나비를 켤 때 해야 하는 일이 서버로 켰을 때만 돌고 데스크톱 앱에서는 돌지 않았어요. 이제 켤 때마다 돌아요.
 
 ## 1.48.37 — 2026-12-03
 
