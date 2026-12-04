@@ -53,6 +53,7 @@ import {
   type PageView,
   type Store,
 } from '../../../../../../../dist/naby-runtime.mjs';
+import { ensureMemoryPagesReady } from './memoryPagesReady';
 import { projectDisplayNames } from './projectDisplayName';
 import { readZip, writeZip } from './zipLite';
 
@@ -209,6 +210,12 @@ function pagesSettingsView(store: Store) {
 
 /** `language` is the app language (the route reads it; tests pass it). */
 export function runMemoryPagesAction(body: MemoryPagesAction, store: Store, language: 'ko' | 'en' = 'ko'): MemoryPagesResult {
+  // The one-time steps, if this process has not run them (memoryPagesReady.ts).
+  try {
+    ensureMemoryPagesReady(store);
+  } catch (e) {
+    console.warn(`[memory-pages] one-time steps failed: ${e instanceof Error ? e.message : String(e)}`);
+  }
   switch (body.action) {
     case 'pages.tree': {
       const tree = memoryTree(store);

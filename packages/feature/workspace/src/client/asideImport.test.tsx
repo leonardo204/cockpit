@@ -27,7 +27,7 @@ describe('Aside import screens', () => {
     for (const id of ['aside-prompt-import', 'aside-prompt-later', 'aside-prompt-decline']) expect(html).toContain(id);
     expect(html).toContain('설정 › 기억에서도');
   });
-  it('the preview lists categories, routines off by default, and states the outside-source rule', () => {
+  it('the preview lists categories, routines off by default, and states that importing means using it (R91a)', () => {
     expect(defaultSelection(categories)).toEqual(['me', 'concepts']);
     const html = render(
       <AsideImportDialogView
@@ -39,7 +39,8 @@ describe('Aside import screens', () => {
         onClose={noop}
       />,
     );
-    expect(html).toContain('외부 출처로 다룹니다');
+    expect(html).toContain('바로 나비의 기억이 되어');
+    expect(html).toContain('같은 내용이면 직접 하신 말이 남고');
     expect(html).toMatch(/data-aside-category="routines"[\s\S]*?기본으로 꺼짐/);
     expect(html).toContain('주제 문서 8개, 일지 2일치(9개)');
   });

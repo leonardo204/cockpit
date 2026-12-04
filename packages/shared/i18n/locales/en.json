@@ -1790,7 +1790,36 @@
     "workResultFiled": "{{count}} moved",
     "workResultNewPages": "{{count}} new pages",
     "workResultJournal": "{{count}} journal entries",
-    "workResultJournalPruned": "{{count}} old journal entries deleted"
+    "workResultJournalPruned": "{{count}} old journal entries deleted",
+    "cardInbox": "To check",
+    "cardInboxSub": "memories waiting for you",
+    "cardInboxNone": "nothing waiting",
+    "cardMemory": "Memories",
+    "cardMemorySub": "pinned {{anchored}} · memory {{long}} · recent {{short}}",
+    "cardPages": "Memory pages",
+    "cardPagesSub": "grouped by subject",
+    "cardSearch": "Semantic search",
+    "cardSearchSub": "find memories by meaning",
+    "tab": {
+      "overview": "Overview",
+      "inbox": "To check",
+      "pages": "Memory pages",
+      "learning": "Learning",
+      "style": "Style"
+    },
+    "colScope": "Scope",
+    "colAnchored": "Pinned",
+    "colLong": "Memory",
+    "colShort": "Recent",
+    "colProposed": "To check",
+    "colReplaced": "Replaced",
+    "waysIn": "Go to",
+    "inboxEmpty": "Nothing to check. What naby learns is used right away; only unclear things come here.",
+    "channelsToggle": "What gets remembered, and when?",
+    "importExportTitle": "Import and export",
+    "archivedNote": "{{count}} archived memories can be restored from 'Archived' in the memory browser.",
+    "showMore": "Show {{count}} more",
+    "showLess": "Show less"
   },
   "bootstrap": {
     "title": "Tell naby four things and it starts out knowing you",
@@ -3137,7 +3166,7 @@
       "pageSettings": "Page settings"
     },
     "category": {
-      "me": "Me",
+      "me": "User",
       "agent": "How naby works",
       "projects": "Projects",
       "concepts": "Concepts & methods",
@@ -3150,7 +3179,7 @@
       "external-projects": "Projects elsewhere"
     },
     "scope": {
-      "user": "Me",
+      "user": "User",
       "project": "Project",
       "org": "Organization",
       "session": "Session"
@@ -3202,8 +3231,8 @@
     "noFacts": "No memories yet.",
     "unfiledTitle": "Unfiled — {{where}}",
     "unfiledHint": "Memories not filed into a page yet. You can move them to one.",
-    "importedAside": "Imported from Aside (external, unverified)",
-    "importedOrg": "Sent by the org harness (read-only)",
+    "importedAside": "Show the Aside original",
+    "importedOrg": "Show the org harness original (read-only)",
     "historyEmpty": "No changes yet.",
     "revert": "Undo",
     "revertAnyway": "Undo anyway",
@@ -3259,7 +3288,7 @@
       }
     },
     "fixedHint": {
-      "me": "What naby knows about you. Part of it goes into the summary read every turn.",
+      "me": "What naby knows about the user. Part of it goes into the summary read every turn.",
       "agent": "How naby works for you. Part of it goes into the summary read every turn."
     },
     "revertGroup": "Undo all ({{count}})",
@@ -3276,22 +3305,23 @@
     "journalToggleHint": "When a conversation has been quiet for 10 minutes or grown by 8 messages, naby notes what happened, by day. Costs a small model call.",
     "journalRetention": "Keep journal for",
     "keepForever": "Forever",
-    "days": "{{count}} days"
+    "days": "{{count}} days",
+    "mergedSources": "Show the {{count}} Aside originals merged here ({{names}})"
   },
   "asideImport": {
     "title": "Import Aside memory",
-    "external": "Aside's memory mixes in text written while reading web pages, so it is treated as an outside source. It stays as reference pages naby reads when needed; only lines you pick become your memories.",
+    "external": "What USER.md, MEMORY.md and the subject pages say becomes naby's memory right away and is used in conversations. Anything that overlaps or conflicts with existing memory is merged as naby tidies up. Where both say the same thing your own words stay, and any replacement can be undone from 'Recently learned'.",
     "loading": "Reading Aside memory…",
     "summary": "{{pages}} subject pages, {{days}} journal days ({{entries}} entries)",
     "changed": "{{count}} changed",
     "removed": "{{count}} gone",
     "files": "{{count}}",
     "offByDefault": "off by default",
-    "promoteHint": "After importing, open a page and press 'Make it mine' on a line to turn it into your memory.",
+    "promoteHint": "Imported memories can be edited or deleted in the memory pages.",
     "cancel": "Cancel",
     "import": "Import",
     "importing": "Importing…",
-    "done": "Imported {{pages}} pages and {{journal}} journal entries.",
+    "done": "Imported {{pages}} pages as {{facts}} memories, plus {{journal}} journal entries.",
     "failed": "Could not import: {{error}}",
     "promptTitle": "Bring Aside's memory into naby?",
     "promptBody": "Aside on this computer has {{pages}} subject pages and {{days}} days of journal.",
@@ -3299,12 +3329,8 @@
     "decline": "Don't import",
     "later": "Later",
     "open": "Import Aside memory",
-    "linesTitle": "Lines you can make your own",
-    "linesHint": "Aside wrote these. Pick the ones that are right to make them your memories.",
-    "promote": "Make it mine",
-    "promoted": "Added",
     "category": {
-      "me": "USER.md (me)",
+      "me": "USER.md (User)",
       "agent": "MEMORY.md (how to work)",
       "projects": "Projects",
       "external-projects": "Projects elsewhere",

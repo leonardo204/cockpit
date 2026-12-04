@@ -63,9 +63,11 @@ import { SettingsDetails } from './SettingsDetails';
 import { MemoryChoiceCard } from './MemoryChoiceCard';
 import { MemoryText } from './MemoryText';
 import { MemoryWorkRow } from './MemoryWorkRow';
-import { MemoryPagesModal } from './MemoryPagesModal';
+import { MemoryPagesPanel } from './MemoryPagesModal';
+import { MemoryMarkdownButtons } from './MemoryMarkdown';
+import { MEMORY_TABS, MEMORY_TAB_STORAGE_KEY, initialMemoryTab, memoryTotals, type MemoryTabId } from './memoryTabLayout';
 import { AsideImportButton } from './AsideImport';
-import { EmbeddingStatusRow } from './EmbeddingStatus';
+import { EmbeddingBadge, EmbeddingStatusRow } from './EmbeddingStatus';
 
 // ---------------------------------------------------------------------------
 // Wire helpers.
@@ -312,15 +314,31 @@ const ProposalRow = memo(function ProposalRow({
   const [showEvidence, setShowEvidence] = useState(false);
   const hasEvidence = Boolean(item.provenance.evidenceQuote || item.provenance.basisKind || item.provenance.sessionId);
   return (
-    <div className="rounded-lg border border-border p-2.5 space-y-1.5" data-testid="memory-proposal">
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <div className="text-xs font-medium text-foreground break-words">{item.key}</div>
-          {/* CLAMPED to two lines. The card must not grow with the length of
-              whatever the model wrote; the browser shows the whole thing. */}
-          <MemoryText value={item.value} {...(item.summary ? { summary: item.summary } : {})} className="text-sm text-foreground/90" />
+    <div className="px-3 py-2 space-y-1" data-testid="memory-proposal">
+      <div className="flex items-start gap-3">
+        <div className="min-w-0 flex-1">
+          {/* CLAMPED: the row must not grow with whatever the model wrote; the
+              browser and the pages show the whole thing. */}
+          <MemoryText value={item.value} {...(item.summary ? { summary: item.summary } : {})} className="text-sm text-foreground" />
+          <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[0.714rem] text-muted-foreground">
+            <span className="font-mono break-all">{item.key}</span>
+            {reason ? (
+              <span data-testid="memory-hold-reason">
+                · {t(`chat.memoryHold.${reason}`, { defaultValue: t('chat.memoryHold.default') })}
+              </span>
+            ) : null}
+            {hasEvidence ? (
+              <button
+                onClick={() => setShowEvidence((v) => !v)}
+                aria-expanded={showEvidence}
+                className="underline-offset-2 hover:text-foreground hover:underline"
+              >
+                {t('memoryReview.evidenceToggle')}
+              </button>
+            ) : null}
+          </div>
         </div>
-        <div className="flex shrink-0 items-center gap-1">
+        <div className="flex shrink-0 items-center gap-1.5">
           {manualOnly ? (
             <span
               title={t('memoryReview.manualApprovalTitle')}
@@ -331,15 +349,26 @@ const ProposalRow = memo(function ProposalRow({
             </span>
           ) : null}
           <ScopeBadge scope={item.scope as NabyScopeId} cwd={cwd} />
+          <button
+            onClick={() => onConfirm(item.id)}
+            disabled={busy}
+            title={t('memoryReview.confirmTitle')}
+            className="text-xs px-2 py-1 rounded border border-border hover:bg-accent text-foreground disabled:opacity-50"
+          >
+            {t('memoryReview.confirm')}
+          </button>
+          <button
+            onClick={() => onDelete(item.id)}
+            disabled={busy}
+            title={t('memoryReview.deleteTitle')}
+            className="text-xs px-2 py-1 rounded border border-border hover:bg-destructive/10 hover:border-destructive/40 text-destructive disabled:opacity-50"
+          >
+            {t('memoryReview.delete')}
+          </button>
         </div>
       </div>
-      {reason ? (
-        <div className="text-[0.714rem] text-muted-foreground" data-testid="memory-hold-reason">
-          {t(`chat.memoryHold.${reason}`, { defaultValue: t('chat.memoryHold.default') })}
-        </div>
-      ) : null}
       {showEvidence ? (
-        <div className="text-[0.714rem] text-muted-foreground space-y-0.5" data-testid="memory-evidence">
+        <div className="rounded bg-muted/60 px-2 py-1.5 text-[0.714rem] text-muted-foreground space-y-0.5" data-testid="memory-evidence">
           {item.provenance.evidenceQuote ? (
             <div className="break-words">{t('memoryReview.evidenceQuote', { quote: item.provenance.evidenceQuote })}</div>
           ) : null}
@@ -353,33 +382,6 @@ const ProposalRow = memo(function ProposalRow({
           ) : null}
         </div>
       ) : null}
-      <div className="flex items-center gap-2">
-        <button
-          onClick={() => onConfirm(item.id)}
-          disabled={busy}
-          title={t('memoryReview.confirmTitle')}
-          className="text-xs px-2 py-1 rounded border border-border hover:bg-accent text-foreground disabled:opacity-50"
-        >
-          {t('memoryReview.confirm')}
-        </button>
-        <button
-          onClick={() => onDelete(item.id)}
-          disabled={busy}
-          title={t('memoryReview.deleteTitle')}
-          className="text-xs px-2 py-1 rounded border border-border hover:bg-destructive/10 hover:border-destructive/40 text-destructive disabled:opacity-50"
-        >
-          {t('memoryReview.delete')}
-        </button>
-        {hasEvidence ? (
-          <button
-            onClick={() => setShowEvidence((v) => !v)}
-            aria-expanded={showEvidence}
-            className="text-xs px-1 text-muted-foreground hover:text-foreground"
-          >
-            {t('memoryReview.evidenceToggle')}
-          </button>
-        ) : null}
-      </div>
     </div>
   );
 });
@@ -755,8 +757,25 @@ export function NabyMemoryReview({
   // `false` = closed; otherwise WHICH view it was opened in. The style entry is a
   // deep link, so what it opens onto is part of the open itself.
   const [browserOpen, setBrowserOpen] = useState<false | 'all' | 'style'>(false);
-  // memory-pages §10: the pages window (tree + page view), above Settings.
-  const [pagesOpen, setPagesOpen] = useState(false);
+  // 2026-12-04 redesign: the sub-tab, and the page count its card shows.
+  const [tab, setTab] = useState<MemoryTabId>(() => {
+    try {
+      return initialMemoryTab(0, localStorage.getItem(MEMORY_TAB_STORAGE_KEY));
+    } catch {
+      return 'overview';
+    }
+  });
+  const [pagesCount, setPagesCount] = useState<number | null>(null);
+  const selectTab = useCallback((id: MemoryTabId) => {
+    setTab(id);
+    try {
+      localStorage.setItem(MEMORY_TAB_STORAGE_KEY, id);
+    } catch {
+      /* private window: the tab is simply not remembered */
+    }
+  }, []);
+  // Decisions waiting open "to check" first — once per opening, not on every reload.
+  const inboxShown = useRef(false);
   const [recentOpen, setRecentOpen] = useState(false);
   const [anchoredOpen, setAnchoredOpen] = useState(false);
 
@@ -778,6 +797,10 @@ export function NabyMemoryReview({
       // The badge follows the same answer this panel just rendered, rather than
       // a second read that could disagree with it.
       notifyPending.current?.(res.data.pendingCount ?? 0);
+      if (!inboxShown.current && (res.data.pendingCount ?? 0) > 0) {
+        inboxShown.current = true;
+        setTab('inbox');
+      }
     } else {
       setSummary(null);
       setError(res.error);
@@ -786,6 +809,19 @@ export function NabyMemoryReview({
     // second request. Deliberately not merged into the summary: the summary is
     // about memory ROWS, and folding an unrelated setting into it would make
     // /api/memory the home of things that are not memory.
+    // The pages card's number (memory-pages §10).
+    try {
+      const res = await fetch('/api/memory', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'pages.tree' }),
+      });
+      const json = (await res.json().catch(() => null)) as { tree?: { categories?: { pages: unknown[] }[] } } | null;
+      const cats = json?.tree?.categories;
+      setPagesCount(cats ? cats.reduce((n, c) => n + c.pages.length, 0) : null);
+    } catch {
+      setPagesCount(null);
+    }
     const learn = await nabyPost({ action: 'learning.get' });
     if (learn.ok && typeof learn.learningEnabled === 'boolean') {
       setLearningEnabled(learn.learningEnabled);
@@ -929,29 +965,211 @@ export function NabyMemoryReview({
   }, [graceUntil]);
   const reflection = reflectionAgeCopy(summary?.lastReflectionAt, loadedAt);
 
+  const totals = memoryTotals(scopes);
+  const globalScope = scopes.find((sc) => sc.scope === 'user');
+
   return (
-    <div className="space-y-3">
+    <div className="space-y-4">
       {/* Plain muted prose — the section's own description, not a callout. */}
       <p className="text-xs text-muted-foreground leading-relaxed">
         {t('memoryReview.description')}
       </p>
 
-      {/* P15-07: the cold-start interview, shown only while it still has anything
-          to ask. It writes CONFIRMED user memory, so the counts below refresh. */}
-      <BootstrapCard isOpen={isOpen} onSaved={() => void reload()} />
+      {/* memory-tiers R22: shown once after the v18 migration. */}
+      {graceUntil ? (
+        <p className="text-xs text-muted-foreground" data-testid="memory-tier-grace">
+          {t('memoryReview.tierGraceNotice')}
+        </p>
+      ) : null}
 
       {/* ------------------------------------------------------------------
-          1. NEEDS CHECKING (memory-auto-apply R29, formerly the decisions inbox
-          of settings-ia-reorg §3.3). First, because it is the only thing on this
-          tab waiting for the user: open questions and the proposals held for a
-          person, each with why. Absent entirely when empty (R32).
+          THE FOUR CARDS (2026-12-04 redesign) — the state of memory at a glance,
+          each one a way into its sub-tab.
           ------------------------------------------------------------------ */}
-      {hasInbox ? (
-        <div className="space-y-2" data-testid="memory-inbox">
+      <div className="grid grid-cols-2 gap-2 lg:grid-cols-4" data-testid="memory-stats">
+        <StatCard
+          label={t('memoryReview.cardInbox')}
+          value={String(summary?.pendingCount ?? 0)}
+          sub={(summary?.pendingCount ?? 0) > 0 ? t('memoryReview.cardInboxSub') : t('memoryReview.cardInboxNone')}
+          tone={(summary?.pendingCount ?? 0) > 0 ? 'warn' : 'muted'}
+          active={tab === 'inbox'}
+          onClick={() => selectTab('inbox')}
+          testId="memory-card-inbox"
+        />
+        <StatCard
+          label={t('memoryReview.cardMemory')}
+          value={String(totals.total)}
+          sub={t('memoryReview.cardMemorySub', { anchored: totals.anchored, long: totals.long, short: totals.short })}
+          active={tab === 'overview'}
+          onClick={() => selectTab('overview')}
+          testId="memory-card-memory"
+        />
+        <StatCard
+          label={t('memoryReview.cardPages')}
+          value={pagesCount === null ? '–' : String(pagesCount)}
+          sub={t('memoryReview.cardPagesSub')}
+          active={tab === 'pages'}
+          onClick={() => selectTab('pages')}
+          testId="memory-card-pages"
+        />
+        <StatCard
+          label={t('memoryReview.cardSearch')}
+          value={<EmbeddingBadge />}
+          sub={t('memoryReview.cardSearchSub')}
+          active={tab === 'learning'}
+          onClick={() => selectTab('learning')}
+          testId="memory-card-search"
+        />
+      </div>
+
+      {/* The sub-tabs. */}
+      <div className="flex flex-wrap gap-1 border-b border-border" role="tablist" data-testid="memory-tabs">
+        {MEMORY_TABS.map((id) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            aria-selected={tab === id}
+            onClick={() => selectTab(id)}
+            className={`-mb-px border-b-2 px-3 py-1.5 text-xs ${
+              tab === id ? 'border-brand font-semibold text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'
+            }`}
+            data-testid={`memory-tab-${id}`}
+          >
+            {t(`memoryReview.tab.${id}`)}
+            {id === 'inbox' && (summary?.pendingCount ?? 0) > 0 ? (
+              <span className="ml-1 rounded-full bg-warning/15 px-1.5 text-[0.643rem] font-bold text-warning">{summary?.pendingCount}</span>
+            ) : null}
+          </button>
+        ))}
+      </div>
+
+      {loading && !summary ? <p className="text-xs text-muted-foreground">{t('memoryReview.loading')}</p> : null}
+      {error ? <p className="text-xs text-destructive">{t('memoryReview.loadError', { error })}</p> : null}
+
+      {/* ------------------------------------------------------------------
+          OVERVIEW — what naby holds, per scope, how fresh, and the ways in.
+          ------------------------------------------------------------------ */}
+      {tab === 'overview' ? (
+        <div className="space-y-4" data-testid="memory-summary">
+          {/* P15-07: the cold-start interview, shown only while it still has
+              anything to ask — inside the overview, so it no longer pushes the
+              cards and tabs down for everyone. It writes CONFIRMED user memory,
+              so the counts refresh. */}
+          <BootstrapCard isOpen={isOpen} onSaved={() => void reload()} />
+          <div className="space-y-1.5">
+            <div className="text-[0.714rem] uppercase tracking-wide text-muted-foreground">
+              {t('memoryReview.summaryTitle')}
+            </div>
+            {totalRows === 0 ? (
+              <p className="text-xs text-muted-foreground">{t('memoryReview.summaryEmpty')}</p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs" data-testid="memory-scope-table">
+                  <thead>
+                    <tr className="text-left text-[0.714rem] text-muted-foreground">
+                      <th className="py-1 pr-3 font-medium">{t('memoryReview.colScope')}</th>
+                      <th className="py-1 pr-3 font-medium">{t('memoryReview.colAnchored')}</th>
+                      <th className="py-1 pr-3 font-medium">{t('memoryReview.colLong')}</th>
+                      <th className="py-1 pr-3 font-medium">{t('memoryReview.colShort')}</th>
+                      <th className="py-1 pr-3 font-medium">{t('memoryReview.colProposed')}</th>
+                      <th className="py-1 pr-3 font-medium">{t('memoryReview.colReplaced')}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {scopes.map((sc) => (
+                      <tr key={`${sc.scope}:${sc.scopeKey}`} className="border-t border-border/60 text-foreground">
+                        <td className="py-1.5 pr-3 text-muted-foreground">{t(SCOPE_LABELS[sc.scope] ?? sc.scope)}</td>
+                        {typeof sc.anchored === 'number' ? (
+                          <>
+                            <td className="py-1.5 pr-3 tabular-nums">{sc.anchored}</td>
+                            <td className="py-1.5 pr-3 tabular-nums">{sc.long ?? 0}</td>
+                            <td className="py-1.5 pr-3 tabular-nums">{sc.short ?? 0}</td>
+                          </>
+                        ) : (
+                          <td className="py-1.5 pr-3" colSpan={3} data-testid="memory-summary-tiers">
+                            {(() => {
+                              const copy = scopeTierCopy(sc);
+                              return t(copy.key, copy.values);
+                            })()}
+                          </td>
+                        )}
+                        <td className={`py-1.5 pr-3 tabular-nums ${sc.proposed > 0 ? 'text-warning' : ''}`}>{sc.proposed}</td>
+                        <td className="py-1.5 pr-3 tabular-nums text-muted-foreground">{sc.replaced ?? 0}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            {/* WHEN IT LAST LOOKED BACK — "does this happen by itself?" */}
+            <p className="text-[0.714rem] text-muted-foreground" data-testid="memory-last-reflection">
+              {t(reflection.key, { count: reflection.count })}
+            </p>
+          </div>
+
+          {/* The ways in. The pages are first: they are where memory is read and
+              managed as documents. */}
+          <div className="space-y-1.5">
+            <div className="text-[0.714rem] uppercase tracking-wide text-muted-foreground">{t('memoryReview.waysIn')}</div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => selectTab('pages')}
+                className="text-xs px-2 py-1 rounded border border-brand/50 bg-accent text-brand font-semibold hover:bg-brand/15"
+                data-testid="memory-open-pages"
+              >
+                {t('memoryPages.open')}
+              </button>
+              {/* memory-tiers §6: anchored memory, first because every
+                  conversation uses it. Absent when there is none. */}
+              {anchored.length > 0 ? (
+                <button
+                  type="button"
+                  onClick={() => setAnchoredOpen(true)}
+                  className="text-xs px-2 py-1 rounded border border-border hover:bg-accent text-foreground"
+                  data-testid="memory-open-anchored"
+                >
+                  {t('memoryReview.openAnchored', { count: anchored.length })}
+                </button>
+              ) : null}
+              <button
+                onClick={() => setBrowserOpen('all')}
+                className="text-xs px-2 py-1 rounded border border-border hover:bg-accent text-foreground"
+                data-testid="memory-open-browser"
+              >
+                {t('memoryReview.openBrowser')}
+              </button>
+              {recent.length > 0 ? (
+                <button
+                  type="button"
+                  onClick={() => setRecentOpen(true)}
+                  className="text-xs px-2 py-1 rounded border border-border hover:bg-accent text-foreground"
+                  data-testid="memory-open-recent"
+                >
+                  {t('memoryReview.openRecent', { count: recent.length })}
+                </button>
+              ) : null}
+            </div>
+          </div>
+
+          {/* memory-worker §2 — what the memory process is doing right now. */}
+          <MemoryWorkRow isOpen={isOpen} />
+          {globalScope?.archived ? (
+            <p className="text-[0.714rem] text-muted-foreground">{t('memoryReview.archivedNote', { count: globalScope.archived })}</p>
+          ) : null}
+        </div>
+      ) : null}
+
+      {/* ------------------------------------------------------------------
+          TO CHECK (memory-auto-apply R29) — the only thing on this tab waiting
+          for the user: open questions and the proposals held for a person.
+          ------------------------------------------------------------------ */}
+      {tab === 'inbox' ? (
+        hasInbox ? (
+        <div className="space-y-3" data-testid="memory-inbox">
           {/* THE HEADING CARRIES THE COUNT, from `pendingCount` — the same field
-              the server counts uncapped — rather than from the lengths of the
-              lists below. A "1" with no noun beside it was read as an
-              unexplained ornament; a number over the rows it counts is not. */}
+              the server counts uncapped — rather than from the list lengths. */}
           <div
             className="text-[0.714rem] uppercase tracking-wide text-muted-foreground"
             data-testid="memory-inbox-heading"
@@ -965,7 +1183,7 @@ export function NabyMemoryReview({
             <div className="space-y-1.5" data-testid="memory-anchor-full">
               <div className="text-[0.714rem] text-muted-foreground">{t('memoryReview.anchorFullTitle')}</div>
               {anchorFull.map((item) => (
-                <div key={item.id} className="rounded-lg border border-border p-2.5">
+                <div key={item.id} className="rounded-lg border border-border px-3 py-2">
                   <MemoryText value={item.value} {...(item.summary ? { summary: item.summary } : {})} className="text-sm text-foreground/90" />
                 </div>
               ))}
@@ -982,315 +1200,212 @@ export function NabyMemoryReview({
           ) : null}
 
           {proposals.length > 0 ? (
-            <div className="space-y-1.5" data-testid="memory-proposals">
+            <div className="space-y-1" data-testid="memory-proposals">
               <div className="text-[0.714rem] text-muted-foreground">
                 {t('memoryReview.inboxMemory')}
               </div>
-              {proposals.map(({ item, reason }) => (
-                <ProposalRow
-                  key={item.id}
-                  item={item}
-                  cwd={cwd}
-                  busy={busy}
-                  reason={reason}
-                  onConfirm={handleConfirm}
-                  onDelete={handleDelete}
-                />
-              ))}
+              <div className="divide-y divide-border rounded-lg border border-border">
+                {proposals.map(({ item, reason }) => (
+                  <ProposalRow
+                    key={item.id}
+                    item={item}
+                    cwd={cwd}
+                    busy={busy}
+                    reason={reason}
+                    onConfirm={handleConfirm}
+                    onDelete={handleDelete}
+                  />
+                ))}
+              </div>
             </div>
           ) : null}
 
           {/* Style proposals — the same row, one badge different: the global ones
               can never be switched on by anything but a person (P3-M13c §3.3). */}
           {styleProposals.length > 0 ? (
-            <div className="space-y-1.5" data-testid="memory-style-proposals">
+            <div className="space-y-1" data-testid="memory-style-proposals">
               <div className="text-[0.714rem] text-muted-foreground">
                 {t('memoryReview.inboxStyle')}
               </div>
-              {styleProposals.map(({ item, reason, isGlobalStyle }) => (
-                <ProposalRow
-                  key={item.id}
-                  item={item}
-                  cwd={cwd}
-                  busy={busy}
-                  reason={reason}
-                  manualOnly={isGlobalStyle}
-                  onConfirm={handleConfirm}
-                  onDelete={handleDelete}
-                />
-              ))}
+              <div className="divide-y divide-border rounded-lg border border-border">
+                {styleProposals.map(({ item, reason, isGlobalStyle }) => (
+                  <ProposalRow
+                    key={item.id}
+                    item={item}
+                    cwd={cwd}
+                    busy={busy}
+                    reason={reason}
+                    manualOnly={isGlobalStyle}
+                    onConfirm={handleConfirm}
+                    onDelete={handleDelete}
+                  />
+                ))}
+              </div>
             </div>
           ) : null}
         </div>
-      ) : null}
-
-      {/* memory-tiers R22: shown once after the v18 migration. */}
-      {graceUntil ? (
-        <p className="text-xs text-muted-foreground" data-testid="memory-tier-grace">
-          {t('memoryReview.tierGraceNotice')}
-        </p>
+        ) : (
+          <p className="rounded-lg border border-dashed border-border px-3 py-6 text-center text-xs text-muted-foreground" data-testid="memory-inbox-empty">
+            {t('memoryReview.inboxEmpty')}
+          </p>
+        )
       ) : null}
 
       {/* ------------------------------------------------------------------
-          2. THE SUMMARY LINE — what is true right now, plus the evidence that
-          the automatic half is running.
+          MEMORY PAGES (memory-pages §10) — the tree and the page view, here.
           ------------------------------------------------------------------ */}
-      <div className="space-y-1.5" data-testid="memory-summary">
-        <div className="text-[0.714rem] uppercase tracking-wide text-muted-foreground">
-          {t('memoryReview.summaryTitle')}
-        </div>
-        {loading && !summary ? (
-          <p className="text-xs text-muted-foreground">{t('memoryReview.loading')}</p>
-        ) : error ? (
-          <p className="text-xs text-destructive">
-            {t('memoryReview.loadError', { error })}
-          </p>
-        ) : totalRows === 0 ? (
-          <p className="text-xs text-muted-foreground">{t('memoryReview.summaryEmpty')}</p>
-        ) : (
-          <div className="flex flex-wrap gap-x-4 gap-y-1">
-            {scopes.map((s) => (
-              <div key={`${s.scope}:${s.scopeKey}`} className="text-xs text-foreground">
-                <span className="text-muted-foreground">{t(SCOPE_LABELS[s.scope] ?? s.scope)}</span>{' '}
-                <span data-testid="memory-summary-tiers">
-                  {(() => {
-                    const copy = scopeTierCopy(s);
-                    return t(copy.key, copy.values);
-                  })()}
-                </span>
-                {s.proposed > 0 ? (
-                  <span className="text-warning">
-                    {' · '}
-                    {t('memoryReview.summaryProposed', { count: s.proposed })}
-                  </span>
-                ) : null}
-                {s.stale > 0 ? (
-                  <span className="text-muted-foreground">
-                    {' · '}
-                    {t('memoryReview.summaryStale', { count: s.stale })}
-                  </span>
-                ) : null}
-                {s.replaced ? (
-                  <span className="text-muted-foreground">
-                    {' · '}
-                    {t('memoryReview.summaryReplaced', { count: s.replaced })}
-                  </span>
+      {tab === 'pages' ? <MemoryPagesPanel embedded onChanged={() => void reload()} /> : null}
+
+      {/* ------------------------------------------------------------------
+          LEARNING — the two switches, semantic search, import / export, and
+          the reference behind a disclosure.
+          ------------------------------------------------------------------ */}
+      {tab === 'learning' ? (
+        <div className="space-y-4">
+          <div className="space-y-2" data-testid="memory-learning-method">
+            <div className="text-[0.714rem] uppercase tracking-wide text-muted-foreground">
+              {t('memoryReview.learningMethodTitle')}
+            </div>
+            {/* P3-M10 §3 — LEARN AT ALL. Off stops CAPTURE, not RECALL. */}
+            <label className="flex items-start gap-2 text-xs text-foreground cursor-pointer">
+              <input
+                type="checkbox"
+                checked={learningEnabled}
+                disabled={busy}
+                onChange={(e) => void handleLearning(e.target.checked)}
+                className="mt-0.5 accent-brand disabled:opacity-50"
+                data-testid="memory-learning-toggle"
+              />
+              <span>
+                <span className="block">{t('memoryReview.learningLabel')}</span>
+                <span className="block text-[0.714rem] text-muted-foreground leading-relaxed">{t('memoryReview.learningHint')}</span>
+              </span>
+            </label>
+            {/* memory-auto-apply R31 — USE WHAT IT LEARNS RIGHT AWAY. */}
+            <label className="flex items-start gap-2 text-xs text-foreground cursor-pointer">
+              <input
+                type="checkbox"
+                checked={autoApply}
+                disabled={busy}
+                onChange={(e) => void handleAutoApply(e.target.checked)}
+                className="mt-0.5 accent-brand disabled:opacity-50"
+                data-testid="memory-auto-apply-toggle"
+              />
+              <span>
+                <span className="block">{t('memoryReview.autoApplyLabel')}</span>
+                <span className="block text-[0.714rem] text-muted-foreground leading-relaxed">{t('memoryReview.autoApplyHint')}</span>
+              </span>
+            </label>
+            {/* THE FOUR CHANNELS — how a memory comes to exist; behind a
+                disclosure, since it answers a question asked once. */}
+            <details className="pl-6">
+              <summary className="cursor-pointer text-[0.714rem] text-muted-foreground hover:text-foreground">{t('memoryReview.channelsToggle')}</summary>
+              <ul className="mt-1 space-y-0.5" data-testid="memory-channels">
+                {LEARNING_CHANNEL_KEYS.map((key) => (
+                  <li key={key} className="text-[0.714rem] text-muted-foreground leading-relaxed">
+                    {t(key)}
+                  </li>
+                ))}
+              </ul>
+            </details>
+          </div>
+
+          {/* memory-pages §9a R58a: semantic search, working or not, always shown. */}
+          <div className="border-t border-border/60 pt-3">
+            <EmbeddingStatusRow />
+          </div>
+
+          {/* Bring memory in, take it out. */}
+          <div className="space-y-1.5 border-t border-border/60 pt-3">
+            <div className="text-[0.714rem] uppercase tracking-wide text-muted-foreground">{t('memoryReview.importExportTitle')}</div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {/* memory-pages R87: Aside's memory any time, even after "don't
+                  import" on the popup. Hidden without Aside. */}
+              <AsideImportButton onDone={() => void reload()} />
+              <MemoryMarkdownButtons onImported={() => void reload()} />
+            </div>
+          </div>
+
+          {/* REFERENCE. What "proposed" means, and the provenance-addressed bulk
+              delete — the poisoning rollback (§6), behind the disclosure. */}
+          <SettingsDetails>
+            <p>{t('memoryReview.proposedNote')}</p>
+            <div className="pt-1">
+              <div className="text-[0.714rem] uppercase tracking-wide text-muted-foreground">
+                {t('memoryReview.bulkTitle')}
+              </div>
+              <div className="mt-1 flex flex-wrap gap-1.5">
+                <button
+                  onClick={() => handleBulk({ action: 'deleteBySource', source: 'external' })}
+                  disabled={busy}
+                  className="text-xs px-2 py-1 rounded border border-border hover:bg-destructive/10 hover:border-destructive/40 text-destructive disabled:opacity-50"
+                >
+                  {t('memoryReview.deleteExternal')}
+                </button>
+                {sessionId ? (
+                  <button
+                    onClick={() => handleBulk({ action: 'deleteBySource', sessionId })}
+                    disabled={busy}
+                    className="text-xs px-2 py-1 rounded border border-border hover:bg-destructive/10 hover:border-destructive/40 text-destructive disabled:opacity-50"
+                  >
+                    {t('memoryReview.deleteThisSession')}
+                  </button>
                 ) : null}
               </div>
-            ))}
-          </div>
-        )}
-        {/* WHEN IT LAST LOOKED BACK. The same reading the growth report's learning
-            block shows, on the screen where "does this happen by itself?" is the
-            question being asked. */}
-        <p className="text-[0.714rem] text-muted-foreground" data-testid="memory-last-reflection">
-          {t(reflection.key, { count: reflection.count })}
-        </p>
-      </div>
-
-      {/* memory-worker §2 — what the memory process is doing right now. One
-          collapsed row: the state word, and behind it the job, the queue, the
-          last result and failure, the model and today's calls. Counts only. */}
-      <MemoryWorkRow isOpen={isOpen} />
-      {/* memory-pages §9a R58a: semantic search, working or not, always shown. */}
-      <EmbeddingStatusRow />
-
-      {/* ------------------------------------------------------------------
-          3. HOW IT LEARNS — both switches, and the four channels they govern.
-          ------------------------------------------------------------------ */}
-      <div className="pt-1 border-t border-border/60 space-y-1.5" data-testid="memory-learning-method">
-        <div className="text-[0.714rem] uppercase tracking-wide text-muted-foreground">
-          {t('memoryReview.learningMethodTitle')}
+            </div>
+          </SettingsDetails>
         </div>
-
-        {/* P3-M10 §3 — LEARN AT ALL. First of the two switches, because it is the
-            bigger one: it decides whether anything below it ever has input. The
-            hint states the asymmetry that surprises people — off stops CAPTURE,
-            not RECALL. */}
-        <label className="flex items-start gap-2 text-xs text-foreground cursor-pointer">
-          <input
-            type="checkbox"
-            checked={learningEnabled}
-            disabled={busy}
-            onChange={(e) => void handleLearning(e.target.checked)}
-            className="mt-0.5 accent-brand disabled:opacity-50"
-            data-testid="memory-learning-toggle"
-          />
-          <span>{t('memoryReview.learningLabel')}</span>
-        </label>
-        <p className="text-[0.714rem] text-muted-foreground leading-relaxed pl-6">
-          {t('memoryReview.learningHint')}
-        </p>
-
-        {/* memory-auto-apply R31 — USE WHAT IT LEARNS RIGHT AWAY. It replaced
-            the corroboration opt-in. The hint states the one thing it never
-            does: outside content always waits for the user, switch or no switch. */}
-        <label className="flex items-start gap-2 text-xs text-foreground cursor-pointer">
-          <input
-            type="checkbox"
-            checked={autoApply}
-            disabled={busy}
-            onChange={(e) => void handleAutoApply(e.target.checked)}
-            className="mt-0.5 accent-brand disabled:opacity-50"
-            data-testid="memory-auto-apply-toggle"
-          />
-          <span>{t('memoryReview.autoApplyLabel')}</span>
-        </label>
-        <p className="text-[0.714rem] text-muted-foreground leading-relaxed pl-6">
-          {t('memoryReview.autoApplyHint')}
-        </p>
-
-        {/* THE FOUR CHANNELS, one sentence each. Together the two switches above
-            do not answer "so what actually gets remembered, and when do I get
-            asked?" — these do, and they are what makes the badge above
-            predictable rather than surprising. */}
-        <ul className="pl-6 space-y-0.5" data-testid="memory-channels">
-          {LEARNING_CHANNEL_KEYS.map((key) => (
-            <li key={key} className="text-[0.714rem] text-muted-foreground leading-relaxed">
-              {t(key)}
-            </li>
-          ))}
-        </ul>
-      </div>
+      ) : null}
 
       {/* ------------------------------------------------------------------
-          4. STYLE (P3-M13c §3.3) — the fingerprint, read-only, and the way into
+          STYLE (P3-M13c §3.3) — the fingerprint, read-only, and the way into
           the style memories themselves.
-
-          Shown here because it is the other thing naby has worked out about the
-          user, and because seeing it is the only control over it that makes
-          sense: it is counted, not inferred, so there is nothing to approve.
-          Below the sample floor it says so rather than showing a profile built
-          from a handful of messages.
           ------------------------------------------------------------------ */}
-      <div className="pt-1 border-t border-border/60 space-y-1" data-testid="style-fingerprint">
-        <div className="text-[0.714rem] uppercase tracking-wide text-muted-foreground">
-          {t('memoryReview.styleTitle')}
-        </div>
-        {!style ? (
-          <p className="text-xs text-muted-foreground">{t('memoryReview.styleEmpty')}</p>
-        ) : style.sampleCount < styleMinSamples ? (
-          <p className="text-xs text-muted-foreground">
-            {t('memoryReview.styleLearning', {
-              count: style.sampleCount,
-              needed: styleMinSamples,
-            })}
-          </p>
-        ) : (
-          <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-foreground">
-            <span>{t('memoryReview.styleSentence', { chars: Math.round(style.avgSentenceChars) })}</span>
-            <span>
-              {t('memoryReview.styleEndings', {
-                formal: Math.round(style.endings.formal * 100),
-                polite: Math.round(style.endings.polite * 100),
-              })}
-            </span>
-            <span>{t('memoryReview.styleQuestions', { pct: Math.round(style.questionRatio * 100) })}</span>
-            <span>{t('memoryReview.styleLists', { pct: Math.round(style.listRatio * 100) })}</span>
-            <span className="text-muted-foreground">
-              {t('memoryReview.styleSamples', { count: style.sampleCount })}
-            </span>
+      {tab === 'style' ? (
+        <div className="space-y-3">
+          <div className="space-y-1" data-testid="style-fingerprint">
+            <div className="text-[0.714rem] uppercase tracking-wide text-muted-foreground">
+              {t('memoryReview.styleTitle')}
+            </div>
+            {!style ? (
+              <p className="text-xs text-muted-foreground">{t('memoryReview.styleEmpty')}</p>
+            ) : style.sampleCount < styleMinSamples ? (
+              <p className="text-xs text-muted-foreground">
+                {t('memoryReview.styleLearning', {
+                  count: style.sampleCount,
+                  needed: styleMinSamples,
+                })}
+              </p>
+            ) : (
+              <div className="grid grid-cols-2 gap-2 text-xs text-foreground sm:grid-cols-4">
+                <span className="rounded-lg border border-border px-2.5 py-2">{t('memoryReview.styleSentence', { chars: Math.round(style.avgSentenceChars) })}</span>
+                <span className="rounded-lg border border-border px-2.5 py-2">
+                  {t('memoryReview.styleEndings', {
+                    formal: Math.round(style.endings.formal * 100),
+                    polite: Math.round(style.endings.polite * 100),
+                  })}
+                </span>
+                <span className="rounded-lg border border-border px-2.5 py-2">{t('memoryReview.styleQuestions', { pct: Math.round(style.questionRatio * 100) })}</span>
+                <span className="rounded-lg border border-border px-2.5 py-2">{t('memoryReview.styleLists', { pct: Math.round(style.listRatio * 100) })}</span>
+                <span className="col-span-full text-muted-foreground">
+                  {t('memoryReview.styleSamples', { count: style.sampleCount })}
+                </span>
+              </div>
+            )}
+            <p className="text-[0.714rem] text-muted-foreground leading-relaxed">
+              {t('memoryReview.styleHint')}
+            </p>
           </div>
-        )}
-        <p className="text-[0.714rem] text-muted-foreground leading-relaxed">
-          {t('memoryReview.styleHint')}
-        </p>
-      </div>
-
-      {/* The DEEP LINK, outside the fingerprint block above so that block stays
-          what it says it is: read-only, no controls (memoryBrowser.test.ts).
-          The fingerprint is counted from messages; these are the style rules naby
-          actually holds, and they are ordinary memory — so they are read in the
-          ordinary browser, narrowed. */}
-      <div className="flex flex-wrap items-center gap-1.5">
-        {/* memory-pages §10: the pages window comes first — it is where the
-            memory is read and managed as documents. */}
-        <button
-          type="button"
-          onClick={() => setPagesOpen(true)}
-          className="text-xs px-2 py-1 rounded border border-brand/50 bg-accent text-brand font-semibold hover:bg-brand/15"
-          data-testid="memory-open-pages"
-        >
-          {t('memoryPages.open')}
-        </button>
-        {/* memory-pages R87: Aside's memory can be brought in any time, even
-            after "don't import" on the popup. Hidden without Aside. */}
-        <AsideImportButton onDone={() => void reload()} />
-        {/* memory-tiers §6: anchored memory behind a button, first because it is
-            what every conversation uses. Absent when there is none. */}
-        {anchored.length > 0 ? (
+          {/* The deep link stays outside the read-only fingerprint block. */}
           <button
-            type="button"
-            onClick={() => setAnchoredOpen(true)}
+            onClick={() => setBrowserOpen('style')}
             className="text-xs px-2 py-1 rounded border border-border hover:bg-accent text-foreground"
-            data-testid="memory-open-anchored"
+            data-testid="memory-open-style-browser"
           >
-            {t('memoryReview.openAnchored', { count: anchored.length })}
+            {t('memoryReview.openStyleBrowser')}
           </button>
-        ) : null}
-        <button
-          onClick={() => setBrowserOpen('all')}
-          className="text-xs px-2 py-1 rounded border border-border hover:bg-accent text-foreground"
-          data-testid="memory-open-browser"
-        >
-          {t('memoryReview.openBrowser')}
-        </button>
-        <button
-          onClick={() => setBrowserOpen('style')}
-          className="text-xs px-2 py-1 rounded border border-border hover:bg-accent text-foreground"
-          data-testid="memory-open-style-browser"
-        >
-          {t('memoryReview.openStyleBrowser')}
-        </button>
-        {recent.length > 0 ? (
-          <button
-            type="button"
-            onClick={() => setRecentOpen(true)}
-            className="text-xs px-2 py-1 rounded border border-border hover:bg-accent text-foreground"
-            data-testid="memory-open-recent"
-          >
-            {t('memoryReview.openRecent', { count: recent.length })}
-          </button>
-        ) : null}
-      </div>
-
-      {/* ------------------------------------------------------------------
-          5. REFERENCE. What "proposed" means, and the provenance-addressed bulk
-          delete — the poisoning rollback (§6).
-
-          THE ROLLBACK MOVED BEHIND THE DISCLOSURE, not away. It is a pair of
-          destructive buttons that answer a question most sessions never ask
-          ("something has gone wrong, undo a whole source"), and standing open at
-          the foot of the tab it was competing for attention with the decisions
-          that DO need answering. One tap, on the same screen, with the sentence
-          that explains it right above.
-          ------------------------------------------------------------------ */}
-      <SettingsDetails>
-        <p>{t('memoryReview.proposedNote')}</p>
-        <div className="pt-1">
-          <div className="text-[0.714rem] uppercase tracking-wide text-muted-foreground">
-            {t('memoryReview.bulkTitle')}
-          </div>
-          <div className="mt-1 flex flex-wrap gap-1.5">
-            <button
-              onClick={() => handleBulk({ action: 'deleteBySource', source: 'external' })}
-              disabled={busy}
-              className="text-xs px-2 py-1 rounded border border-border hover:bg-destructive/10 hover:border-destructive/40 text-destructive disabled:opacity-50"
-            >
-              {t('memoryReview.deleteExternal')}
-            </button>
-            {sessionId ? (
-              <button
-                onClick={() => handleBulk({ action: 'deleteBySource', sessionId })}
-                disabled={busy}
-                className="text-xs px-2 py-1 rounded border border-border hover:bg-destructive/10 hover:border-destructive/40 text-destructive disabled:opacity-50"
-              >
-                {t('memoryReview.deleteThisSession')}
-              </button>
-            ) : null}
-          </div>
         </div>
-      </SettingsDetails>
+      ) : null}
 
       {anchoredOpen && anchored.length > 0 ? (
         <AnchoredModal
@@ -1312,15 +1427,6 @@ export function NabyMemoryReview({
         />
       ) : null}
 
-      {pagesOpen ? (
-        <MemoryPagesModal
-          onClose={() => {
-            setPagesOpen(false);
-            void reload();
-          }}
-        />
-      ) : null}
-
       {/* The browser. Rendered from here because this is where it is opened from,
           and it stacks ABOVE the settings modal that contains this card. */}
       <MemoryBrowserModal
@@ -1328,8 +1434,7 @@ export function NabyMemoryReview({
         onClose={() => {
           setBrowserOpen(false);
           // The browser can confirm, edit and delete; the counts above have to
-          // reflect that when it closes, or the card would keep showing the
-          // numbers from before the user's work.
+          // reflect that when it closes.
           void reload();
         }}
         {...(browserOpen === 'style' ? { initialFilters: STYLE_DEEP_LINK } : {})}
@@ -1339,3 +1444,35 @@ export function NabyMemoryReview({
     </div>
   );
 }
+
+/** One stat card: a label, a big value, a line under it; a button into a sub-tab. */
+const StatCard = memo(function StatCard({
+  label,
+  value,
+  sub,
+  tone = 'muted',
+  active,
+  onClick,
+  testId,
+}: {
+  label: string;
+  value: ReactNode;
+  sub: string;
+  tone?: 'muted' | 'warn';
+  active: boolean;
+  onClick: () => void;
+  testId: string;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`rounded-xl border p-3 text-left transition-colors ${active ? 'border-brand/60 bg-accent/60' : 'border-border hover:bg-muted'}`}
+      data-testid={testId}
+    >
+      <div className="text-[0.714rem] font-medium text-muted-foreground">{label}</div>
+      <div className={`mt-0.5 text-lg font-extrabold tabular-nums ${tone === 'warn' ? 'text-warning' : 'text-foreground'}`}>{value}</div>
+      <div className="mt-0.5 truncate text-[0.714rem] text-muted-foreground">{sub}</div>
+    </button>
+  );
+});

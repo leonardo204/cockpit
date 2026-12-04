@@ -9,11 +9,10 @@
  *                      ones to bring in; routines off by default. Opened from the
  *                      prompt and from Settings › Memory (R87) any time — a
  *                      "Don't import" never removes the Settings button.
- *   AsideLinesPanel    on an imported page: its lines, each with "Make it mine"
- *                      (R91 — the user's pick makes a line their own memory).
  *
- * Everything goes through `/api/memory` `aside.*`. Imported text is shown as
- * external: it never becomes a memory by itself (R89).
+ * Everything goes through `/api/memory` `aside.*`. Importing means naby uses
+ * it: the lines of the imported pages become memory on the matching naby pages
+ * (R91a), and the tidy pass merges what overlaps with existing memory.
  */
 
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
@@ -27,7 +26,7 @@ type Reply = {
   error?: string;
   aside?: { available: boolean; via?: 'cli' | 'folder'; dir?: string; counts?: Counts; ask?: boolean };
   preview?: { categories: Category[]; counts: Counts; removed: number; changed: number };
-  imported?: { created: number; updated: number; archived: number; journal: number };
+  imported?: { created: number; updated: number; archived: number; journal: number; facts?: number };
   lines?: string[];
 };
 
@@ -136,7 +135,7 @@ export function AsideImportDialog({ onClose, onDone }: { onClose: () => void; on
     const r = await post({ action: 'aside.import', categories: selected });
     setBusy(false);
     if (r.ok && r.imported) {
-      toast(t('asideImport.done', { pages: r.imported.created + r.imported.updated, journal: r.imported.journal }), 'success');
+      toast(t('asideImport.done', { pages: r.imported.created + r.imported.updated, facts: r.imported.facts ?? 0, journal: r.imported.journal }), 'success');
       onDone?.();
       onClose();
     } else toast(t('asideImport.failed', { error: r.error ?? '' }), 'error');
@@ -235,48 +234,5 @@ export function AsideImportButton({ onDone }: { onDone?: () => void }) {
       </button>
       {open ? <AsideImportDialog onClose={() => setOpen(false)} {...(onDone ? { onDone } : {})} /> : null}
     </>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// An imported page's lines (R91)
-// ---------------------------------------------------------------------------
-
-export function AsideLinesPanel({ pageId, onPromoted }: { pageId: string; onPromoted: () => void }) {
-  const { t } = useTranslation();
-  const [lines, setLines] = useState<string[] | null>(null);
-  const [done, setDone] = useState<Set<string>>(new Set());
-  useEffect(() => {
-    void post({ action: 'aside.lines', pageId }).then((r) => setLines(r.ok ? r.lines ?? [] : []));
-  }, [pageId]);
-  if (!lines || lines.length === 0) return null;
-  return (
-    <div className="space-y-1" data-testid="aside-lines">
-      <div className="text-[0.714rem] font-bold text-foreground">{t('asideImport.linesTitle')}</div>
-      <p className="text-[0.714rem] text-muted-foreground">{t('asideImport.linesHint')}</p>
-      <ul className="space-y-1">
-        {lines.map((l) => (
-          <li key={l} className="flex items-start gap-2 text-xs">
-            <span className="min-w-0 flex-1 text-foreground">{l}</span>
-            <button
-              type="button"
-              disabled={done.has(l) || l.length > 400}
-              onClick={() =>
-                void post({ action: 'aside.promote', pageId, line: l }).then((r) => {
-                  if (r.ok) {
-                    setDone((s) => new Set(s).add(l));
-                    onPromoted();
-                  } else toast(t('asideImport.failed', { error: r.error ?? '' }), 'error');
-                })
-              }
-              className={`${BTN} shrink-0`}
-              data-testid="aside-promote"
-            >
-              {done.has(l) ? t('asideImport.promoted') : t('asideImport.promote')}
-            </button>
-          </li>
-        ))}
-      </ul>
-    </div>
   );
 }

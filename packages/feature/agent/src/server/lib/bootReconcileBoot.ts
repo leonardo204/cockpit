@@ -8,8 +8,7 @@
 import { getStore } from '../engines/naby';
 import { reconcileOnBoot } from './bootReconcile';
 import { kickRecommendationSweep } from './participantRecommend';
-import { migrateMemoryToPages } from '../../../../../../../dist/naby-runtime.mjs';
-import { projectDisplayNames } from './projectDisplayName';
+import { ensureMemoryPagesReady } from './memoryPagesReady';
 import { refreshOrgMemoryPages } from './orgMemoryPages';
 import { resumeEmbeddings } from './memoryEmbeddings';
 
@@ -30,8 +29,10 @@ export function runBootReconcile(): void {
   // call; one revision group, so the whole step can be undone from the history.
   try {
     const store = getStore();
-    const r = migrateMemoryToPages(store, { projectTitle: projectDisplayNames(store), orgIds: ['default'] });
-    if (r.ran) console.log(`[boot] memory pages: ${r.pages} page(s), ${r.filed} fact(s) filed, ${r.skipped} skipped`);
+    const r = ensureMemoryPagesReady(store, { force: true });
+    if (r.migration) console.log(`[boot] memory pages: ${r.migration.pages} page(s), ${r.migration.filed} fact(s) filed, ${r.migration.skipped} skipped`);
+    if (r.asideAdded) console.log(`[boot] Aside memory: ${r.asideAdded} line(s) became memory`);
+    if (r.merged) console.log(`[boot] Aside pages: ${r.merged} fact(s) moved to their naby pages`);
     // §7.4: the org package's memory pages, if it ships any.
     refreshOrgMemoryPages(store);
     // §9a: semantic search resumes when the user had it on (loads in the background).

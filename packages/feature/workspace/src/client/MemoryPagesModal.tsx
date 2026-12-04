@@ -17,11 +17,28 @@
  * they render in a static test.
  */
 
-import { memo, useCallback, useEffect, useMemo, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from '@cockpit/shared-ui';
-import { MemoryText } from './MemoryText';
-import { AsideLinesPanel } from './AsideImport';
+import { MemoryMarkdownBlock, MemoryProse, MemoryText } from './MemoryText';
+
+/** The project category's pages grouped by project: the project's own page
+ *  (slug `project`) and the rest, in the order they came. */
+export function projectGroups<P extends { scopeKey: string; slug: string }>(pages: readonly P[]): { scopeKey: string; main?: P; subs: P[] }[] {
+  const groups = new Map<string, { scopeKey: string; main?: P; subs: P[] }>();
+  for (const p of pages) {
+    const g = groups.get(p.scopeKey) ?? { scopeKey: p.scopeKey, subs: [] };
+    if (p.slug === 'project' && !g.main) g.main = p;
+    else g.subs.push(p);
+    groups.set(p.scopeKey, g);
+  }
+  return [...groups.values()];
+}
+
+/** An imported page's text without its `---` metadata block. */
+function stripFrontmatter(text: string): string {
+  return text.replace(/^(#[^\n]*\n+)?---\n[\s\S]*?\n---\n/, (_m, h1: string | undefined) => h1 ?? '');
+}
 import { EmbeddingBadge } from './EmbeddingStatus';
 import { MemoryMarkdownButtons } from './MemoryMarkdown';
 import {
@@ -138,14 +155,25 @@ export const MemoryTreeNav = memo(function MemoryTreeNav({
             <p className="px-2 text-[0.714rem] text-muted-foreground" data-testid={`memory-category-empty-${c.id}`}>
               {t(c.id === 'org' ? 'memoryPages.orgEmpty' : 'memoryPages.categoryEmpty')}
             </p>
+          ) : c.id === 'projects' ? (
+            // One group per project: its own page under the project's name,
+            // the subject pages that belong to it (Aside's, the user's) indented
+            // under it by their own titles — not every page labelled with the
+            // project name.
+            projectGroups(c.pages).map(({ scopeKey, main, subs }) => (
+              <div key={scopeKey} className="space-y-0.5" data-memory-project={scopeKey}>
+                {main ? (
+                  node({ kind: 'page', id: main.id }, projectTitles[scopeKey] || pageTitle(t, main), String(main.facts))
+                ) : (
+                  <div className="px-2 py-0.5 text-xs text-muted-foreground">{projectTitles[scopeKey] || scopeKey}</div>
+                )}
+                {subs.length ? (
+                  <div className="space-y-0.5 pl-3">{subs.map((p) => node({ kind: 'page', id: p.id }, pageTitle(t, p), String(p.facts)))}</div>
+                ) : null}
+              </div>
+            ))
           ) : (
-            c.pages.map((p) =>
-              node(
-                { kind: 'page', id: p.id },
-                c.id === 'projects' ? projectTitles[p.scopeKey] || pageTitle(t, p) : pageTitle(t, p),
-                String(p.facts),
-              ),
-            )
+            c.pages.map((p) => node({ kind: 'page', id: p.id }, pageTitle(t, p), String(p.facts)))
           )}
         </div>
         ),
@@ -484,14 +512,34 @@ export const PageViewPane = memo(function PageViewPane({
         </div>
       ) : null}
 
-      {page.origin === 'aside' ? <AsideLinesPanel pageId={page.id} onPromoted={() => onChanged?.()} /> : null}
+      {/* The imported text, rendered — the source the memories below came from
+          (R91a), folded away since the memories are what naby uses. */}
+      {/* R91e: the Aside files merged into this page — their lines are among the
+          memories below; the original text is here for reference, folded. */}
+      {view.sources && view.sources.length > 0 ? (
+        <details className="rounded-lg border border-dashed border-border px-3 py-2" data-testid="memory-page-sources">
+          <summary className="cursor-pointer text-[0.714rem] font-semibold text-muted-foreground hover:text-foreground">
+            {t('memoryPages.mergedSources', { count: view.sources.length, names: view.sources.map((x) => x.importRef ?? x.title).join(', ') })}
+          </summary>
+          <div className="mt-2 max-h-96 space-y-3 overflow-auto text-xs">
+            {view.sources.map((src) => (
+              <div key={src.id} className="space-y-1">
+                <div className="font-mono text-[0.714rem] text-muted-foreground">{src.importRef ?? src.title}</div>
+                <MemoryMarkdownBlock text={stripFrontmatter(src.body)} />
+              </div>
+            ))}
+          </div>
+        </details>
+      ) : null}
       {page.importedBody ? (
-        <div className="space-y-1 rounded-lg border border-dashed border-border p-2" data-testid="memory-page-imported">
-          <p className="text-[0.714rem] font-semibold text-muted-foreground">
+        <details className="rounded-lg border border-dashed border-border px-3 py-2" data-testid="memory-page-imported">
+          <summary className="cursor-pointer text-[0.714rem] font-semibold text-muted-foreground hover:text-foreground">
             {t(page.origin === 'aside' ? 'memoryPages.importedAside' : 'memoryPages.importedOrg')}
-          </p>
-          <pre className="max-h-64 overflow-auto whitespace-pre-wrap text-xs text-foreground">{page.importedBody}</pre>
-        </div>
+          </summary>
+          <div className="mt-2 max-h-96 overflow-auto text-xs">
+            <MemoryMarkdownBlock text={stripFrontmatter(page.importedBody)} />
+          </div>
+        </details>
       ) : null}
 
       {unfiled || readOnly ? null : (
@@ -631,11 +679,11 @@ export const BriefsPane = memo(function BriefsPane({
                   .join(' · ')}
               </p>
             ) : null}
-            <ul className="space-y-0.5">
+            <ul className="divide-y divide-border/60">
               {b.lines.map((l) => (
-                <li key={l.id} className="text-xs text-foreground">
-                  {l.reason === 'anchored' ? <span className="mr-1 text-brand">📌</span> : l.reason === 'on' ? <span className="mr-1 text-brand">＋</span> : null}
-                  {l.value}
+                <li key={l.id} className="flex gap-1.5 py-1.5 text-xs text-foreground">
+                  {l.reason === 'anchored' ? <span className="text-brand">📌</span> : l.reason === 'on' ? <span className="text-brand">＋</span> : null}
+                  <MemoryProse value={l.value} className="min-w-0 flex-1" />
                 </li>
               ))}
             </ul>
@@ -739,7 +787,11 @@ export const PagesSettingsPane = memo(function PagesSettingsPane({
 // The window
 // ---------------------------------------------------------------------------
 
-export function MemoryPagesModal({ onClose }: { onClose: () => void }) {
+/**
+ * The tree + page view. `embedded` = inside Settings › Memory (a bordered box
+ * of fixed height, no close button, no Escape); otherwise the overlay's body.
+ */
+export function MemoryPagesPanel({ onClose, embedded = false, onChanged }: { onClose?: () => void; embedded?: boolean; onChanged?: () => void }) {
   const { t } = useTranslation();
   const [tree, setTree] = useState<TreeWire | null>(null);
   const [projectTitles, setProjectTitles] = useState<Record<string, string>>({});
@@ -815,12 +867,15 @@ export function MemoryPagesModal({ onClose }: { onClose: () => void }) {
     void loadNode(node);
   }, [node, loadNode]);
   useEffect(() => {
+    if (embedded || !onClose) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  }, [onClose, embedded]);
+  const changedRef = useRef(onChanged);
+  changedRef.current = onChanged;
 
   const act = useCallback(
     async (body: Record<string, unknown>) => {
@@ -828,7 +883,10 @@ export function MemoryPagesModal({ onClose }: { onClose: () => void }) {
       const r = await memoryPost(body);
       setBusy(false);
       if (!r.ok) fail(r);
-      else await refresh();
+      else {
+        await refresh();
+        changedRef.current?.();
+      }
       return r;
     },
     [fail, refresh],
@@ -902,10 +960,15 @@ export function MemoryPagesModal({ onClose }: { onClose: () => void }) {
   const selected = useMemo(() => nodeKey(node), [node]);
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center" data-testid="memory-pages-modal">
-      <div className="absolute inset-0 bg-black/40" onClick={onClose} />
-      <div className="relative flex h-[85vh] w-[min(1100px,95vw)] flex-col overflow-hidden rounded-xl border border-border bg-card shadow-float">
-        <div className="flex items-center justify-between border-b border-border px-4 py-2.5">
+      <div
+        className={
+          embedded
+            ? 'flex h-[70vh] min-h-[420px] flex-col overflow-hidden rounded-xl border border-border bg-card'
+            : 'relative flex h-[85vh] w-[min(1100px,95vw)] flex-col overflow-hidden rounded-xl border border-border bg-card shadow-float'
+        }
+        data-testid="memory-pages-panel"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2.5">
           <div className="flex items-center gap-2">
             <h2 className="text-sm font-extrabold text-foreground">{t('memoryPages.title')}</h2>
             <EmbeddingBadge />
@@ -913,9 +976,11 @@ export function MemoryPagesModal({ onClose }: { onClose: () => void }) {
           <div className="flex items-center gap-1.5">
             {/* memory-pages §12 (MP-M4): the whole memory as Markdown, and back. */}
             <MemoryMarkdownButtons onImported={() => void refresh()} />
-            <button type="button" onClick={onClose} className={BTN} data-testid="memory-pages-close">
-              {t('memoryPages.close')}
-            </button>
+            {onClose && !embedded ? (
+              <button type="button" onClick={onClose} className={BTN} data-testid="memory-pages-close">
+                {t('memoryPages.close')}
+              </button>
+            ) : null}
           </div>
         </div>
         <div className="flex min-h-0 flex-1 flex-col md:flex-row">
@@ -1022,6 +1087,15 @@ export function MemoryPagesModal({ onClose }: { onClose: () => void }) {
           </div>
         </div>
       </div>
+  );
+}
+
+/** The same panel as an overlay above Settings (`z-[100]`). */
+export function MemoryPagesModal({ onClose }: { onClose: () => void }) {
+  return (
+    <div className="fixed inset-0 z-[100] flex items-center justify-center" data-testid="memory-pages-modal">
+      <div className="absolute inset-0 bg-black/40" onClick={onClose} />
+      <MemoryPagesPanel onClose={onClose} />
     </div>
   );
 }

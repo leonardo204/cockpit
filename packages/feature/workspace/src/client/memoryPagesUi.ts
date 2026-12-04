@@ -76,7 +76,14 @@ export type PageWire = {
   archivedAt?: number;
 };
 
-export type PageViewWire = { page: PageWire; facts: FactWire[]; revisions: RevisionWire[]; projectTitle?: string };
+export type PageViewWire = {
+  page: PageWire;
+  facts: FactWire[];
+  revisions: RevisionWire[];
+  projectTitle?: string;
+  /** R91e: the Aside files merged into this page. */
+  sources?: { id: string; title: string; importRef?: string; body: string }[];
+};
 
 export type BriefWire = {
   kind: 'me' | 'agent';

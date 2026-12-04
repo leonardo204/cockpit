@@ -4,8 +4,9 @@
 //
 // Finds Aside's memory folder, reads it (read-only, R94), plans the import with
 // the runtime's rules (`planAsideImport`), applies what the user kept on, and
-// remembers whether the user was asked (R86). The runtime does the mapping and
-// the trust rule (imported text is a page body, never a fact — R89).
+// remembers whether the user was asked (R86). The runtime does the mapping; the
+// lines of the imported pages then become memory on the matching naby pages
+// (R91a, `applyAsideFacts`), and the tidy pass settles overlaps and conflicts.
 //
 // FINDING THE FOLDER (R85). The Aside CLI's `aside memory path` names it when
 // the CLI is installed (PATH, then ~/.local/bin). Without the CLI, the default
@@ -19,11 +20,13 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, relative } from 'node:path';
 import {
-  addUserFact,
+  applyAsideFacts,
   applyAsideImport,
+  mergeAsidePages,
   asidePlanCategory,
-  importedLines,
+  looksLikeSecret,
   planAsideImport,
+  MEMORY_VALUE_MAX,
   ASIDE_DEFAULT_OFF,
   type AsideFile,
   type AsidePlan,
@@ -38,6 +41,9 @@ export const ASIDE_IMPORT_PROMPT_KEY = 'memory.aside.importPrompt';
 export const ASIDE_ASK_AGAIN_MS = 7 * 86_400_000;
 /** Files larger than this are skipped (a runaway routine log is not memory). */
 export const ASIDE_FILE_MAX_BYTES = 512 * 1024;
+/** R91a: set once the pages imported before 2026-12-04 had their lines turned
+ *  into memory at boot. */
+export const ASIDE_FACTS_BACKFILL_KEY = 'memory.aside.factsBackfilled';
 
 export type AsidePromptState = { state: 'asked-later' | 'declined' | 'imported'; at: number };
 
@@ -167,39 +173,33 @@ export function previewAside(store: Store, location: AsideLocation, files: reado
   };
 }
 
-/** Apply the import with the categories the user kept on (R88–R93). The caller
- *  labels the store `import-aside`. */
+/** Apply the import with the categories the user kept on (R88–R93), then turn
+ *  the lines of the new and changed pages into memory (R91a). The caller labels
+ *  the store `import-aside`. */
 export function importAside(store: Store, location: AsideLocation, enabled: readonly string[], now = Date.now()) {
   const files = readAsideFolder(location.dir);
   const preview = previewAside(store, location, files);
   const result = applyAsideImport(store, preview.plan, new Map(files.map((f) => [f.path, f])), new Set(enabled), now);
+  const facts = applyAsideFacts(store, { maxValue: MEMORY_VALUE_MAX, isSecret: looksLikeSecret, pageIds: new Set(result.pageIds) });
+  mergeAsidePages(store);
   writeAsidePrompt(store, 'imported', now);
-  return { result, counts: preview.plan.counts };
-}
-
-/** R91: the lines of an imported page the user may make their own. */
-export function asidePageLines(store: Store, pageId: string): string[] | undefined {
-  const page = store.getMemoryPage(pageId);
-  if (!page || page.origin !== 'aside' || !page.importedBody) return undefined;
-  return importedLines(page.importedBody);
+  return { result, facts, counts: preview.plan.counts };
 }
 
 /**
- * R91: the user picked one line — it becomes their own memory (`user` tier,
- * stated), filed into the matching naby page: `나` / `나비 작업 방식` for
- * USER.md / MEMORY.md, else the imported page itself.
+ * R91a at boot, once: pages imported while lines still had to be picked one by
+ * one get their lines as memory now. Later runs never repeat it, so a memory
+ * the user deleted afterwards stays deleted.
  */
-export function promoteAsideLine(store: Store, pageId: string, line: string) {
-  const page = store.getMemoryPage(pageId);
-  if (!page || page.origin !== 'aside') return { ok: false as const, error: 'not an imported page' };
-  const lines = asidePageLines(store, pageId) ?? [];
-  const text = line.trim();
-  if (!lines.includes(text)) return { ok: false as const, error: 'that line is not on the page' };
-  const target =
-    page.category === 'me' || page.category === 'agent'
-      ? store.listMemoryPages({ scope: 'user', scopeKey: page.scopeKey, category: page.category }).find((p) => p.slug === page.category)?.id ?? pageId
-      : pageId;
-  return addUserFact(store, target, text, Date.now(), { basis: `picked from Aside ${page.importRef ?? ''}`.trim() });
+export function backfillAsideFacts(store: Store): { added: number } | undefined {
+  if (store.getSetting(ASIDE_FACTS_BACKFILL_KEY)) return undefined;
+  const hasAside = store.listMemoryPages({}).some((p) => p.origin === 'aside' && p.archivedAt === undefined);
+  if (!hasAside) return undefined;
+  const r = store.runAsMemoryActor({ actor: 'import-aside', reason: 'Aside lines become memory (R91a)' }, () =>
+    applyAsideFacts(store, { maxValue: MEMORY_VALUE_MAX, isSecret: looksLikeSecret }),
+  );
+  store.setSetting(ASIDE_FACTS_BACKFILL_KEY, String(Date.now()));
+  return { added: r.added };
 }
 
 // ---------------------------------------------------------------------------
@@ -210,9 +210,7 @@ export type AsideAction =
   | { action: 'aside.detect' }
   | { action: 'aside.preview' }
   | { action: 'aside.import'; categories: string[] }
-  | { action: 'aside.prompt'; state: 'asked-later' | 'declined' }
-  | { action: 'aside.lines'; pageId: string }
-  | { action: 'aside.promote'; pageId: string; line: string };
+  | { action: 'aside.prompt'; state: 'asked-later' | 'declined' };
 
 export type AsideActionResult =
   | {
@@ -226,8 +224,7 @@ export type AsideActionResult =
         prompt?: AsidePromptState;
       };
       preview?: { categories: AsidePreview['categories']; counts: AsidePlan['counts']; removed: number; changed: number };
-      imported?: { created: number; updated: number; archived: number; journal: number };
-      lines?: string[];
+      imported?: { created: number; updated: number; archived: number; journal: number; facts: number };
     }
   | { ok: false; error: string };
 
@@ -277,22 +274,16 @@ export async function runAsideAction(body: AsideAction, store: Store): Promise<A
       const loc = await locate(true);
       if (!loc) return { ok: false, error: 'Aside memory was not found on this computer' };
       const enabled = body.categories.filter((c): c is string => typeof c === 'string');
-      const { result } = store.runAsMemoryActor({ actor: 'import-aside', reason: loc.dir }, () => importAside(store, loc, enabled));
-      return { ok: true, imported: result };
+      const { result, facts } = store.runAsMemoryActor({ actor: 'import-aside', reason: loc.dir }, () => importAside(store, loc, enabled));
+      return {
+        ok: true,
+        imported: { created: result.created, updated: result.updated, archived: result.archived, journal: result.journal, facts: facts.added },
+      };
     }
     case 'aside.prompt': {
       if (body.state !== 'asked-later' && body.state !== 'declined') return { ok: false, error: 'state must be asked-later or declined' };
       writeAsidePrompt(store, body.state);
       return { ok: true };
-    }
-    case 'aside.lines': {
-      const lines = typeof body.pageId === 'string' ? asidePageLines(store, body.pageId) : undefined;
-      return lines ? { ok: true, lines } : { ok: false, error: 'not an imported page' };
-    }
-    case 'aside.promote': {
-      if (typeof body.pageId !== 'string' || typeof body.line !== 'string') return { ok: false, error: 'pageId and line are required' };
-      const r = store.runAsMemoryActor({ actor: 'import-aside', reason: 'picked by the user' }, () => promoteAsideLine(store, body.pageId, body.line));
-      return r.ok ? { ok: true } : { ok: false, error: r.error };
     }
     default:
       return { ok: false, error: 'unknown action' };

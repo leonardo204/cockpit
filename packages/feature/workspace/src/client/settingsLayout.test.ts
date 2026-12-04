@@ -452,8 +452,8 @@ describe('the nav shows no count, and the memory tab states it instead', () => {
   it('keeps the heading absent when the inbox is empty', () => {
     // A "0 waiting for you" heading over no rows is a permanent ornament — the
     // same thing hiding the badge at zero was avoiding.
-    expect(CARD).toMatch(/\{hasInbox \? \(/);
-    const inbox = CARD.slice(CARD.indexOf('{hasInbox ? ('));
+    expect(CARD).toMatch(/tab === 'inbox' \? \(\s*hasInbox \? \(/);
+    const inbox = CARD.slice(CARD.indexOf('hasInbox ? ('));
     expect(inbox.indexOf('memory-inbox-heading')).toBeGreaterThan(-1);
   });
 });

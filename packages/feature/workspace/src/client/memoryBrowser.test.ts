@@ -279,7 +279,7 @@ describe('the memory tab opens with what needs deciding', () => {
   it('renders "needs checking" and "recently learned", each only when non-empty (memory-auto-apply R29)', () => {
     expect(CARD).toContain('data-testid="memory-inbox"');
     expect(CARD).toMatch(/hasInbox = questions\.length > 0 \|\| proposals\.length > 0 \|\| styleProposals\.length > 0/);
-    expect(CARD).toMatch(/\{hasInbox \? \(/);
+    expect(CARD).toMatch(/tab === 'inbox' \? \(\s*hasInbox \? \(/);
     expect(CARD).toMatch(/\{questions\.length > 0 \? \(/);
     expect(CARD).toMatch(/\{proposals\.length > 0 \? \(/);
     expect(CARD).toMatch(/\{styleProposals\.length > 0 \? \(/);

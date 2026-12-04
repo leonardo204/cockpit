@@ -5,11 +5,11 @@ import { join } from 'node:path';
 import { getStore } from '../engines/naby';
 import {
   ASIDE_ASK_AGAIN_MS,
-  asidePageLines,
+  ASIDE_FACTS_BACKFILL_KEY,
+  backfillAsideFacts,
   importAside,
   locateAsideMemory,
   previewAside,
-  promoteAsideLine,
   readAsidePrompt,
   shouldAskAside,
 } from './asideMemoryImport';
@@ -51,23 +51,46 @@ describe('Aside import', () => {
     expect(p.plan.items.some((i) => i.path === 'TAXONOMY.md' || i.path.startsWith('.'))).toBe(false);
   });
 
-  it('imports pages as external reference pages, no facts; a picked line becomes the user\'s own memory in 나', async () => {
+  it('importing means using it: every line becomes confirmed memory on the matching naby page (R91a)', async () => {
     const loc = (await locateAsideMemory({ home, cli: false }))!;
     const store = getStore();
-    const { result } = store.runAsMemoryActor({ actor: 'import-aside' }, () => importAside(store, loc, ['me', 'agent', 'concepts', 'journal']));
+    const { result, facts } = store.runAsMemoryActor({ actor: 'import-aside' }, () => importAside(store, loc, ['me', 'agent', 'concepts', 'journal']));
     expect(result.created).toBe(3);
     expect(result.journal).toBe(1);
+    expect(facts.added).toBe(4);
     expect(readAsidePrompt(store)?.state).toBe('imported');
-    const userPage = store.listMemoryPages().find((p) => p.origin === 'aside' && p.importRef === 'USER.md')!;
-    expect(asidePageLines(store, userPage.id)).toEqual(['Prefers tables', 'Lives in Incheon']);
-    const r = store.runAsMemoryActor({ actor: 'import-aside' }, () => promoteAsideLine(store, userPage.id, 'Prefers tables'));
-    expect(r.ok).toBe(true);
-    if (!r.ok) return;
-    expect(r.item.provenance.source).toBe('user');
-    expect(r.item.status).toBe('confirmed');
-    const mePage = store.listMemoryPages({ category: 'me' }).find((p) => p.slug === 'me')!;
-    expect(store.listMemoryMemberships([r.item.id])[0]?.pageId).toBe(mePage.id);
-    expect(promoteAsideLine(store, userPage.id, 'a line that is not there').ok).toBe(false);
+    const pageOf = (value: string) => {
+      const item = store.getScopedMemory('user', 'local', { search: value })[0]!;
+      const pageId = store.listMemoryMemberships([item.id])[0]?.pageId;
+      return { item, page: store.listMemoryPages().find((p) => p.id === pageId)! };
+    };
+    const tables = pageOf('Prefers tables');
+    expect(tables.page.slug).toBe('me');
+    // R91e: the Aside USER.md page is merged into 나 — not a tree node of its own.
+    const { runMemoryPagesAction } = await import('./memoryPagesApi');
+    const tree = runMemoryPagesAction({ action: 'pages.tree' }, store) as { tree?: { categories: { pages: { title: string }[] }[] } };
+    const titles = tree.tree!.categories.flatMap((c) => c.pages.map((p) => p.title));
+    expect(titles).not.toContain('Aside USER.md');
+    expect(titles).not.toContain('Aside MEMORY.md');
+    expect(tables.item.status).toBe('confirmed');
+    // Aside's words, approved by the user: trusted, but below what the user said.
+    expect(tables.item.provenance.source).toBe('artifact');
+    expect(pageOf('Always cite sources').page.slug).toBe('agent');
+    expect(pageOf('Conclusion first').page.origin).toBe('aside');
+    // Re-import: nothing new, nothing doubled.
+    const again = store.runAsMemoryActor({ actor: 'import-aside' }, () => importAside(store, loc, ['me', 'agent', 'concepts', 'journal']));
+    expect(again.facts.added).toBe(0);
+    expect(store.getScopedMemory('user', 'local', { search: 'Prefers tables' })).toHaveLength(1);
+  });
+
+  it('the boot back-fill runs once; a memory deleted after it stays deleted', () => {
+    const store = getStore();
+    store.setSetting(ASIDE_FACTS_BACKFILL_KEY, '');
+    expect(backfillAsideFacts(store)?.added).toBe(0); // already there from the import
+    const item = store.getScopedMemory('user', 'local', { search: 'Lives in Incheon' })[0]!;
+    store.deleteMemory({ id: item.id });
+    expect(backfillAsideFacts(store)).toBeUndefined();
+    expect(store.getScopedMemory('user', 'local', { search: 'Lives in Incheon' })).toHaveLength(0);
   });
 
   it('asks once: never after declined or imported, again 7 days after later', () => {
