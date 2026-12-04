@@ -93,6 +93,7 @@ import {
 } from '../lib/memoryReview';
 // memory-worker §2: the status of the memory process, read off its supervisor.
 import { memoryWork } from '../lib/memoryWorker';
+import { isMemoryPagesAction, runMemoryPagesAction, type MemoryPagesAction } from '../lib/memoryPagesApi';
 import type { MemoryWorkStore } from '../lib/memoryJobs';
 
 // The slice of the store this route touches. Named so the handlers depend on an
@@ -1227,8 +1228,17 @@ export const GET = handler((request) =>
 
 export const POST = handler((request) =>
   Effect.gen(function* () {
-    const body = (yield* parseJsonRaw(request)) as MemoryAction;
-    const result = yield* Effect.sync(() => runMemoryAction(body));
+    const body = (yield* parseJsonRaw(request)) as MemoryAction | MemoryPagesAction;
+    // Every write through this route is the person's own act (memory-pages
+    // §8.1): the revisions it causes are labelled `user`.
+    const result = yield* Effect.sync(() => {
+      const store = getStore();
+      const run = () =>
+        isMemoryPagesAction((body as { action?: unknown }).action)
+          ? runMemoryPagesAction(body as MemoryPagesAction, store)
+          : runMemoryAction(body as MemoryAction, store);
+      return typeof store.runAsMemoryActor === 'function' ? store.runAsMemoryActor({ actor: 'user' }, run) : run();
+    });
     if (!result.ok) {
       return new Response(JSON.stringify({ error: result.error }), {
         status: 400,

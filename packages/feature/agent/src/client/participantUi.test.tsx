@@ -447,3 +447,40 @@ describe('loading bubble (MAC-M3b)', () => {
     expect(html).toContain('animate-spin');
   });
 });
+
+describe('pinned participants in the roster (§8.16)', () => {
+  const view = (over: Partial<Parameters<typeof ParticipantRosterView>[0]> = {}) =>
+    render(
+      <ParticipantRosterView
+        hubLabel="naby"
+        inSession={[TRANSLATOR]}
+        addable={[REVIEWER]}
+        speakingId={null}
+        maxPerSession={5}
+        hasSession
+        menuOpen
+        onToggleMenu={noop}
+        onAdd={noop}
+        onRemove={noop}
+        {...over}
+      />,
+    );
+
+  it('every menu row — addable and already here — has a pin, pressed when pinned', () => {
+    const html = view({ pinned: ['a1'] });
+    expect(html).toMatch(/data-testid="roster-pin-reviewer"(?![^>]*data-pinned)/);
+    expect(html).toMatch(/aria-pressed="true"[^>]*data-testid="roster-pin-translator"[^>]*data-pinned="true"/);
+    expect(html).toContain('data-here="translator"');
+    expect(html).toContain('Pinned participants join every new conversation.');
+  });
+
+  it('a pinned participant chip carries a pin', () => {
+    expect(view({ pinned: ['a1'], menuOpen: false })).toContain('roster-pinned-translator');
+    expect(view({ pinned: [], menuOpen: false })).not.toContain('roster-pinned-translator');
+  });
+
+  it('the pinned preview of a chat with no session has no remove button', () => {
+    const html = view({ menuOpen: false, canRemove: false });
+    expect(html).not.toContain('roster-remove-translator');
+  });
+});

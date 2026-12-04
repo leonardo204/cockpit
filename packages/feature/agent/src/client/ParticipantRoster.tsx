@@ -16,6 +16,13 @@
  * read the empty header as "naby is not here". naby is in every conversation,
  * so the roster now always shows naby's chip and the `+`, even with nobody else.
  *
+ * PINS (§8.16). Every row of the `+` menu — those not here yet AND those already
+ * here — has a pin: a pinned participant joins every NEW conversation. The list
+ * is the same one Settings › naby › participants pins, so the two always agree.
+ * Pinning someone who is not here yet adds them to this conversation too (that
+ * is what "always in my conversations" means); unpinning removes no one. A
+ * pinned participant's roster chip carries a small pin.
+ *
  * RECOMMENDATIONS (§8.13, MAC-M6) stand just before the `+`: a dashed chip per
  * participant naby suggests for this conversation, with a "Suggested" badge and
  * naby's reason on hover. An `existing` one opens a small menu right there —
@@ -32,7 +39,7 @@ import { useTranslation } from 'react-i18next';
 import { NabyAvatar, toast } from '@cockpit/shared-ui';
 import { publishTopic } from '@cockpit/effect-react';
 import { Topics } from '@cockpit/effect-services';
-import { Plus, X } from 'lucide-react';
+import { Pin, Plus, X } from 'lucide-react';
 import { ParticipantAvatar } from './ParticipantAvatar';
 import { addableParticipants, rosterLayout, type ParticipantInfo } from './participants';
 import { useParticipants } from './ParticipantsContext';
@@ -60,6 +67,12 @@ export interface ParticipantRosterViewProps {
   onToggleMenu: () => void;
   onAdd: (agentId: string) => void;
   onRemove: (agentId: string) => void;
+  /** Ids pinned for every new session (§8.16). */
+  pinned?: readonly string[];
+  onTogglePin?: (agentId: string) => void;
+  /** A roster chip may be taken out (false while the chat has no session: the
+   *  chips are the pinned preview, not seats). Defaults to `hasSession`. */
+  canRemove?: boolean;
   /** naby's pending recommendations (§8.13). */
   recommendations?: readonly RecommendationInfo[];
   /** The recommendation whose menu is open. */
@@ -236,6 +249,42 @@ const RecommendationListMenu = memo(function RecommendationListMenu({
 });
 
 const noopId = (_id: string) => {};
+const NO_PINS: readonly string[] = [];
+
+/** The pin toggle on a `+` menu row (§8.16). */
+function PinButton({
+  name,
+  pinned,
+  busy,
+  onToggle,
+}: {
+  name: string;
+  pinned: boolean;
+  busy: boolean;
+  onToggle: () => void;
+}) {
+  const { t } = useTranslation();
+  const label = pinned
+    ? t('participants.unpin', { defaultValue: 'Unpin — stop adding to new conversations' })
+    : t('participants.pin', { defaultValue: 'Pin — add to every new conversation' });
+  return (
+    <button
+      type="button"
+      disabled={busy}
+      onClick={onToggle}
+      aria-pressed={pinned}
+      aria-label={label}
+      title={label}
+      className={`grid h-7 w-7 shrink-0 self-center place-items-center rounded-sm disabled:opacity-50 ${
+        pinned ? 'bg-accent text-brand hover:bg-brand/15' : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+      }`}
+      data-testid={`roster-pin-${name}`}
+      data-pinned={pinned ? 'true' : undefined}
+    >
+      <Pin className={`h-3.5 w-3.5 ${pinned ? 'fill-current' : ''}`} />
+    </button>
+  );
+}
 
 export const ParticipantRosterView = memo(function ParticipantRosterView({
   hubLabel,
@@ -249,6 +298,9 @@ export const ParticipantRosterView = memo(function ParticipantRosterView({
   onToggleMenu,
   onAdd,
   onRemove,
+  pinned = NO_PINS,
+  onTogglePin = noopId,
+  canRemove,
   recommendations = [],
   openRecommendationId = null,
   onRecommendationClick = noopId,
@@ -260,6 +312,8 @@ export const ParticipantRosterView = memo(function ParticipantRosterView({
   const someoneSpeaks = speakingId !== null;
   const recLayout = recommendationLayout(recommendations);
   const atCap = inSession.length >= maxPerSession;
+  const pinnedSet = new Set(pinned);
+  const removable = canRemove ?? hasSession;
   const count = t('participants.countOf', {
     defaultValue: 'Participants {{count}}/{{max}}',
     count: inSession.length,
@@ -304,7 +358,14 @@ export const ParticipantRosterView = memo(function ParticipantRosterView({
             >
               <ParticipantAvatar avatar={p.avatar} color={p.color} size="sm" speaking={speaking} />
               {wide ? <span className="max-w-[7rem] truncate">{p.displayName}</span> : null}
-              {wide && hasSession ? (
+              {wide && pinnedSet.has(p.id) ? (
+                <Pin
+                  className="h-3 w-3 shrink-0 fill-current text-muted-foreground"
+                  aria-label={t('participants.pinnedBadge', { defaultValue: 'Pinned' })}
+                  data-testid={`roster-pinned-${p.name}`}
+                />
+              ) : null}
+              {wide && removable ? (
                 <button
                   type="button"
                   disabled={busy}
@@ -404,11 +465,9 @@ export const ParticipantRosterView = memo(function ParticipantRosterView({
               })}
             </div>
           ) : null}
-          {addable.length === 0 ? (
+          {addable.length === 0 && inSession.length === 0 ? (
             <div className="px-2 py-2 text-xs text-muted-foreground">
-              {inSession.length > 0
-                ? t('participants.allHere', { defaultValue: 'Everyone is already here' })
-                : t('participants.noneRegistered', { defaultValue: 'No participants yet' })}
+              {t('participants.noneRegistered', { defaultValue: 'No participants yet' })}
             </div>
           ) : (
             addable.map((p) => (
@@ -422,6 +481,7 @@ export const ParticipantRosterView = memo(function ParticipantRosterView({
                     <div className="mt-0.5 line-clamp-2 text-xs leading-snug text-muted-foreground">{p.description}</div>
                   ) : null}
                 </div>
+                <PinButton name={p.name} pinned={pinnedSet.has(p.id)} busy={busy} onToggle={() => onTogglePin(p.id)} />
                 <button
                   type="button"
                   disabled={busy || atCap || !hasSession}
@@ -434,6 +494,25 @@ export const ParticipantRosterView = memo(function ParticipantRosterView({
               </div>
             ))
           )}
+          {inSession.length > 0 ? (
+            <>
+              <div className="mt-1 border-t border-border px-2 pb-1 pt-2 text-[0.714rem] font-bold text-muted-foreground">
+                {t('participants.hereTitle', { defaultValue: 'In this conversation' })}
+              </div>
+              {inSession.map((p) => (
+                <div key={p.id} className="flex items-center gap-2.5 rounded-lg px-2 py-1.5 hover:bg-muted" data-here={p.name}>
+                  <ParticipantAvatar avatar={p.avatar} color={p.color} size="sm" />
+                  <div className="min-w-0 flex-1 truncate text-xs font-bold text-foreground">
+                    {p.displayName} <span className="font-medium text-muted-foreground">@{p.name}</span>
+                  </div>
+                  <PinButton name={p.name} pinned={pinnedSet.has(p.id)} busy={busy} onToggle={() => onTogglePin(p.id)} />
+                </div>
+              ))}
+            </>
+          ) : null}
+          <div className="px-2 pt-1.5 text-[0.714rem] text-muted-foreground">
+            {t('participants.pinHint', { defaultValue: 'Pinned participants join every new conversation.' })}
+          </div>
           <div className="mt-1 border-t border-border px-2 pb-1 pt-1.5 text-[0.714rem] text-muted-foreground">
             {t('participants.manageHint', { defaultValue: 'Create or import participants in Settings › naby' })}
           </div>
@@ -485,7 +564,7 @@ export function ParticipantRoster({ speakingId }: { speakingId: SpeakingId }) {
     };
   }, [menuOpen, openRecId]);
 
-  const { add, remove, recommendations, acceptRecommendation, dismissRecommendation } = ctx;
+  const { add, remove, setPinned, recommendations, acceptRecommendation, dismissRecommendation } = ctx;
   const onRecommendationClick = useCallback(
     (id: string) => {
       if (id === RECOMMENDATION_LIST_ID) {
@@ -557,6 +636,26 @@ export function ParticipantRoster({ speakingId }: { speakingId: SpeakingId }) {
     },
     [remove, t],
   );
+  const pinned = ctx.settings.pinned;
+  const onTogglePin = useCallback(
+    async (agentId: string) => {
+      const next = !pinned.includes(agentId);
+      setBusy(true);
+      const res = await setPinned(agentId, next);
+      // Pinning someone not here yet seats them in this conversation as well;
+      // a chat without a session already shows them (the pinned preview).
+      const here = ctx.inSession.some((p) => p.id === agentId);
+      const roomy = ctx.inSession.length < ctx.settings.maxPerSession;
+      const addRes = res.ok && next && ctx.sessionId && !here && roomy ? await add(agentId) : undefined;
+      setBusy(false);
+      if (!res.ok) {
+        toast(t('participants.pinFailed', { defaultValue: 'Could not change the pin: {{error}}', error: res.error }), 'error');
+      } else if (addRes && !addRes.ok) {
+        toast(t('participants.addFailed', { defaultValue: 'Could not add the participant: {{error}}', error: addRes.error }), 'error');
+      }
+    },
+    [pinned, setPinned, add, ctx.inSession, ctx.sessionId, ctx.settings.maxPerSession, t],
+  );
   const onToggleMenu = useCallback(() => {
     setOpenRecId(null);
     setMenuOpen((o) => !o);
@@ -576,6 +675,9 @@ export function ParticipantRoster({ speakingId }: { speakingId: SpeakingId }) {
         onToggleMenu={onToggleMenu}
         onAdd={(id) => void onAdd(id)}
         onRemove={(id) => void onRemove(id)}
+        pinned={pinned}
+        onTogglePin={(id) => void onTogglePin(id)}
+        canRemove={!!ctx.sessionId}
         recommendations={recommendations}
         openRecommendationId={openRecId}
         onRecommendationClick={onRecommendationClick}

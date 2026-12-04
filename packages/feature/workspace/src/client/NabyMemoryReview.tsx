@@ -63,6 +63,7 @@ import { SettingsDetails } from './SettingsDetails';
 import { MemoryChoiceCard } from './MemoryChoiceCard';
 import { MemoryText } from './MemoryText';
 import { MemoryWorkRow } from './MemoryWorkRow';
+import { MemoryPagesModal } from './MemoryPagesModal';
 
 // ---------------------------------------------------------------------------
 // Wire helpers.
@@ -752,6 +753,8 @@ export function NabyMemoryReview({
   // `false` = closed; otherwise WHICH view it was opened in. The style entry is a
   // deep link, so what it opens onto is part of the open itself.
   const [browserOpen, setBrowserOpen] = useState<false | 'all' | 'style'>(false);
+  // memory-pages §10: the pages window (tree + page view), above Settings.
+  const [pagesOpen, setPagesOpen] = useState(false);
   const [recentOpen, setRecentOpen] = useState(false);
   const [anchoredOpen, setAnchoredOpen] = useState(false);
 
@@ -1196,6 +1199,16 @@ export function NabyMemoryReview({
           actually holds, and they are ordinary memory — so they are read in the
           ordinary browser, narrowed. */}
       <div className="flex flex-wrap items-center gap-1.5">
+        {/* memory-pages §10: the pages window comes first — it is where the
+            memory is read and managed as documents. */}
+        <button
+          type="button"
+          onClick={() => setPagesOpen(true)}
+          className="text-xs px-2 py-1 rounded border border-brand/50 bg-accent text-brand font-semibold hover:bg-brand/15"
+          data-testid="memory-open-pages"
+        >
+          {t('memoryPages.open')}
+        </button>
         {/* memory-tiers §6: anchored memory behind a button, first because it is
             what every conversation uses. Absent when there is none. */}
         {anchored.length > 0 ? (
@@ -1289,6 +1302,15 @@ export function NabyMemoryReview({
           busy={busy}
           onUndo={handleUndo}
           onClose={() => setRecentOpen(false)}
+        />
+      ) : null}
+
+      {pagesOpen ? (
+        <MemoryPagesModal
+          onClose={() => {
+            setPagesOpen(false);
+            void reload();
+          }}
         />
       ) : null}
 

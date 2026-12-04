@@ -67,6 +67,7 @@ beforeEach(() => {
     'participants.maxRoundTrips',
     'participants.showRouting',
     'participants.recommendations.enabled',
+    'participants.pinned',
   ]) {
     store.setSetting(key, '');
   }
@@ -426,6 +427,7 @@ describe('participants.get / participants.set', () => {
       maxPerSession: 5,
       showRouting: false,
       recommendationsEnabled: true,
+      pinned: [],
     });
   });
 

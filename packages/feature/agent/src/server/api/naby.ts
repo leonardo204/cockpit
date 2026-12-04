@@ -180,13 +180,16 @@ import {
   putParticipant,
   parseParticipantSettingsInput,
   readParticipantSettings,
+  seatPinnedParticipants,
   sessionRoster,
+  setParticipantPinned,
   uniqueCopyName,
   writeParticipantSettings,
   type ParticipantSettings,
   type ParticipantView,
 } from '../lib/participants';
 import { readCrossSessionEnabled, writeCrossSessionEnabled } from '../lib/crossSession';
+import { writeUiLanguage } from '../lib/appLanguage';
 import { agyStatus, readAgySettings, runAgyTest, writeAgySettings, type AgySettings } from '../lib/agyConnection';
 import {
   listCrossProjectApprovals,
@@ -895,10 +898,18 @@ export type NabyAction =
   | { action: 'session.recommendations.dismiss'; id: string }
   | { action: 'session.recommendations.accept'; id: string; agentId?: string }
   | { action: 'participants.get' }
+  // multi-agent-chat §8.16 — pin a participant so every NEW session starts with
+  // it. One list for the chat's `+` menu and Settings; answers with the settings
+  // (`pinned` included).
+  | { action: 'participants.pin'; agentId: string; pinned: boolean }
   // specs/agy-subagent.md §4.1–4.2 — the Antigravity CLI connection card. `get`
   // returns the binary path and the status (cached a minute unless `refresh`);
   // `set` changes the path; `test` runs the three-step connection test
   // (`reply: false` stops before the one small model turn).
+  // The language the UI resolved to (Settings › Language may be 'auto', which
+  // only the browser can resolve) — read by background jobs that write in the
+  // user's language (multi-agent-chat §8.13 R9.8).
+  | { action: 'app.language'; language: string }
   | { action: 'agy.get'; refresh?: boolean }
   | { action: 'agy.set'; binaryPath?: string }
   | { action: 'agy.test'; reply?: boolean }
@@ -1935,8 +1946,10 @@ export async function runNabyAction(body: NabyAction): Promise<NabyActionResult>
       if (!isParticipant(target)) {
         return { ok: false, error: 'only a conversation participant can be removed here' };
       }
-      // The store takes the participant's session rows with it (§8.1).
+      // The store takes the participant's session rows with it (§8.1), and the
+      // pin goes too (§8.16).
       store.removeAgent(target.id);
+      setParticipantPinned(store, target.id, false);
       return { ok: true, participants: listParticipantsWithCounts(store) };
     }
 
@@ -2058,6 +2071,10 @@ export async function runNabyAction(body: NabyAction): Promise<NabyActionResult>
       if (typeof body.sessionId !== 'string' || !body.sessionId) {
         return { ok: false, error: 'sessionId is required' };
       }
+      // A pin is a default seat (§8.16): a session made before the pin — here
+      // or in another project — gets its pinned participants the first time
+      // the chat reads it. One the user took out of this session stays out.
+      if (store.getSession(body.sessionId)) seatPinnedParticipants(store, body.sessionId);
       // The roster reads its recommendation chips in the same request (§8.13).
       return {
         ok: true,
@@ -2134,6 +2151,9 @@ export async function runNabyAction(body: NabyAction): Promise<NabyActionResult>
         if (minted) store.deleteSession(sessionId);
         return { ok: false, error: added.error };
       }
+      // A session minted here is the user's new conversation: the pinned
+      // participants join it too (§8.16), after the one the user picked.
+      if (minted) seatPinnedParticipants(store, sessionId);
       return {
         ok: true,
         naby: hubOf(store),
@@ -2159,6 +2179,23 @@ export async function runNabyAction(body: NabyAction): Promise<NabyActionResult>
 
     case 'participants.get': {
       return { ok: true, participantSettings: readParticipantSettings(store) };
+    }
+
+    case 'participants.pin': {
+      if (typeof body.agentId !== 'string' || !body.agentId) return { ok: false, error: 'agentId is required' };
+      if (typeof body.pinned !== 'boolean') return { ok: false, error: 'pinned must be a boolean' };
+      // Unpinning is always allowed (it may name a participant since deleted);
+      // only a real participant can be pinned.
+      if (body.pinned && !isParticipant(store.getAgent(body.agentId))) {
+        return { ok: false, error: `not a conversation participant: ${body.agentId}` };
+      }
+      setParticipantPinned(store, body.agentId, body.pinned);
+      return { ok: true, participantSettings: readParticipantSettings(store) };
+    }
+
+    case 'app.language': {
+      if (!writeUiLanguage(store, body.language)) return { ok: false, error: "language must be 'ko' or 'en'" };
+      return { ok: true };
     }
 
     case 'agy.get': {

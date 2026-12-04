@@ -11,6 +11,8 @@ import {
   orderMentionAgents,
   participantInfoFrom,
   participantInfosFrom,
+  pinnedPreview,
+  rosterToShow,
   proposalFromApproval,
   relayedMessageIds,
   resolveSpeaker,
@@ -73,11 +75,36 @@ describe('chatSettingsFrom', () => {
     expect(chatSettingsFrom({ showRouting: true, maxPerSession: 3 })).toEqual({
       showRouting: true,
       maxPerSession: 3,
+      pinned: [],
     });
     // The speech / round-trip limits are gone (§8.15 R11.1): a stale server
     // value is not carried.
     expect(chatSettingsFrom({ maxSpeechesPerRound: 6, maxRoundTrips: 3 })).not.toHaveProperty('maxSpeechesPerRound');
     expect(chatSettingsFrom(undefined).showRouting).toBe(false);
+  });
+});
+
+describe('pinnedPreview (§8.16)', () => {
+  it('a chat with no session previews the pinned participants in pin order, skipping deleted ones, up to the cap', () => {
+    const reg = [P('a1', 'one'), P('a2', 'two'), P('a3', 'three')];
+    expect(pinnedPreview(reg, ['a3', 'gone', 'a1'], 5).map((p) => p.id)).toEqual(['a3', 'a1']);
+    expect(pinnedPreview(reg, ['a3', 'a1', 'a2'], 2).map((p) => p.id)).toEqual(['a3', 'a1']);
+    expect(chatSettingsFrom({ pinned: ['a1', 4, ''] }).pinned).toEqual(['a1']);
+  });
+});
+
+describe('rosterToShow (§8.16)', () => {
+  const reg = [P('a1', 'one'), P('a2', 'two')];
+  const base = { registered: reg, pinned: ['a2'], maxPerSession: 5 };
+  it('a new chat previews the pins; a tab still opening a session shows nobody, not the preview', () => {
+    const empty = { sid: null, rows: [] };
+    expect(rosterToShow({ ...base, sessionId: null, awaitingSession: false, roster: empty }).map((p) => p.id)).toEqual(['a2']);
+    expect(rosterToShow({ ...base, sessionId: null, awaitingSession: true, roster: empty })).toEqual([]);
+  });
+  it('a session shows only the roster read for it', () => {
+    const roster = { sid: 's1', rows: [reg[0]!] };
+    expect(rosterToShow({ ...base, sessionId: 's1', awaitingSession: false, roster }).map((p) => p.id)).toEqual(['a1']);
+    expect(rosterToShow({ ...base, sessionId: 's2', awaitingSession: false, roster })).toEqual([]);
   });
 });
 

@@ -30,6 +30,7 @@ import {
   DEFAULT_PARTICIPANT_CHAT_SETTINGS,
   chatSettingsFrom,
   participantInfosFrom,
+  rosterToShow,
   type HubInfo,
   type ParticipantChatSettings,
   type ParticipantInfo,
@@ -94,6 +95,9 @@ export interface ParticipantsContextValue {
   /** Throw a recommendation away (never made again in this session). */
   dismissRecommendation: (id: string) => Promise<ActionReply>;
   setShowRouting: (on: boolean) => void;
+  /** Pin or unpin a participant for every new session (§8.16). Shared with
+   *  Settings › naby › participants — one list. */
+  setPinned: (agentId: string, pinned: boolean) => Promise<ActionReply>;
   refresh: () => void;
 }
 
@@ -115,6 +119,7 @@ export const EMPTY_PARTICIPANTS: ParticipantsContextValue = {
   acceptRecommendation: noSession,
   dismissRecommendation: noSession,
   setShowRouting: noop,
+  setPinned: noSession,
   refresh: noop,
 };
 
@@ -164,6 +169,10 @@ export type ParticipantsStateOptions = {
   /** `add` minted the session (no first message yet): the chat adopts it, so
    *  its first message goes into the session that already has the participant. */
   onSessionMinted?: (sessionId: string) => void;
+  /** The chat is OPENING an existing session whose id has not arrived yet (a
+   *  restored tab before its history loads). No pinned preview then: it would
+   *  show for a moment and be replaced by the session's real roster. */
+  awaitingSession?: boolean;
 };
 
 /**
@@ -180,7 +189,10 @@ export function useParticipantsState(
   optsRef.current = opts;
   const canAddWithoutSession = !!opts.onSessionMinted;
   const [registered, setRegistered] = useState<ParticipantInfo[]>([]);
-  const [inSession, setInSession] = useState<ParticipantInfo[]>([]);
+  // The roster AND the session it was read for: a tab that switches sessions
+  // must not show the previous session's participants while the new read is
+  // in flight.
+  const [roster, setRoster] = useState<{ sid: string | null; rows: ParticipantInfo[] }>({ sid: null, rows: [] });
   const [recommendations, setRecommendations] = useState<RecommendationInfo[]>([]);
   const [hub, setHub] = useState<HubInfo | null>(null);
   const [settings, setSettings] = useState<ParticipantChatSettings>(DEFAULT_PARTICIPANT_CHAT_SETTINGS);
@@ -199,7 +211,7 @@ export function useParticipantsState(
   const readSession = useCallback(async () => {
     const sid = sessionRef.current;
     if (!sid) {
-      setInSession([]);
+      setRoster({ sid: null, rows: [] });
       setRecommendations([]);
       return;
     }
@@ -207,7 +219,7 @@ export function useParticipantsState(
     // A reply for a session we have since left is dropped.
     if (sessionRef.current !== sid) return;
     if (res?.ok) {
-      setInSession(participantInfosFrom(res.participants));
+      setRoster({ sid, rows: participantInfosFrom(res.participants) });
       setRecommendations(recommendationInfosFrom(res.recommendations));
       const h = hubFrom(res.naby);
       if (h) setHub(h);
@@ -247,10 +259,10 @@ export function useParticipantsState(
     };
   }, [refresh]);
 
-  const applyRoster = useCallback((res: NabyReply | null): ActionReply => {
+  const applyRoster = useCallback((res: NabyReply | null, forSession: string | null): ActionReply => {
     if (!res) return { ok: false, error: 'request failed' };
     if (!res.ok) return { ok: false, error: res.error ?? 'request failed' };
-    setInSession(participantInfosFrom(res.participants));
+    setRoster({ sid: forSession, rows: participantInfosFrom(res.participants) });
     const h = hubFrom(res.naby);
     if (h) setHub(h);
     return { ok: true };
@@ -266,7 +278,8 @@ export function useParticipantsState(
         agentId,
         ...(sid ? { sessionId: sid } : cwd ? { cwd } : {}),
       });
-      const reply = applyRoster(res);
+      const minted = !sid && typeof res?.sessionId === 'string' && res.sessionId ? res.sessionId : null;
+      const reply = applyRoster(res, sid ?? minted);
       if (reply.ok && !sid && typeof res?.sessionId === 'string' && res.sessionId) {
         // Adopt it before anything re-reads: the roster read below and the chat's
         // next send both need the session this participant was added to.
@@ -286,6 +299,7 @@ export function useParticipantsState(
       if (!sid) return { ok: false, error: 'no session' };
       const reply = applyRoster(
         await nabyAction({ action: 'session.participants.remove', sessionId: sid, agentId }),
+        sid,
       );
       if (reply.ok) void readRegistry();
       return reply;
@@ -325,22 +339,49 @@ export function useParticipantsState(
     });
   }, []);
 
+  const setPinned = useCallback(async (agentId: string, pinned: boolean): Promise<ActionReply> => {
+    const res = await nabyAction({ action: 'participants.pin', agentId, pinned });
+    if (!res) return { ok: false, error: 'request failed' };
+    if (!res.ok) return { ok: false, error: res.error ?? 'request failed' };
+    setSettings(chatSettingsFrom(res.participantSettings));
+    // Settings and the other open chats show the same pin.
+    announceParticipantsChanged();
+    return { ok: true };
+  }, []);
+
+  // A chat with no session yet shows who its first message will seat: the
+  // pinned participants (§8.16). Once the session exists the server's roster
+  // is the truth.
+  const awaitingSession = !!opts.awaitingSession;
+  const shownInSession = useMemo(
+    () =>
+      rosterToShow({
+        sessionId,
+        awaitingSession,
+        roster,
+        registered,
+        pinned: settings.pinned,
+        maxPerSession: settings.maxPerSession,
+      }),
+    [sessionId, awaitingSession, roster, registered, settings.pinned, settings.maxPerSession],
+  );
+
   const lookup = useCallback(
     (id: string, name?: string) =>
       registered.find((p) => p.id === id) ??
-      inSession.find((p) => p.id === id) ??
+      roster.rows.find((p) => p.id === id) ??
       (name ? registered.find((p) => p.name === name) : undefined),
-    [registered, inSession],
+    [registered, roster],
   );
 
   return useMemo(
     () => ({
-      enabled: registered.length > 0 || inSession.length > 0,
+      enabled: registered.length > 0 || shownInSession.length > 0,
       sessionId,
       canAddWithoutSession,
       hub,
       registered,
-      inSession,
+      inSession: shownInSession,
       recommendations,
       settings,
       lookup,
@@ -349,6 +390,7 @@ export function useParticipantsState(
       acceptRecommendation,
       dismissRecommendation,
       setShowRouting,
+      setPinned,
       refresh,
     }),
     [
@@ -356,7 +398,7 @@ export function useParticipantsState(
       canAddWithoutSession,
       hub,
       registered,
-      inSession,
+      shownInSession,
       recommendations,
       settings,
       lookup,
@@ -365,6 +407,7 @@ export function useParticipantsState(
       acceptRecommendation,
       dismissRecommendation,
       setShowRouting,
+      setPinned,
       refresh,
     ],
   );

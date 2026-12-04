@@ -132,6 +132,7 @@ export { announceParticipantsChanged, PARTICIPANTS_CHANGED_EVENT } from './Parti
 export {
   participantInfoFrom,
   participantInfosFrom,
+  pinnedFrom,
   type ParticipantAvatar as ParticipantAvatarData,
   type ParticipantInfo,
 } from './participants';

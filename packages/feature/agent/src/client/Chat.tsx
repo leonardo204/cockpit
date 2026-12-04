@@ -621,6 +621,9 @@ export function Chat({ tabId, initialCwd, initialSessionId, engine, planMode: pl
   const participantsState = useParticipantsState(liveSessionId ?? null, {
     ...(initialCwd ? { cwd: initialCwd } : {}),
     onSessionMinted: setSessionId,
+    // A tab opened ON a session has no id until its history loads; the pinned
+    // preview (a new chat's roster) must not flash in that gap (§8.16).
+    awaitingSession: !!initialSessionId && !liveSessionId,
   });
   const roundRunning = isLoading || liveRunning;
   // A turn just ENDED: re-read the roster (§8.13). naby's recommendation sweep

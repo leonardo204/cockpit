@@ -56,6 +56,7 @@ import {
   type UsageRecord,
 } from '../../../../../../../dist/naby-runtime.mjs';
 import { modelValueForTier } from './modelRoute';
+import { readAppLanguage } from './appLanguage';
 import { composeDraft, type DraftFields } from './participantDraft';
 import { isParticipant, readParticipantSettings, validateParticipantName } from './participants';
 import { resolveJudgeBackend, selectedJudgeProviderId, type JudgeBackend } from './reflection';
@@ -335,7 +336,7 @@ export async function analyzeSession(
   store: Store,
   sessionId: string,
   judge: RecommendationJudge,
-  opts: { force?: boolean; now?: () => number } = {},
+  opts: { force?: boolean; now?: () => number; language?: 'ko' | 'en' } = {},
 ): Promise<AnalyzeResult> {
   const now = opts.now ?? Date.now;
   const session = store.getSession(sessionId);
@@ -375,6 +376,7 @@ export async function analyzeSession(
     dismissed: known.filter((r) => r.status === 'dismissed').map(describe),
     pending: pending.map(describe),
     slots: RECOMMEND_MAX_PENDING - pending.length,
+    ...(opts.language ? { language: opts.language } : {}),
   });
 
   const answer = await judge({ system, user: RECOMMEND_USER_MESSAGE });
@@ -479,6 +481,9 @@ export type RecommendationSweepDeps = {
   judge: RecommendationJudge;
   /** Can any provider answer? False = the sweep is skipped, the judge never called. */
   available: () => Promise<boolean>;
+  /** The app's language, for what a recommendation writes (R9.8). Absent = the
+   *  user's own language as the transcript shows it. */
+  language?: () => Promise<'ko' | 'en'>;
 };
 
 export type RecommendationSweepResult = {
@@ -548,13 +553,19 @@ export async function runRecommendationSweep(
   if (targets.length === 0) return { ...result, skipped: 'nothing-due' };
   if (!(await deps.available())) return { ...result, skipped: 'no-provider' };
   const now = opts.now ?? Date.now;
+  let language: 'ko' | 'en' | undefined;
+  try {
+    language = deps.language ? await deps.language() : undefined;
+  } catch {
+    language = undefined;
+  }
   for (const sessionId of targets) {
     if (!readParticipantSettings(store).recommendationsEnabled) {
       result.stopped = 'disabled';
       break;
     }
     try {
-      const r = await analyzeSession(store, sessionId, deps.judge, { now });
+      const r = await analyzeSession(store, sessionId, deps.judge, { now, ...(language ? { language } : {}) });
       if (r.status === 'analyzed' || r.status === 'full') result.analyzed.push(sessionId);
       result.created += r.created.length;
     } catch (e) {
@@ -603,6 +614,7 @@ export function recommendationsDisabledByEnv(): boolean {
 export function defaultRecommendationDeps(store: Store): RecommendationSweepDeps {
   return {
     judge: modelRecommendationJudge(store),
+    language: () => readAppLanguage(store),
     available: async () => {
       if (recommendationsDisabledByEnv()) return false;
       try {

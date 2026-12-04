@@ -140,3 +140,33 @@ describe('ParticipantEditor (R5.2)', () => {
     expect(html).toContain('Follow the session model');
   });
 });
+
+describe('ParticipantSectionView pins (§8.16)', () => {
+  const view = (over: Partial<Parameters<typeof ParticipantSectionView>[0]> = {}) =>
+    render(
+      <ParticipantSectionView
+        participants={[TR]}
+        models={{}}
+        limits={{ maxPerSession: 5 }}
+        loading={false}
+        busy={false}
+        confirmingId={null}
+        onAdd={noop}
+        onImport={noop}
+        onEdit={noop}
+        onDuplicate={noop}
+        onExport={noop}
+        onDelete={noop}
+        onTogglePin={noop}
+        {...over}
+      />,
+    );
+
+  it('each card has a pin, pressed and labelled when pinned', () => {
+    const off = view({ pinned: [] });
+    expect(off).toMatch(/aria-pressed="false"[^>]*data-testid="participant-pin"/);
+    const on = view({ pinned: ['a1'] });
+    expect(on).toMatch(/aria-pressed="true"[^>]*data-testid="participant-pin"[^>]*data-pinned="true"/);
+    expect(on).toContain('Pinned');
+  });
+});

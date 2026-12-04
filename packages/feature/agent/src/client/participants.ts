@@ -47,11 +47,14 @@ export interface HubInfo {
 export interface ParticipantChatSettings {
   showRouting: boolean;
   maxPerSession: number;
+  /** Participant ids every new session starts with (§8.16). */
+  pinned: string[];
 }
 
 export const DEFAULT_PARTICIPANT_CHAT_SETTINGS: ParticipantChatSettings = {
   showRouting: false,
   maxPerSession: 5,
+  pinned: [],
 };
 
 /** The fallback look of a participant whose profile is missing or unreadable. */
@@ -138,7 +141,30 @@ export function chatSettingsFrom(raw: unknown): ParticipantChatSettings {
   return {
     showRouting: raw.showRouting === true,
     maxPerSession: int(raw.maxPerSession, d.maxPerSession),
+    pinned: pinnedFrom(raw.pinned),
   };
+}
+
+/** `participantSettings.pinned` → the ids, anything malformed dropped. */
+export function pinnedFrom(raw: unknown): string[] {
+  return Array.isArray(raw) ? raw.filter((v): v is string => typeof v === 'string' && v.length > 0) : [];
+}
+
+/**
+ * The roster a chat WITHOUT a session yet shows (§8.16): the pinned
+ * participants, in pin order, as many as the cap allows — exactly who the first
+ * message will seat. A pin naming a deleted participant is skipped.
+ */
+export function pinnedPreview(
+  registered: readonly ParticipantInfo[],
+  pinned: readonly string[],
+  maxPerSession: number,
+): ParticipantInfo[] {
+  const byId = new Map(registered.map((p) => [p.id, p]));
+  return pinned
+    .map((id) => byId.get(id))
+    .filter((p): p is ParticipantInfo => !!p)
+    .slice(0, maxPerSession);
 }
 
 /** What a participant bubble draws: the live speaker fields first, the registry
@@ -407,4 +433,25 @@ export function mentionPickPlan(
   const handle = row.name.replace(/^@/, '').toLowerCase();
   const p = registered.find((r) => r.name.toLowerCase() === handle);
   return p ? { kind: 'add-then-insert', agentId: p.id } : { kind: 'insert' };
+}
+
+/**
+ * WHO THE ROSTER SHOWS (§8.16). With a session: its roster — but only the one
+ * read FOR that session, so switching sessions never shows the previous one's
+ * participants. Without one: the pinned preview a new chat's first message
+ * will seat — unless the chat is opening an existing session whose id has not
+ * arrived yet (a restored tab), where the preview would flash and then be
+ * replaced by the real roster.
+ */
+export function rosterToShow(input: {
+  sessionId: string | null;
+  awaitingSession: boolean;
+  roster: { sid: string | null; rows: ParticipantInfo[] };
+  registered: readonly ParticipantInfo[];
+  pinned: readonly string[];
+  maxPerSession: number;
+}): ParticipantInfo[] {
+  if (input.sessionId) return input.roster.sid === input.sessionId ? input.roster.rows : [];
+  if (input.awaitingSession) return [];
+  return pinnedPreview(input.registered, input.pinned, input.maxPerSession);
 }

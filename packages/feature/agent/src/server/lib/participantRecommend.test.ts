@@ -157,6 +157,15 @@ describe('analyzeSession', () => {
     expect(usage[0]).toMatchObject({ inputTokens: 1200, outputTokens: 40, model: 'claude-sonnet-4-5', costBasis: 'metered' });
   });
 
+  it('R9.8: the app language reaches the prompt', async () => {
+    const { store } = freshStore();
+    const s = store.createSession('p');
+    talk(store, s.sessionId, 4);
+    const calls: string[] = [];
+    await analyzeSession(store, s.sessionId, judgeOf('{"recommendations":[]}', calls), { language: 'ko' });
+    expect(calls[0]).toContain('in Korean — the language the user set for naby');
+  });
+
   it('"nothing" still moves the cursor (R9.7); no usage row when the judge measured none', async () => {
     const { store } = freshStore();
     const s = store.createSession('p');

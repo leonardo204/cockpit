@@ -8,6 +8,8 @@
 import { getStore } from '../engines/naby';
 import { reconcileOnBoot } from './bootReconcile';
 import { kickRecommendationSweep } from './participantRecommend';
+import { migrateMemoryToPages } from '../../../../../../../dist/naby-runtime.mjs';
+import { projectDisplayNames } from './projectDisplayName';
 
 /** Settle what an unclean shutdown left behind. Never throws — a boot that
  *  cannot tidy is still a boot. */
@@ -21,6 +23,15 @@ export function runBootReconcile(): void {
     }
   } catch (e) {
     console.warn(`[boot] reconcile skipped: ${e instanceof Error ? e.message : String(e)}`);
+  }
+  // memory-pages §13.2: file the existing facts into pages, once. No model
+  // call; one revision group, so the whole step can be undone from the history.
+  try {
+    const store = getStore();
+    const r = migrateMemoryToPages(store, { projectTitle: projectDisplayNames(store), orgIds: ['default'] });
+    if (r.ran) console.log(`[boot] memory pages: ${r.pages} page(s), ${r.filed} fact(s) filed, ${r.skipped} skipped`);
+  } catch (e) {
+    console.warn(`[boot] memory pages migration skipped: ${e instanceof Error ? e.message : String(e)}`);
   }
   // Back-fill participant recommendations (multi-agent-chat §8.13, D18): one
   // sweep over the most recent sessions that were never analysed. Fire and

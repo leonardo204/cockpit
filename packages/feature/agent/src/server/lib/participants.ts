@@ -54,12 +54,18 @@ export const PARTICIPANTS_SHOW_ROUTING_KEY = 'participants.showRouting';
 /** naby may recommend a participant for a session from its background read of
  *  the conversation (§8.13, R9.6). Off = the sweep never runs a model call. */
 export const PARTICIPANTS_RECOMMENDATIONS_KEY = 'participants.recommendations.enabled';
+/** The participants every NEW session starts with — "pinned" (§8.16). A JSON
+ *  array of agent ids, in the order they were pinned. One list, read and written
+ *  by both the chat's `+` menu and Settings › naby › participants, so the two
+ *  pins can never disagree. */
+export const PARTICIPANTS_PINNED_KEY = 'participants.pinned';
 
 export const PARTICIPANT_SETTINGS_DEFAULTS = {
   proposalsEnabled: true,
   maxPerSession: 5,
   showRouting: false,
   recommendationsEnabled: true,
+  pinned: [] as readonly string[],
 } as const;
 
 /** Every integer setting is clamped into this range — on the write AND the read,
@@ -72,6 +78,9 @@ export type ParticipantSettings = {
   maxPerSession: number;
   showRouting: boolean;
   recommendationsEnabled: boolean;
+  /** Pinned participant ids (§8.16). May name a participant since deleted —
+   *  every reader skips ids that are not participants any more. */
+  pinned: string[];
 };
 
 export type ParticipantSettingsStore = {
@@ -92,6 +101,33 @@ function readInt(raw: string | undefined, fallback: number): number {
   return clampParticipantInt(Number(raw), fallback);
 }
 
+/** The stored pin list: a JSON array of non-empty strings, de-duplicated.
+ *  Anything else reads as none. */
+export function readPinnedParticipants(store: ParticipantSettingsStore): string[] {
+  try {
+    const raw = store.getSetting(PARTICIPANTS_PINNED_KEY);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return [...new Set(parsed.filter((v): v is string => typeof v === 'string' && v.length > 0))];
+  } catch {
+    return [];
+  }
+}
+
+/** Pin or unpin one participant. A single-id write, not a whole-list save, so
+ *  the chat and Settings pinning at once cannot overwrite each other. */
+export function setParticipantPinned(
+  store: ParticipantSettingsWriteStore,
+  agentId: string,
+  pinned: boolean,
+): string[] {
+  const cur = readPinnedParticipants(store);
+  const next = pinned ? (cur.includes(agentId) ? cur : [...cur, agentId]) : cur.filter((id) => id !== agentId);
+  if (next.length !== cur.length) store.setSetting(PARTICIPANTS_PINNED_KEY, JSON.stringify(next));
+  return next;
+}
+
 function readBool(raw: string | undefined, fallback: boolean): boolean {
   return raw === 'true' ? true : raw === 'false' ? false : fallback;
 }
@@ -110,9 +146,10 @@ export function readParticipantSettings(store: ParticipantSettingsStore): Partic
         store.getSetting(PARTICIPANTS_RECOMMENDATIONS_KEY),
         d.recommendationsEnabled,
       ),
+      pinned: readPinnedParticipants(store),
     };
   } catch {
-    return { ...d };
+    return { ...d, pinned: [] };
   }
 }
 
@@ -120,7 +157,7 @@ export function readParticipantSettings(store: ParticipantSettingsStore): Partic
  *  integers clamped BEFORE they are stored. Returns the settings as now stored. */
 export function writeParticipantSettings(
   store: ParticipantSettingsWriteStore,
-  input: Partial<ParticipantSettings>,
+  input: Partial<Omit<ParticipantSettings, 'pinned'>>,
 ): ParticipantSettings {
   const d = PARTICIPANT_SETTINGS_DEFAULTS;
   if (input.proposalsEnabled !== undefined) {
@@ -132,7 +169,7 @@ export function writeParticipantSettings(
   if (input.recommendationsEnabled !== undefined) {
     store.setSetting(PARTICIPANTS_RECOMMENDATIONS_KEY, input.recommendationsEnabled ? 'true' : 'false');
   }
-  const ints: [keyof ParticipantSettings, string, number][] = [
+  const ints: ['maxPerSession', string, number][] = [
     ['maxPerSession', PARTICIPANTS_MAX_PER_SESSION_KEY, d.maxPerSession],
   ];
   for (const [field, key, fallback] of ints) {
@@ -147,8 +184,8 @@ export function writeParticipantSettings(
  *  as a setting that quietly became something else. */
 export function parseParticipantSettingsInput(
   body: Record<string, unknown>,
-): { ok: true; input: Partial<ParticipantSettings> } | { ok: false; error: string } {
-  const input: Partial<ParticipantSettings> = {};
+): { ok: true; input: Partial<Omit<ParticipantSettings, 'pinned'>> } | { ok: false; error: string } {
+  const input: Partial<Omit<ParticipantSettings, 'pinned'>> = {};
   for (const field of ['proposalsEnabled', 'showRouting', 'recommendationsEnabled'] as const) {
     const v = body[field];
     if (v === undefined) continue;
@@ -473,4 +510,51 @@ export function addParticipantToSession(
   }
   store.putSessionParticipant(sessionId, agent.id, { status: 'active', addedBy });
   return { ok: true, already: false };
+}
+
+/**
+ * SEAT THE PINNED PARTICIPANTS (§8.16). A pin means "this participant is in my
+ * conversations by default", so it is applied in two places:
+ *
+ *   * where a USER's conversation is minted — the chat's first turn, a
+ *     participant added before the first message, Telegram's new-session
+ *     command — never for internal sessions (delegation children, hand-offs,
+ *     cross-session requests, fast growth);
+ *   * when the chat reads an existing session's roster
+ *     (`session.participants.list`), so a session made before the pin — in this
+ *     project or another — gets it too (2026-12-04 user report: "pinned, but not
+ *     added").
+ *
+ * A participant that ALREADY HAS A ROW in the session is left alone, whatever
+ * its status: one the user took out (×) or declined stays out, and one already
+ * here is not touched. The pin is the user's own choice, so new rows say `user`.
+ *
+ * Best-effort and in pin order: a deleted participant is skipped, and the
+ * session's cap stops the rest (the user sees the roster, which says so).
+ * Returns the ids it seated.
+ */
+export function seatPinnedParticipants(
+  store: Pick<Store, 'getAgent' | 'listSessionParticipants' | 'putSessionParticipant' | 'getSetting'>,
+  sessionId: string,
+): string[] {
+  const seated: string[] = [];
+  const pins = readPinnedParticipants(store);
+  if (pins.length === 0) return seated;
+  let hasRow: Set<string>;
+  try {
+    hasRow = new Set(store.listSessionParticipants(sessionId).map((r) => r.agentId));
+  } catch {
+    return seated;
+  }
+  for (const id of pins) {
+    if (hasRow.has(id)) continue;
+    try {
+      const r = addParticipantToSession(store, sessionId, id, 'user');
+      if (r.ok && !r.already) seated.push(id);
+      if (!r.ok && r.cap !== undefined) break;
+    } catch {
+      /* a pin must never break the turn that minted the session */
+    }
+  }
+  return seated;
 }

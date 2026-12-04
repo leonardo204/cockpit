@@ -309,7 +309,7 @@ import {
   type ProposalOutcome,
   type RoundAgent,
 } from './participantRound';
-import { readParticipantSettings, recordApprovedTool } from '../lib/participants';
+import { readParticipantSettings, recordApprovedTool, seatPinnedParticipants } from '../lib/participants';
 import { agyRunnerFor } from '../lib/agyConnection';
 import {
   makeParticipantDraftTool,
@@ -918,6 +918,9 @@ export function createNabySpec(deps: NabyEngineDeps = {}): EngineSpec {
           // Minting a fresh session: create it already linked to the project.
           // providerId is left empty — runTurn records who actually answers.
           sessionId = store.createSession('', undefined, projectCwd).sessionId;
+          // The user's new conversation starts with their pinned participants
+          // (multi-agent-chat §8.16) — seated before routing reads the roster.
+          seatPinnedParticipants(store, sessionId);
         }
         if (projectCwd) store.touchProject(projectCwd);
         // THIS TURN STARTS THE CONVERSATION — not "this turn minted the row". A

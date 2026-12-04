@@ -28,6 +28,23 @@ function resolveLanguage(setting: string): string {
   return setting;
 }
 
+/**
+ * Tell the server which language the UI ended up in. The setting can be
+ * 'auto', which only the browser can resolve, and naby writes some things the
+ * user keeps in their own words (a recommended participant's name and
+ * instructions, multi-agent-chat §8.13 R9.8) from a background job with no
+ * browser. Top window only; best-effort.
+ */
+function reportLanguage(lang: string) {
+  if (typeof window === 'undefined' || window !== window.parent) return;
+  if (lang !== 'ko' && lang !== 'en') return;
+  void fetch('/api/naby', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'app.language', language: lang }),
+  }).catch(() => {});
+}
+
 export function I18nProvider({ children }: I18nProviderProps) {
   // Fetch language from backend on mount, then apply
   useEffect(() => {
@@ -37,12 +54,16 @@ export function I18nProvider({ children }: I18nProviderProps) {
       if (i18n.language !== lang) {
         i18n.changeLanguage(lang);
       }
+      reportLanguage(lang);
     });
   }, []);
 
   // When language changes, broadcast to all iframes
   useEffect(() => {
-    const handler = (lang: string) => broadcastToIframes(lang);
+    const handler = (lang: string) => {
+      broadcastToIframes(lang);
+      reportLanguage(lang);
+    };
     i18n.on('languageChanged', handler);
     return () => { i18n.off('languageChanged', handler); };
   }, []);

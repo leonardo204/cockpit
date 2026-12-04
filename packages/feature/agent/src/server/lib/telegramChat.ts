@@ -31,6 +31,7 @@ import type { SessionRef, Store } from '../../../../../../../dist/naby-runtime.m
 import { formatFinalReport, truncate } from './telegramEscalation';
 import { projectDisplayName, projectDisplayNames } from './projectDisplayName';
 import { startProgressReporter, type ProgressIo } from './telegramProgress';
+import { seatPinnedParticipants } from './participants';
 import type { TelegramConfig, TelegramUpdate } from './telegram';
 import { BOT_COMMANDS, formatAge, STR, type ProjectLine, type SessionLine } from './telegramChatStrings';
 
@@ -597,6 +598,9 @@ async function handleNew(deps: ChatDeps, args: string[], now: number): Promise<C
   // providerId is left empty exactly as the engine does when it mints a session:
   // it records whoever actually answers, on the first turn.
   const session = deps.store.createSession('', undefined, cwd);
+  // A new conversation from Telegram starts with the pinned participants too
+  // (multi-agent-chat §8.16), as one made in the app does.
+  seatPinnedParticipants(deps.store, session.sessionId);
   linkSession(deps, session, now);
   return reply(
     deps,

@@ -15,6 +15,10 @@
  * is announced (`announceParticipantsChanged`) so an open chat's roster, palette
  * and speaker cards re-read it.
  *
+ * PINS (§8.16). Each card has a pin: a pinned participant joins every NEW
+ * conversation. It is the same list the chat's `+` menu pins
+ * (`participants.pin`), so a pin made in either place shows in both.
+ *
  * RECOMMENDATIONS (§8.13, MAC-M6). The "naby's participant suggestions" switch
  * (`participants.recommendations.enabled`) lives here. And a roster chip for a
  * NEW participant opens Settings on `recommendation:<id>`: this section takes
@@ -25,11 +29,13 @@
 import { memo, useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from '@cockpit/shared-ui';
+import { Pin } from 'lucide-react';
 import {
   ParticipantAvatar,
   RECOMMENDATION_ANCHOR_PREFIX,
   announceParticipantsChanged,
   participantInfosFrom,
+  pinnedFrom,
   permissionIsRisky,
   permissionLabel,
   permissionValueFrom,
@@ -53,7 +59,7 @@ type Reply = {
   error?: string;
   participants?: unknown;
   recommendations?: unknown;
-  participantSettings?: Partial<Limits> & { recommendationsEnabled?: boolean };
+  participantSettings?: Partial<Limits> & { recommendationsEnabled?: boolean; pinned?: unknown };
 };
 
 async function nabyPost(body: Record<string, unknown>): Promise<Reply> {
@@ -103,6 +109,9 @@ export interface ParticipantCardProps {
   permission?: ParticipantPermissionValue;
   busy: boolean;
   confirmingDelete: boolean;
+  /** Joins every new conversation (§8.16). */
+  pinned?: boolean;
+  onTogglePin?: () => void;
   onEdit: () => void;
   onDuplicate: () => void;
   onExport: () => void;
@@ -115,12 +124,17 @@ export const ParticipantCard = memo(function ParticipantCard({
   permission,
   busy,
   confirmingDelete,
+  pinned = false,
+  onTogglePin,
   onEdit,
   onDuplicate,
   onExport,
   onDelete,
 }: ParticipantCardProps) {
   const { t } = useTranslation();
+  const pinLabel = pinned
+    ? t('participants.unpin', { defaultValue: 'Unpin — stop adding to new conversations' })
+    : t('participants.pin', { defaultValue: 'Pin — add to every new conversation' });
   return (
     <div className="flex items-start gap-2.5 rounded-xl border border-border bg-card p-3" data-participant-card={p.name}>
       <ParticipantAvatar avatar={p.avatar} color={p.color} size="lg" />
@@ -131,6 +145,24 @@ export const ParticipantCard = memo(function ParticipantCard({
           <span className="rounded-full bg-accent px-1.5 py-0.5 text-[0.714rem] font-medium text-brand">
             {t('agentManager.kindParticipant', { defaultValue: 'Participant' })}
           </span>
+          {onTogglePin ? (
+            <button
+              type="button"
+              onClick={onTogglePin}
+              disabled={busy}
+              aria-pressed={pinned}
+              aria-label={pinLabel}
+              title={pinLabel}
+              className={`ml-auto flex h-6 items-center gap-1 rounded-md px-1.5 text-[0.714rem] font-semibold disabled:opacity-50 ${
+                pinned ? 'bg-accent text-brand hover:bg-brand/15' : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+              }`}
+              data-testid="participant-pin"
+              data-pinned={pinned ? 'true' : undefined}
+            >
+              <Pin className={`h-3.5 w-3.5 ${pinned ? 'fill-current' : ''}`} />
+              {pinned ? t('participants.pinnedBadge', { defaultValue: 'Pinned' }) : null}
+            </button>
+          ) : null}
         </div>
         {p.description ? (
           <p className="mt-0.5 line-clamp-2 text-[0.786rem] leading-snug text-muted-foreground">{p.description}</p>
@@ -220,6 +252,9 @@ export interface ParticipantSectionViewProps {
   loading: boolean;
   busy: boolean;
   confirmingId: string | null;
+  /** Pinned participant ids (§8.16). */
+  pinned?: readonly string[];
+  onTogglePin?: (id: string) => void;
   onAdd: () => void;
   onImport: () => void;
   onEdit: (id: string) => void;
@@ -239,6 +274,8 @@ export const ParticipantSectionView = memo(function ParticipantSectionView({
   loading,
   busy,
   confirmingId,
+  pinned,
+  onTogglePin,
   onAdd,
   onImport,
   onEdit,
@@ -333,6 +370,8 @@ export const ParticipantSectionView = memo(function ParticipantSectionView({
               {...(permissions?.[p.id] ? { permission: permissions[p.id] } : {})}
               busy={busy}
               confirmingDelete={confirmingId === p.id}
+              pinned={pinned?.includes(p.id) ?? false}
+              {...(onTogglePin ? { onTogglePin: () => onTogglePin(p.id) } : {})}
               onEdit={() => onEdit(p.id)}
               onDuplicate={() => onDuplicate(p.id)}
               onExport={() => onExport(p.id)}
@@ -355,6 +394,7 @@ export function ParticipantSection({ isOpen, cwd }: { isOpen: boolean; cwd?: str
   const [editing, setEditing] = useState<ParticipantForm | null>(null);
   const [recommendation, setRecommendation] = useState<RecommendationInfo | null>(null);
   const [recommendationsEnabled, setRecommendationsEnabled] = useState(true);
+  const [pinned, setPinned] = useState<string[]>([]);
   const [importing, setImporting] = useState(false);
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
 
@@ -372,6 +412,7 @@ export function ParticipantSection({ isOpen, cwd }: { isOpen: boolean; cwd?: str
         maxPerSession: s.maxPerSession ?? l.maxPerSession,
       }));
       if (typeof s.recommendationsEnabled === 'boolean') setRecommendationsEnabled(s.recommendationsEnabled);
+      setPinned(pinnedFrom(s.pinned));
     }
     setLoading(false);
   }, [t]);
@@ -428,6 +469,23 @@ export function ParticipantSection({ isOpen, cwd }: { isOpen: boolean; cwd?: str
     }
     announceParticipantsChanged();
   }, [recommendationsEnabled, t]);
+
+  const onTogglePin = useCallback(
+    async (id: string) => {
+      const next = !pinned.includes(id);
+      setBusy(true);
+      const res = await nabyPost({ action: 'participants.pin', agentId: id, pinned: next });
+      setBusy(false);
+      if (!res.ok) {
+        toast(t('participants.settings.actionFailed', { defaultValue: 'Could not do that: {{error}}', error: res.error ?? '' }), 'error');
+        return;
+      }
+      setPinned(pinnedFrom(res.participantSettings?.pinned));
+      // The chats' `+` menus show the same pin (and a new chat its preview).
+      announceParticipantsChanged();
+    },
+    [pinned, t],
+  );
 
   const participants = participantInfosFrom(rows);
   const models: Record<string, string | undefined> = {};
@@ -588,6 +646,8 @@ export function ParticipantSection({ isOpen, cwd }: { isOpen: boolean; cwd?: str
       loading={loading}
       busy={busy}
       confirmingId={confirmingId}
+      pinned={pinned}
+      onTogglePin={(id) => void onTogglePin(id)}
       onAdd={() => {
         setRecommendation(null);
         setEditing(blankParticipantForm());
