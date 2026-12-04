@@ -85,6 +85,46 @@
  * the list is as long as this file lets it be.
  */
 export const RELEASE_NOTES_MARKDOWN = `
+## 1.48.38 — 2026-12-04
+
+### en
+
+naby's memory is now a set of pages you can read and manage, like a small wiki about you, with a history you can undo.
+
+**New**
+
+- **Memory pages.** Settings → Memory → Memory pages shows what naby remembers, grouped into pages: User, How naby works, one page per project, and subject pages. Each page shows its memories (pinned first), a note you can write for naby, and a history of every change. Any change can be undone from the history; a change made together with others asks before undoing the whole group.
+- **The summary read every turn.** "Summary read every turn" shows exactly which memories naby reads in every conversation, up to a limit you can change (2,000 tokens per summary by default). Everything else is looked up when a conversation needs it.
+- **Bring in Aside's memory.** If Aside is on this computer, naby asks once whether to import its memory, and Settings → Memory → Learning can do it any time later. What Aside knows becomes naby's memory right away: USER.md joins User, MEMORY.md joins How naby works, a project page joins its project, and the other pages become subject pages. Overlaps with what naby already knew are merged in the background; where both say the same thing, your own words stay.
+- **Semantic search (optional).** Turn it on in Settings → Memory → Learning to find memories by meaning, not just by words. It downloads a small model once (about 165 MB) and runs only on this computer. Its state — off, downloading, ready, or a problem — is always shown.
+- **Export and import as Markdown.** Download your memory as a zip of Markdown files, edit them anywhere, and import the zip back. Before anything changes, you see every change and pick which ones to apply; deletions start unchecked.
+- **Pin a conversation participant.** A pin in the session's "+" list or in Settings → naby → Conversation participants adds that participant to every session, including ones you reopen. The two pins are the same setting.
+
+**Improved**
+
+- **The Memory tab is reorganized.** Four cards at the top (to check, memories, pages, semantic search) and five tabs under them: Overview, To check, Memory pages, Learning, Style. It opens on "To check" when something is waiting for you.
+- **Memories are easier to read.** A long memory is shown as a lead sentence with the rest as a short list; paths, addresses and settings names are set in code type, dates are muted, and bold text is shown as bold rather than with asterisks.
+- **Participant recommendations follow your app language** and focus on the repetitive work you ask for most.
+
+### ko
+
+나비의 기억을 이제 문서처럼 읽고 관리할 수 있어요. 나에 대한 작은 위키처럼 정리되고, 바뀐 것은 이력에서 되돌릴 수 있어요.
+
+**새로 생긴 것**
+
+- **기억 문서.** 설정 → 기억 → 기억 문서에서 나비가 기억하는 것을 문서별로 볼 수 있어요. 사용자, 나비 작업 방식, 프로젝트마다 한 문서, 그리고 주제 문서가 있어요. 문서마다 기억(고정한 것이 먼저), 나비에게 남기는 메모, 모든 변경 이력이 보여요. 이력에서 어떤 변경이든 되돌릴 수 있고, 여러 건이 함께 바뀐 변경은 묶음 전체를 되돌리기 전에 한 번 더 물어봐요.
+- **매번 읽는 요약.** 나비가 모든 대화에서 읽는 기억이 무엇인지 그대로 보여 줘요. 상한은 바꿀 수 있어요(기본은 요약 하나에 2,000토큰). 나머지 기억은 대화에 필요할 때 찾아서 써요.
+- **Aside 기억 가져오기.** 이 컴퓨터에 Aside가 있으면 기억을 가져올지 한 번 물어보고, 나중에도 설정 → 기억 → 학습 설정에서 언제든 가져올 수 있어요. Aside가 아는 것은 바로 나비의 기억이 돼요. USER.md는 사용자에, MEMORY.md는 나비 작업 방식에, 프로젝트 문서는 그 프로젝트에 합쳐지고, 나머지는 주제 문서가 돼요. 나비가 이미 알던 것과 겹치는 내용은 백그라운드에서 합치고, 같은 내용이면 직접 하신 말이 남아요.
+- **의미 검색(선택).** 설정 → 기억 → 학습 설정에서 켜면 단어가 아니라 뜻으로 기억을 찾아요. 작은 모델을 한 번 내려받고(약 165MB) 이 컴퓨터에서만 돌아요. 꺼짐·내려받는 중·준비됨·문제 있음 상태를 항상 보여 줘요.
+- **Markdown으로 내보내기·들여오기.** 기억을 Markdown 파일 묶음(zip)으로 받아 어디서든 고치고 다시 들여올 수 있어요. 바뀌기 전에 변경을 하나하나 보여 주고, 적용할 것을 고를 수 있어요. 삭제는 처음에 체크가 꺼져 있어요.
+- **대화 참가자 고정.** 세션의 "+" 목록이나 설정 → 나비 → 나비 대화 참가자에서 핀을 누르면, 그 참가자가 모든 세션에 들어가요. 다시 여는 세션에도요. 두 곳의 핀은 같은 설정이에요.
+
+**나아진 것**
+
+- **기억 탭을 다시 정리했어요.** 맨 위에 숫자 카드 네 개(확인할 것·기억·기억 문서·의미 검색), 그 아래 탭 다섯 개(개요·확인할 것·기억 문서·학습 설정·문체)가 있어요. 확인할 것이 있으면 그 탭이 먼저 열려요.
+- **기억이 읽기 쉬워졌어요.** 긴 기억은 첫 문장을 머리줄로, 나머지를 짧은 목록으로 보여 줘요. 경로·주소·설정 이름은 코드 글꼴로, 날짜는 흐리게, 굵은 글씨는 별표 없이 굵게 보여요.
+- **대화 참가자 추천이 앱 언어를 따르고**, 자주 맡기는 반복 작업 위주로 추천해요.
+
 ## 1.48.37 — 2026-12-03
 
 ### en
