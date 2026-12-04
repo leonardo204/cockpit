@@ -24,6 +24,16 @@ import {
   MEMORY_BRIEF_TOKENS_MIN,
   MEMORY_BRIEF_TOKENS_MAX,
   revertMemoryRevision,
+  readTaxonomy,
+  readFilingEnabled,
+  readJournalEnabled,
+  readJournalRetentionDays,
+  DEFAULT_TAXONOMY,
+  MEMORY_TAXONOMY_KEY,
+  MEMORY_TAXONOMY_MAX,
+  MEMORY_FILING_ENABLED_KEY,
+  MEMORY_JOURNAL_ENABLED_KEY,
+  MEMORY_JOURNAL_RETENTION_KEY,
   revisionRevertible,
   slugify,
   MEMORY_PAGE_NOTE_MAX,
@@ -65,7 +75,11 @@ export type MemoryPagesAction =
   | { action: 'history.list'; targetKind?: MemoryRevisionTarget; targetId?: string; since?: number; limit?: number }
   | { action: 'history.revert'; id: string; force?: boolean }
   | { action: 'journal.list'; day?: string; pageId?: string; limit?: number }
-  | { action: 'journal.delete'; id: string };
+  | { action: 'journal.delete'; id: string }
+  | { action: 'taxonomy.get' }
+  | { action: 'taxonomy.set'; text: string }
+  | { action: 'pagesSettings.get' }
+  | { action: 'pagesSettings.set'; filingEnabled?: boolean; journalEnabled?: boolean; journalRetentionDays?: number };
 
 /** `groupSize` > 1: undoing this line undoes the whole group (R41) — the
  *  window must say so before the click, not after. */
@@ -84,6 +98,8 @@ export type MemoryPagesResult =
       moved?: number;
       reverted?: number;
       projectTitles?: Record<string, string>;
+      taxonomy?: { text: string; custom: boolean; defaultText: string; max: number };
+      pagesSettings?: { filingEnabled: boolean; journalEnabled: boolean; journalRetentionDays: number };
     }
   | { ok: false; error: string; reason?: string };
 
@@ -94,7 +110,7 @@ type BriefWire = Omit<Brief, 'lines' | 'overflow' | 'withheld'> & {
 };
 
 export function isMemoryPagesAction(action: unknown): action is MemoryPagesAction['action'] {
-  return typeof action === 'string' && /^(pages|facts|brief|history|journal)\./.test(action);
+  return typeof action === 'string' && /^(pages|facts|brief|history|journal|taxonomy|pagesSettings)\./.test(action);
 }
 
 function briefWire(b: Brief): BriefWire {
@@ -155,7 +171,21 @@ function readIds(raw: unknown, cap = 200): string[] {
 
 const SCOPES: readonly MemoryScope[] = ['user', 'project', 'org'];
 
-export function runMemoryPagesAction(body: MemoryPagesAction, store: Store): MemoryPagesResult {
+function taxonomyView(store: Store, language: 'ko' | 'en') {
+  const t = readTaxonomy(store, language);
+  return { text: t.text, custom: t.custom, defaultText: DEFAULT_TAXONOMY[language], max: MEMORY_TAXONOMY_MAX };
+}
+
+function pagesSettingsView(store: Store) {
+  return {
+    filingEnabled: readFilingEnabled(store),
+    journalEnabled: readJournalEnabled(store),
+    journalRetentionDays: readJournalRetentionDays(store),
+  };
+}
+
+/** `language` is the app language (the route reads it; tests pass it). */
+export function runMemoryPagesAction(body: MemoryPagesAction, store: Store, language: 'ko' | 'en' = 'ko'): MemoryPagesResult {
   switch (body.action) {
     case 'pages.tree': {
       const tree = memoryTree(store);
@@ -325,6 +355,51 @@ export function runMemoryPagesAction(body: MemoryPagesAction, store: Store): Mem
       if (typeof body.id !== 'string' || !body.id) return { ok: false, error: 'id is required' };
       store.deleteMemoryJournal(body.id);
       return { ok: true };
+    }
+
+    case 'taxonomy.get':
+      return { ok: true, taxonomy: taxonomyView(store, language) };
+
+    case 'taxonomy.set': {
+      if (typeof body.text !== 'string') return { ok: false, error: 'text is required' };
+      const text = body.text.replace(/\r\n/g, '\n').trim();
+      if (text.length > MEMORY_TAXONOMY_MAX) return { ok: false, error: `the rules are at most ${MEMORY_TAXONOMY_MAX} characters` };
+      const before = readTaxonomy(store, language);
+      // '' (or the default text itself) = back to the default.
+      const next = text === DEFAULT_TAXONOMY[language] ? '' : text;
+      store.setSetting(MEMORY_TAXONOMY_KEY, next);
+      const after = readTaxonomy(store, language);
+      if (before.text !== after.text) {
+        store.appendMemoryRevision({
+          targetKind: 'taxonomy',
+          targetId: 'taxonomy',
+          op: 'edit',
+          actor: store.currentMemoryActor().actor,
+          before: { text: before.text.slice(0, 2000) },
+          after: { text: after.text.slice(0, 2000) },
+        });
+      }
+      return { ok: true, taxonomy: taxonomyView(store, language) };
+    }
+
+    case 'pagesSettings.get':
+      return { ok: true, pagesSettings: pagesSettingsView(store) };
+
+    case 'pagesSettings.set': {
+      if (body.filingEnabled !== undefined) {
+        if (typeof body.filingEnabled !== 'boolean') return { ok: false, error: 'filingEnabled must be a boolean' };
+        store.setSetting(MEMORY_FILING_ENABLED_KEY, String(body.filingEnabled));
+      }
+      if (body.journalEnabled !== undefined) {
+        if (typeof body.journalEnabled !== 'boolean') return { ok: false, error: 'journalEnabled must be a boolean' };
+        store.setSetting(MEMORY_JOURNAL_ENABLED_KEY, String(body.journalEnabled));
+      }
+      if (body.journalRetentionDays !== undefined) {
+        const d = body.journalRetentionDays;
+        if (typeof d !== 'number' || ![0, 30, 90, 180, 365].includes(d)) return { ok: false, error: 'journalRetentionDays must be 0, 30, 90, 180 or 365' };
+        store.setSetting(MEMORY_JOURNAL_RETENTION_KEY, String(d));
+      }
+      return { ok: true, pagesSettings: pagesSettingsView(store) };
     }
 
     default:

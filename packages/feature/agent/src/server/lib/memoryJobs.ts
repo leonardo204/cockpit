@@ -35,6 +35,24 @@ import {
   runTierPromotion,
   runTierRetention,
   TIDY_BATCH_CAP,
+  MEMORY_PAGES_MIGRATED_KEY,
+  MEMORY_FILING_CURSOR_KEY,
+  memoryJournalCursorKey,
+  readFilingEnabled,
+  readJournalEnabled,
+  readTaxonomy,
+  filingCandidates,
+  filingTargets,
+  filingPrompt,
+  parseFiling,
+  applyFiling,
+  journalCandidates,
+  journalTranscript,
+  journalPrompt,
+  parseJournal,
+  localDay,
+  pruneJournal,
+  type Store,
   type MemoryJob,
   type MemoryJobKind,
   type MemoryJobModel,
@@ -60,6 +78,8 @@ import {
   REFLECTION_JUDGE_TIMEOUT_MS,
   type ReflectionStore,
 } from './reflection';
+import { readAppLanguage } from './appLanguage';
+import { projectDisplayNames } from './projectDisplayName';
 
 // ---------------------------------------------------------------------------
 // The port
@@ -288,8 +308,100 @@ const reflectionJob: MemoryJobExecutor = async ({ store, job, port }) => {
       proposed: sweep.proposedMemories,
       corrections: sweep.markedEvents,
     },
-    ...(owed ? { followups: ['review', 'tidy', 'summary', 'promote'] } : { followups: ['promote'] }),
+    ...(owed
+      ? { followups: ['review', 'tidy', 'summary', 'promote', ...pageFollowups(store)] }
+      : { followups: ['promote', ...pageFollowups(store)] }),
   };
+};
+
+// ---------------------------------------------------------------------------
+// memory-pages §11: filing and the journal. Both ride behind the reflection
+// sweep and call the model only when something is due.
+// ---------------------------------------------------------------------------
+
+/** The page jobs owed after a sweep: only with learning on, after the
+ *  migration, and each with its own switch (R72). */
+function pageFollowups(store: MemoryWorkStore): MemoryJobKind[] {
+  try {
+    if (!safeLearningEnabled(store) || !store.getSetting(MEMORY_PAGES_MIGRATED_KEY)) return [];
+    return [...(readFilingEnabled(store) ? (['filing'] as const) : []), ...(readJournalEnabled(store) ? (['journal'] as const) : [])];
+  } catch {
+    return [];
+  }
+}
+
+export const MEMORY_PAGES_CALL_TIMEOUT_MS = 90_000;
+
+const filingJob: MemoryJobExecutor = async ({ store: workStore, port }): Promise<MemoryJobOutcome> => {
+  const store = workStore as unknown as Store;
+  if (!safeLearningEnabled(workStore) || !readFilingEnabled(store) || !store.getSetting(MEMORY_PAGES_MIGRATED_KEY)) {
+    return { counts: { moved: 0 } };
+  }
+  const candidates = filingCandidates(store);
+  if (candidates.length === 0) return { counts: { moved: 0 } };
+  const language = await readAppLanguage(store);
+  const names = projectDisplayNames(store);
+  const groups = new Map<string, Parameters<typeof filingPrompt>[0]['groups'][number]>();
+  for (const c of candidates) {
+    const k = `${c.fact.scope}\u0000${c.fact.scopeKey}`;
+    const g =
+      groups.get(k) ??
+      {
+        scope: c.fact.scope,
+        scopeKey: c.fact.scopeKey,
+        label: c.fact.scope === 'project' ? `project "${names(c.fact.scopeKey)}"` : `${c.fact.scope} memory`,
+        pages: filingTargets(store, c.fact.scope, c.fact.scopeKey),
+        facts: [],
+      };
+    g.facts.push(c.fact);
+    groups.set(k, g);
+  }
+  const system = filingPrompt({ taxonomy: readTaxonomy(store, language).text, language, groups: [...groups.values()] });
+  const answer = await port.call({ kind: 'judge' }, { system, user: 'File these facts. Reply with the JSON only.' }, MEMORY_PAGES_CALL_TIMEOUT_MS);
+  const ops = parseFiling(answer.text, { candidates, targets: (scope, scopeKey) => filingTargets(store, scope, scopeKey) });
+  const r = applyFiling(store, ops);
+  // The cursor moves past everything offered, filed or kept: a fact the model
+  // chose to keep is not offered again every turn.
+  store.setSetting(MEMORY_FILING_CURSOR_KEY, String(Math.max(...candidates.map((c) => c.fact.createdAt))));
+  return { counts: { moved: r.moved, pages: r.created, looked: candidates.length } };
+};
+
+const journalJob: MemoryJobExecutor = async ({ store: workStore, port, now }): Promise<MemoryJobOutcome> => {
+  const store = workStore as unknown as Store;
+  if (!safeLearningEnabled(workStore) || !readJournalEnabled(store) || !store.getSetting(MEMORY_PAGES_MIGRATED_KEY)) {
+    return { counts: { entries: 0 } };
+  }
+  const due = journalCandidates(store, now);
+  if (due.length === 0) return { counts: { entries: 0 } };
+  const language = await readAppLanguage(store);
+  const names = projectDisplayNames(store);
+  let entries = 0;
+  for (const c of due) {
+    const lines = journalTranscript(store, c);
+    if (lines.length > 0) {
+      const pages = store
+        .listMemoryPages()
+        .filter((p) => p.scope === 'user' || (p.scope === 'project' && p.scopeKey === c.cwd));
+      const system = journalPrompt({ language, ...(c.cwd ? { projectLabel: names(c.cwd) } : {}), lines, pages });
+      const answer = await port.call({ kind: 'judge' }, { system, user: 'Write the journal entries. Reply with the JSON only.' }, MEMORY_PAGES_CALL_TIMEOUT_MS);
+      for (const e of parseJournal(answer.text, { pageIds: new Set(pages.map((p) => p.id)) })) {
+        store.appendMemoryJournal({
+          day: localDay(now),
+          at: now,
+          sessionId: c.sessionId,
+          scope: c.cwd ? 'project' : 'user',
+          scopeKey: c.cwd ?? 'local',
+          title: e.title,
+          body: e.body,
+          pageIds: e.pageIds,
+          memoryIds: [],
+        });
+        entries += 1;
+      }
+    }
+    store.setSetting(memoryJournalCursorKey(c.sessionId), String(c.userCount));
+  }
+  return { counts: { entries, sessions: due.length } };
 };
 
 /** memory-tiers §3: promotion short → long → anchored, from observations. No
@@ -304,7 +416,15 @@ const promoteJob: MemoryJobExecutor = async ({ store, now }) => {
  *  No model. */
 const archiveJob: MemoryJobExecutor = async ({ store, now }) => {
   const r = runTierRetention(store, now);
-  return { counts: { archived: r.archived, purged: r.purged } };
+  // memory-pages R16: journal entries past their retention go with the same
+  // daily pass.
+  let journal = 0;
+  try {
+    journal = pruneJournal(store as unknown as Store, now);
+  } catch {
+    journal = 0;
+  }
+  return { counts: { archived: r.archived, purged: r.purged, ...(journal ? { journal } : {}) } };
 };
 
 function safeLearningEnabled(store: MemoryWorkStore): boolean {
@@ -323,6 +443,8 @@ export const MEMORY_JOB_EXECUTORS: Readonly<Record<string, MemoryJobExecutor>> =
   reflection: reflectionJob,
   promote: promoteJob,
   archive: archiveJob,
+  filing: filingJob,
+  journal: journalJob,
 };
 
 // ---------------------------------------------------------------------------

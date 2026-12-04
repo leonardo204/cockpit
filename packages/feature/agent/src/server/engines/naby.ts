@@ -1777,6 +1777,14 @@ export function createNabySpec(deps: NabyEngineDeps = {}): EngineSpec {
                 ...(projectCwd ? { cwd: projectCwd } : {}),
                 userId: DEFAULT_USER_ID,
                 defaultScope: growthSubject.memoryScope,
+                // memory-pages R51: naby reads its memory pages, journal and a
+                // search over them — the user's, the org's and this project's.
+                reader: {
+                  store,
+                  userId: DEFAULT_USER_ID,
+                  orgId: DEFAULT_ORG_ID,
+                  ...(projectCwd ? { cwd: projectCwd } : {}),
+                },
                 // memory-auto-apply §2: the evidence rule's inputs. Everything is
                 // read at CALL time — the external flag especially, which the
                 // event translation raises the moment an outside-content tool is

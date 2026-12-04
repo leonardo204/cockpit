@@ -1782,7 +1782,15 @@
     "restored": "Memory brought back.",
     "pin": "Pin",
     "pinTitle": "Use this memory in every conversation, and keep naby from changing it.",
-    "pinned": "Memory pinned."
+    "pinned": "Memory pinned.",
+    "workKindFiling": "Filing",
+    "workKindJournal": "Journal",
+    "workJobFiling": "Filing memories into pages",
+    "workJobJournal": "Writing the journal",
+    "workResultFiled": "{{count}} moved",
+    "workResultNewPages": "{{count}} new pages",
+    "workResultJournal": "{{count}} journal entries",
+    "workResultJournalPruned": "{{count}} old journal entries deleted"
   },
   "bootstrap": {
     "title": "Tell naby four things and it starts out knowing you",
@@ -3124,7 +3132,9 @@
       "unfiled": "Unfiled",
       "history": "Recent changes",
       "journal": "Journal",
-      "archived": "Archived pages"
+      "archived": "Archived pages",
+      "taxonomy": "Filing rules",
+      "pageSettings": "Page settings"
     },
     "category": {
       "me": "Me",
@@ -3243,6 +3253,9 @@
         "archive": "page archived",
         "restore": "page restored",
         "delete": "page deleted"
+      },
+      "taxonomy": {
+        "edit": "filing rules changed"
       }
     },
     "fixedHint": {
@@ -3252,6 +3265,17 @@
     "revertGroup": "Undo all ({{count}})",
     "groupBadge": "· {{count}} at once",
     "groupHint": "Changed together in one step. Undoing it undoes all of them.",
-    "confirmGroup": "Press again to undo all {{count}} changes."
+    "confirmGroup": "Press again to undo all {{count}} changes.",
+    "taxonomyHint": "The rules naby reads when choosing a page for a memory. Changes apply from the next filing. E.g. \"keep meeting notes apart from the project page\".",
+    "taxonomyReset": "Back to default",
+    "taxonomyCustom": "Your rules",
+    "taxonomyDefault": "Default rules",
+    "filingToggle": "File memories into pages",
+    "filingToggleHint": "As memories build up, naby moves them to a better page or makes a new one. Costs a small model call after conversations.",
+    "journalToggle": "Keep a journal",
+    "journalToggleHint": "When a conversation has been quiet for 10 minutes or grown by 8 messages, naby notes what happened, by day. Costs a small model call.",
+    "journalRetention": "Keep journal for",
+    "keepForever": "Forever",
+    "days": "{{count}} days"
   }
 }

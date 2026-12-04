@@ -94,6 +94,7 @@ import {
 // memory-worker §2: the status of the memory process, read off its supervisor.
 import { memoryWork } from '../lib/memoryWorker';
 import { isMemoryPagesAction, runMemoryPagesAction, type MemoryPagesAction } from '../lib/memoryPagesApi';
+import { readAppLanguage } from '../lib/appLanguage';
 import type { MemoryWorkStore } from '../lib/memoryJobs';
 
 // The slice of the store this route touches. Named so the handlers depend on an
@@ -1231,11 +1232,13 @@ export const POST = handler((request) =>
     const body = (yield* parseJsonRaw(request)) as MemoryAction | MemoryPagesAction;
     // Every write through this route is the person's own act (memory-pages
     // §8.1): the revisions it causes are labelled `user`.
+    // The app language, for the default filing rules (memory-pages R30).
+    const language = yield* Effect.promise(() => readAppLanguage(getStore()));
     const result = yield* Effect.sync(() => {
       const store = getStore();
       const run = () =>
         isMemoryPagesAction((body as { action?: unknown }).action)
-          ? runMemoryPagesAction(body as MemoryPagesAction, store)
+          ? runMemoryPagesAction(body as MemoryPagesAction, store, language)
           : runMemoryAction(body as MemoryAction, store);
       return typeof store.runAsMemoryActor === 'function' ? store.runAsMemoryActor({ actor: 'user' }, run) : run();
     });

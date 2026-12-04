@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { I18nextProvider } from 'react-i18next';
 import i18n from '@cockpit/shared-i18n';
-import { BriefsPane, MemoryTreeNav, PageViewPane, RevisionList } from './MemoryPagesModal';
+import { BriefsPane, MemoryTreeNav, PageViewPane, PagesSettingsPane, RevisionList, TaxonomyPane } from './MemoryPagesModal';
 import {
   categoryAcceptsNewPage,
   factTakesBrief,
@@ -178,5 +178,24 @@ describe('grouped revisions (R41)', () => {
     const html = render(<RevisionList revisions={[rev({ groupId: 'g', groupSize: 566 })]} busy={false} confirmForceId={null} onRevert={noop} />);
     expect(html).toContain('묶음 되돌리기 (566건)');
     expect(html).toContain('한 번에 566건');
+  });
+});
+
+describe('filing rules and page settings panes', () => {
+  it('the tree lists the filing rules and settings nodes', () => {
+    const html = render(<MemoryTreeNav tree={tree} projectTitles={{}} selected="taxonomy" onSelect={noop} onAddPage={noop} />);
+    expect(html).toContain('data-memory-node="taxonomy"');
+    expect(html).toContain('data-memory-node="pageSettings"');
+  });
+  it('taxonomy: text area, reset only when customised', () => {
+    const base = { text: '# rules', custom: false, defaultText: '# rules', max: 8000 };
+    expect(render(<TaxonomyPane taxonomy={base} busy={false} onSave={noop} />)).not.toContain('memory-taxonomy-reset');
+    expect(render(<TaxonomyPane taxonomy={{ ...base, custom: true, text: 'mine' }} busy={false} onSave={noop} />)).toContain('memory-taxonomy-reset');
+  });
+  it('settings: two switches and the retention choice', () => {
+    const html = render(<PagesSettingsPane settings={{ filingEnabled: true, journalEnabled: false, journalRetentionDays: 0 }} busy={false} onChange={noop} />);
+    expect(html).toContain('기억을 문서로 나누기');
+    expect(html).toContain('일지 쓰기');
+    expect(html).toContain('계속 보관');
   });
 });

@@ -38,6 +38,8 @@ import {
   type FactWire,
   type JournalWire,
   type MemoryNode,
+  type PagesSettingsWire,
+  type TaxonomyWire,
   type PageViewWire,
   type PageWire,
   type RevisionWire,
@@ -57,6 +59,8 @@ type Reply = {
   revisions?: RevisionWire[];
   journal?: JournalWire[];
   reverted?: number;
+  taxonomy?: TaxonomyWire;
+  pagesSettings?: PagesSettingsWire;
 };
 
 async function memoryPost(body: Record<string, unknown>): Promise<Reply> {
@@ -159,6 +163,10 @@ export const MemoryTreeNav = memo(function MemoryTreeNav({
         {node({ kind: 'history' }, t('memoryPages.node.history'))}
         {node({ kind: 'journal' }, t('memoryPages.node.journal'))}
         {node({ kind: 'archived' }, t('memoryPages.node.archived'), tree.archivedPages ? String(tree.archivedPages) : undefined)}
+      </div>
+      <div className="space-y-0.5 border-t border-border/60 pt-2">
+        {node({ kind: 'taxonomy' }, t('memoryPages.node.taxonomy'))}
+        {node({ kind: 'pageSettings' }, t('memoryPages.node.pageSettings'))}
       </div>
     </nav>
   );
@@ -632,6 +640,95 @@ export const BriefsPane = memo(function BriefsPane({
 });
 
 // ---------------------------------------------------------------------------
+// Filing rules and the page jobs' switches (memory-pages R30, R72, R16)
+// ---------------------------------------------------------------------------
+
+export const TaxonomyPane = memo(function TaxonomyPane({
+  taxonomy,
+  busy,
+  onSave,
+}: {
+  taxonomy: TaxonomyWire;
+  busy: boolean;
+  onSave: (text: string) => void;
+}) {
+  const { t } = useTranslation();
+  const [draft, setDraft] = useState(taxonomy.text);
+  useEffect(() => setDraft(taxonomy.text), [taxonomy.text]);
+  return (
+    <div className="space-y-2" data-testid="memory-taxonomy">
+      <h3 className="text-[0.929rem] font-extrabold text-foreground">{t('memoryPages.node.taxonomy')}</h3>
+      <p className="text-[0.714rem] text-muted-foreground">{t('memoryPages.taxonomyHint')}</p>
+      <textarea
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        rows={18}
+        maxLength={taxonomy.max}
+        className="w-full rounded border border-border bg-background px-2 py-1 font-mono text-xs text-foreground"
+        data-testid="memory-taxonomy-text"
+      />
+      <div className="flex items-center gap-1.5">
+        <button type="button" disabled={busy || draft === taxonomy.text} onClick={() => onSave(draft)} className={BTN}>
+          {t('memoryPages.save')}
+        </button>
+        {taxonomy.custom ? (
+          <button type="button" disabled={busy} onClick={() => onSave('')} className={BTN} data-testid="memory-taxonomy-reset">
+            {t('memoryPages.taxonomyReset')}
+          </button>
+        ) : null}
+        <span className="text-[0.714rem] text-muted-foreground">
+          {taxonomy.custom ? t('memoryPages.taxonomyCustom') : t('memoryPages.taxonomyDefault')} · {draft.length}/{taxonomy.max}
+        </span>
+      </div>
+    </div>
+  );
+});
+
+export const PagesSettingsPane = memo(function PagesSettingsPane({
+  settings,
+  busy,
+  onChange,
+}: {
+  settings: PagesSettingsWire;
+  busy: boolean;
+  onChange: (patch: Partial<PagesSettingsWire>) => void;
+}) {
+  const { t } = useTranslation();
+  const row = (key: 'filingEnabled' | 'journalEnabled', label: string, hint: string) => (
+    <label className="flex cursor-pointer items-start gap-2" data-testid={`memory-setting-${key}`}>
+      <input type="checkbox" className="mt-0.5" checked={settings[key]} disabled={busy} onChange={() => onChange({ [key]: !settings[key] })} />
+      <span>
+        <span className="block text-xs font-semibold text-foreground">{label}</span>
+        <span className="block text-[0.714rem] text-muted-foreground">{hint}</span>
+      </span>
+    </label>
+  );
+  return (
+    <div className="space-y-3" data-testid="memory-pages-settings">
+      <h3 className="text-[0.929rem] font-extrabold text-foreground">{t('memoryPages.node.pageSettings')}</h3>
+      {row('filingEnabled', t('memoryPages.filingToggle'), t('memoryPages.filingToggleHint'))}
+      {row('journalEnabled', t('memoryPages.journalToggle'), t('memoryPages.journalToggleHint'))}
+      <label className="flex items-center gap-2 text-xs text-foreground">
+        {t('memoryPages.journalRetention')}
+        <select
+          value={settings.journalRetentionDays}
+          disabled={busy}
+          onChange={(e) => onChange({ journalRetentionDays: Number(e.target.value) })}
+          className="rounded border border-border bg-background px-1 py-0.5 text-xs"
+          data-testid="memory-journal-retention"
+        >
+          {[30, 90, 180, 365, 0].map((d) => (
+            <option key={d} value={d}>
+              {d === 0 ? t('memoryPages.keepForever') : t('memoryPages.days', { count: d })}
+            </option>
+          ))}
+        </select>
+      </label>
+    </div>
+  );
+});
+
+// ---------------------------------------------------------------------------
 // The window
 // ---------------------------------------------------------------------------
 
@@ -645,6 +742,8 @@ export function MemoryPagesModal({ onClose }: { onClose: () => void }) {
   const [revisions, setRevisions] = useState<RevisionWire[]>([]);
   const [archived, setArchived] = useState<PageWire[]>([]);
   const [journal, setJournal] = useState<JournalWire[]>([]);
+  const [taxonomy, setTaxonomy] = useState<TaxonomyWire | null>(null);
+  const [pagesSettings, setPagesSettings] = useState<PagesSettingsWire | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirmingDeleteId, setConfirmingDeleteId] = useState<string | null>(null);
   const [confirmForceId, setConfirmForceId] = useState<string | null>(null);
@@ -685,6 +784,12 @@ export function MemoryPagesModal({ onClose }: { onClose: () => void }) {
       } else if (n.kind === 'journal') {
         const r = await memoryPost({ action: 'journal.list' });
         if (r.ok) setJournal(r.journal ?? []);
+      } else if (n.kind === 'taxonomy') {
+        const r = await memoryPost({ action: 'taxonomy.get' });
+        if (r.ok && r.taxonomy) setTaxonomy(r.taxonomy);
+      } else if (n.kind === 'pageSettings') {
+        const r = await memoryPost({ action: 'pagesSettings.get' });
+        if (r.ok && r.pagesSettings) setPagesSettings(r.pagesSettings);
       }
     },
     [fail],
@@ -840,6 +945,12 @@ export function MemoryPagesModal({ onClose }: { onClose: () => void }) {
                 <h3 className="text-[0.929rem] font-extrabold text-foreground">{t('memoryPages.node.history')}</h3>
                 <RevisionList revisions={revisions} busy={busy} confirmForceId={confirmForceId} onRevert={(id, f) => void onRevert(id, f)} />
               </div>
+            ) : node.kind === 'taxonomy' ? (
+              taxonomy ? <TaxonomyPane taxonomy={taxonomy} busy={busy} onSave={(text) => void act({ action: 'taxonomy.set', text })} /> : null
+            ) : node.kind === 'pageSettings' ? (
+              pagesSettings ? (
+                <PagesSettingsPane settings={pagesSettings} busy={busy} onChange={(patch) => void act({ action: 'pagesSettings.set', ...patch })} />
+              ) : null
             ) : node.kind === 'archived' ? (
               <div className="space-y-2" data-testid="memory-archived-pages">
                 <h3 className="text-[0.929rem] font-extrabold text-foreground">{t('memoryPages.node.archived')}</h3>

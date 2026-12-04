@@ -27,6 +27,8 @@ import {
   deferMemoryJob,
   enqueueMemoryJob,
   isMemoryRateLimitError,
+  labelMemoryWrites,
+  memoryJobActor,
   memoryCallDay,
   memoryJobCallsModel,
   memoryJobNeedsTurnModel,
@@ -257,7 +259,10 @@ export class MemoryWorkRunner {
     let outcome: Awaited<ReturnType<MemoryJobExecutor>> | undefined;
     try {
       if (!executor) throw new Error(`no executor for memory job kind ${job.kind}`);
-      outcome = await executor({ store: this.opts.store, job, reviewer, port: this.guardedPort, now });
+      // memory-pages §8.1: every write this job makes is labelled with its
+      // kind (review / tidy / reflection / …) in the memory history.
+      const store = labelMemoryWrites(this.opts.store as never, memoryJobActor(job.kind)) as typeof this.opts.store;
+      outcome = await executor({ store, job, reviewer, port: this.guardedPort, now });
       if (outcome.failed) failure = outcome.failed === 'no-model' || this.unavailableThisJob ? 'no-model' : 'failed';
     } catch (e) {
       if (isMemoryRateLimitError(e)) this.rateLimitedThisJob = true;

@@ -53,6 +53,9 @@ const KIND_KEYS: Record<string, string> = {
   // memory-tiers: promotion and archival (no model calls).
   promote: 'memoryReview.workKindPromote',
   archive: 'memoryReview.workKindArchive',
+  // memory-pages §11: filing facts into pages, and the journal.
+  filing: 'memoryReview.workKindFiling',
+  journal: 'memoryReview.workKindJournal',
 };
 
 export function memoryWorkKindLabel(kind: string, t: Translate): string {
@@ -75,6 +78,10 @@ export function memoryWorkJobLabel(current: { kind: string; size?: number }, t: 
       return t('memoryReview.workJobPromote');
     case 'archive':
       return t('memoryReview.workJobArchive');
+    case 'filing':
+      return t('memoryReview.workJobFiling');
+    case 'journal':
+      return t('memoryReview.workJobJournal');
     default:
       return t('memoryReview.workJobOther');
   }
@@ -107,7 +114,13 @@ const RESULT_PARTS: Record<string, readonly (readonly [string, string])[]> = {
   archive: [
     ['archived', 'memoryReview.workResultArchived'],
     ['purged', 'memoryReview.workResultPurged'],
+    ['journal', 'memoryReview.workResultJournalPruned'],
   ],
+  filing: [
+    ['moved', 'memoryReview.workResultFiled'],
+    ['pages', 'memoryReview.workResultNewPages'],
+  ],
+  journal: [['entries', 'memoryReview.workResultJournal']],
 };
 
 /** "2개 적용 · 1개 정리" — the non-zero counts, or "바뀐 것 없음". */

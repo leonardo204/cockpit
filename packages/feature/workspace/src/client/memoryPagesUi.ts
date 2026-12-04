@@ -104,7 +104,9 @@ export type MemoryNode =
   | { kind: 'unfiled'; scope: MemoryScopeWire; scopeKey: string }
   | { kind: 'history' }
   | { kind: 'archived' }
-  | { kind: 'journal' };
+  | { kind: 'journal' }
+  | { kind: 'taxonomy' }
+  | { kind: 'pageSettings' };
 
 export function nodeKey(n: MemoryNode): string {
   switch (n.kind) {
@@ -195,3 +197,7 @@ export function journalByDay(entries: readonly JournalWire[]): { day: string; en
   }
   return [...map.entries()].sort((a, b) => b[0].localeCompare(a[0])).map(([day, list]) => ({ day, entries: list.sort((a, b) => b.at - a.at) }));
 }
+
+export type TaxonomyWire = { text: string; custom: boolean; defaultText: string; max: number };
+export type PagesSettingsWire = { filingEnabled: boolean; journalEnabled: boolean; journalRetentionDays: number };
+
