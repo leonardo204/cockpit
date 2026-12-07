@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { NabyAvatar, useTheme } from '@cockpit/shared-ui';
-import { APP_DESCRIPTION, APP_TITLE } from '@cockpit/shared-utils';
+import { APP_DESCRIPTION, APP_TITLE, desktopBridge, isDesktopApp, isRemoteScreen } from '@cockpit/shared-utils';
 import { toast } from '@cockpit/shared-ui';
 import { BrowserRuntime } from '@cockpit/effect-runtime';
 import { Effect } from 'effect';
@@ -20,6 +20,9 @@ import {
 // (settings-ia-reorg §3.4).
 import { NabyProviderSettings, NabyMcpServers } from './NabyProviderSetup';
 import { UpdatePanel } from './UpdatePanel';
+import { BrowserAccessSettings } from './BrowserAccessSettings';
+import { RemoteAccessSettings } from './RemoteAccessSettings';
+import { BrowserNotificationSettings } from './BrowserNotificationSettings';
 // P15-06. The scoped-memory review + delete panel. Given the active session/cwd
 // so its `session`/`project` scopes are addressable; `user` scope needs neither.
 // It reads its own summary (`fetchMemorySummary`, exported from that file) and
@@ -218,10 +221,10 @@ export function SettingsModal({ isOpen, onClose, sessionId, cwd, requestedSectio
 
   useEffect(() => {
     if (!isOpen) return;
-    const w = window as unknown as {
-      naby?: { updates?: { get(): Promise<{ ok: boolean; value?: { currentVersion?: string } }> } };
-    };
-    void w.naby?.updates?.get().then((r) => {
+    const bridge = desktopBridge<{
+      updates?: { get(): Promise<{ ok: boolean; value?: { currentVersion?: string } }> };
+    }>();
+    void bridge?.updates?.get().then((r) => {
       if (r?.ok && r.value?.currentVersion) setNabyVersion(r.value.currentVersion);
     });
   }, [isOpen]);
@@ -411,6 +414,29 @@ export function SettingsModal({ isOpen, onClose, sessionId, cwd, requestedSectio
                 >
                   <NabyTelegramSettings isOpen={isOpen} />
                 </SettingsSection>
+                {/* Browser support (browser-access R1, R8). Desktop app only:
+                    a browser has no bridge to ask with, and revoking browser
+                    access from a browser would cut itself off mid-click. */}
+                {isDesktopApp() ? (
+                  <SettingsSection title={t('browserAccess.title')}>
+                    <BrowserAccessSettings isOpen={isOpen} />
+                  </SettingsSection>
+                ) : (
+                  // R20: the browser's own half — notification permission,
+                  // asked on a click and never on arrival.
+                  <SettingsSection title={t('browserAccess.notifySection')}>
+                    <BrowserNotificationSettings />
+                  </SettingsSection>
+                )}
+                {/* Remote access (remote-access R30, R14). The whole section in
+                    the desktop app; on a remote screen only the device list, so
+                    a lost phone can be cut off from home. A same-PC browser
+                    gets neither — it is not a remote device. */}
+                {isDesktopApp() || isRemoteScreen() ? (
+                  <SettingsSection title={t('remoteAccess.title')}>
+                    <RemoteAccessSettings isOpen={isOpen} />
+                  </SettingsSection>
+                ) : null}
               </>
             ) : null}
 
@@ -497,9 +523,13 @@ export function SettingsModal({ isOpen, onClose, sessionId, cwd, requestedSectio
                     build they are on, and "which build am I on" and "is there a
                     newer one" are the same question asked twice. Its own section,
                     separated by the pane's divider. */}
-                <SettingsSection title={t('updates.title')}>
-                  <UpdatePanel />
-                </SettingsSection>
+                {/* browser-access §2.6: updates are the desktop app's own
+                    business, so a browser does not see the section at all. */}
+                {isDesktopApp() ? (
+                  <SettingsSection title={t('updates.title')}>
+                    <UpdatePanel />
+                  </SettingsSection>
+                ) : null}
               </>
             ) : null}
           </div>

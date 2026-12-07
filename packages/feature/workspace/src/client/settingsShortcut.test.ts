@@ -17,7 +17,7 @@ const src = readFileSync(join(__dirname, 'Workspace.tsx'), 'utf8');
 
 describe('Cmd/Ctrl+, — open Settings', () => {
   it('subscribes to the menu bridge and opens Settings', () => {
-    expect(src).toContain('.naby?.appMenu;');
+    expect(src).toContain('}>()?.appMenu;');
     expect(src).toContain('return bridge?.onOpenSettings?.(() => openSettings());');
   });
 

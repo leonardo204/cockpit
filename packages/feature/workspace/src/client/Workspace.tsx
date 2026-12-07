@@ -9,7 +9,7 @@ import {
   SIDEBAR_MAX_WIDTH,
   SIDEBAR_MIN_WIDTH,
 } from './ProjectSidebar';
-import { ResizeHandle } from '@cockpit/shared-ui';
+import { ResizeHandle, ServerDisconnectedBanner } from '@cockpit/shared-ui';
 import { EmptyState } from './EmptyState';
 import { SessionBrowser } from './SessionBrowser';
 import { useProjectFolderMenu } from './ProjectFolderMenu';
@@ -28,9 +28,10 @@ import { TokenStatsModal } from '@cockpit/feature-agent';
 import { NoteModal } from './NoteModal';
 import { SessionCompleteToastContainer, showSessionCompleteToast, OrgUpdateToast } from '@cockpit/feature-agent';
 import { useOrgUpdateNotice } from './useOrgUpdateNotice';
-import { APP_TITLE, appTitleForCwd, projectNameFromCwd } from '@cockpit/shared-utils';
+import { APP_TITLE, appTitleForCwd, desktopBridge, projectNameFromCwd } from '@cockpit/shared-utils';
 import { useEffectQuery } from '@cockpit/effect-react';
 import { useSessionDoneNotifications } from './useSessionDoneNotifications';
+import { useScreenPresence } from './screenPresence';
 import {
   fetchProjects,
   saveProjects as saveProjectsEffect,
@@ -173,7 +174,11 @@ export function Workspace({ initialCwd, initialSessionId }: WorkspaceProps) {
     [dismissOrgUpdate, openSettings],
   );
 
+  // browser-access R18–R20: this screen reports its focus/visibility so the
+  // desktop window and any browser agree on ONE place to notify.
+  const screen = useScreenPresence();
   useSessionDoneNotifications({
+    screen,
     getVisibleSessionId: () => {
       const cwd = projects[activeIndex]?.cwd;
       return cwd ? projectSessionIdsRef.current.get(cwd) : undefined;
@@ -501,9 +506,9 @@ export function Workspace({ initialCwd, initialSessionId }: WorkspaceProps) {
   // main process (electron/menu-template.ts), so it fires even when focus is
   // inside a project iframe; the menu only asks, and the modal is opened here.
   useEffect(() => {
-    const bridge = (window as unknown as {
-      naby?: { appMenu?: { onOpenSettings?: (fn: () => void) => () => void } };
-    }).naby?.appMenu;
+    const bridge = desktopBridge<{
+      appMenu?: { onOpenSettings?: (fn: () => void) => () => void };
+    }>()?.appMenu;
     return bridge?.onOpenSettings?.(() => openSettings());
   }, [openSettings]);
 
@@ -785,6 +790,9 @@ export function Workspace({ initialCwd, initialSessionId }: WorkspaceProps) {
 
   return (
     <div className="h-screen flex bg-background overflow-hidden">
+      {/* browser-access R12: "naby is not reachable" — renders in a browser
+          only, after the global-state socket has stayed closed a few seconds. */}
+      <ServerDisconnectedBanner />
       {/* The quick folder menu for the sidebar's "Open Project" (portaled; it
           renders nothing until the button asks for it). */}
       {projectFolderMenu}

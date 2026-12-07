@@ -31,10 +31,15 @@
  * re-login guide (ClaudeReloginCard) — the steps in order, ticked off as the
  * chip's status moves, ending in "send again" (specs/claude-relogin-guide.md
  * §1.2). The user does the logging out and in; naby does not.
+ *
+ * ON A REMOTE SCREEN (remote-access R26) those steps cannot work: the sign-in
+ * window opens in the office PC's browser, not here. The notice says so
+ * instead, and points at the way to keep going meanwhile — an API-key provider.
  */
 
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { isRemoteScreen } from '@cockpit/shared-utils';
 import { ClaudeReloginCard } from './ClaudeReloginCard';
 import { runFailureHeadline, runFailureOrigin, type RunFailure } from './runFailure';
 import type { ReloginGuide } from './claudeLoginFlow';
@@ -60,6 +65,8 @@ export function RunFailureNotice({ failure, onDismiss, onResend, reloginGuide }:
   // just watched a turn do nothing should not have to find a disclosure
   // triangle to learn why. Bounded height keeps that from costing the layout.
   const [expanded, setExpanded] = useState(true);
+  // Read once: a screen does not move between this PC and another.
+  const [remote] = useState(isRemoteScreen);
   const at = failure?.at ?? null;
   // A NEW failure re-opens: a collapse applies to the report it was made on,
   // not to every future one.
@@ -96,7 +103,14 @@ export function RunFailureNotice({ failure, onDismiss, onResend, reloginGuide }:
               </span>
             )}
           </div>
-          {relogin ? (
+          {relogin && remote ? (
+            <p
+              className="mt-0.5 break-words text-[0.786rem] leading-5 text-foreground/90"
+              data-testid="run-failure-relogin-remote"
+            >
+              {t('remoteAccess.reloginOffice')}
+            </p>
+          ) : relogin ? (
             // Keyed on the failure: a NEW expired-sign-in report starts the steps
             // over rather than showing the previous report's ticks.
             <ClaudeReloginCard key={failure.at} detail={failure.detail} onResend={onResend} guide={reloginGuide} />

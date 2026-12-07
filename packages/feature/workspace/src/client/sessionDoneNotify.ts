@@ -52,7 +52,7 @@
 // It is pure and testable — jsdom cannot draw an OS banner, so the decision is
 // the part that gets asserted, and the wiring is pinned by a source assertion.
 
-import { projectNameFromCwd } from '@cockpit/shared-utils';
+import { desktopBridge, projectNameFromCwd } from '@cockpit/shared-utils';
 
 /** The shape this module needs from a `/ws/global-state` row. Structurally a
  *  subset of `GlobalSession`/`RecentSession`, declared here so the pure rules do
@@ -190,9 +190,7 @@ type NotifyBridge = {
 };
 
 export function desktopNotifications(): NotifyBridge | undefined {
-  if (typeof window === 'undefined') return undefined;
-  const bridge = (window as unknown as { naby?: { notifications?: NotifyBridge } }).naby;
-  return bridge?.notifications;
+  return desktopBridge<{ notifications?: NotifyBridge }>()?.notifications;
 }
 
 /**

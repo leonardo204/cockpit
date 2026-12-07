@@ -43,6 +43,7 @@
  * in-place fixed overlay gets clipped (shell/CLAUDE.md).
  */
 
+import { desktopBridge } from '@cockpit/shared-utils';
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { MarkdownRenderer, Portal, useEscToClose } from '@cockpit/shared-ui';
@@ -79,11 +80,7 @@ interface OnboardingBridge {
 }
 
 function bridge(): { whatsNew?: WhatsNewBridge; onboarding?: OnboardingBridge } | null {
-  if (typeof window === 'undefined') return null;
-  const w = window as unknown as {
-    naby?: { whatsNew?: WhatsNewBridge; onboarding?: OnboardingBridge };
-  };
-  return w.naby ?? null;
+  return desktopBridge<{ whatsNew?: WhatsNewBridge; onboarding?: OnboardingBridge }>() ?? null;
 }
 
 /**

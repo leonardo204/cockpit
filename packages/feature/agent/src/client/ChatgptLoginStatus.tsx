@@ -41,6 +41,7 @@
  * ELSEWHERE (the Settings card, another window).
  */
 
+import { isDesktopApp } from '@cockpit/shared-utils';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -64,6 +65,7 @@ const POLL_MS = 30_000;
 
 export function ChatgptLoginStatus() {
   const { t } = useTranslation();
+  const [desktop] = useState(isDesktopApp);
   const [status, setStatus] = useState<ChatgptOauthStatus | null>(null);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -173,6 +175,9 @@ export function ChatgptLoginStatus() {
   // No bridge, or the dev seal is closed → render nothing at all, exactly like
   // the settings card. This is the hard gate: an official/packaged build (seal
   // off) never shows the ChatGPT sign-in, regardless of what Chat asks for.
+  // browser-access §2.6: the ChatGPT sign-in runs its OAuth loopback on the
+  // machine running naby, so a browser never offers it.
+  if (!desktop) return null;
   if (!status || !status.available) return null;
 
   const signedIn = status.signedIn;

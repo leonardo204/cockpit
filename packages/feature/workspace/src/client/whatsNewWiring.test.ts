@@ -116,7 +116,7 @@ describe('once per version, and it survives a restart', () => {
     // appear at all.
     expect(MODAL).not.toContain('localStorage');
     // The two facts arrive over the preload bridge instead.
-    expect(MODAL).toContain('w.naby');
+    expect(MODAL).toContain('desktopBridge<');
     expect(MODAL).toContain('markSeen(');
   });
 });

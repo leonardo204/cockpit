@@ -93,6 +93,9 @@ const PANELS = [
   'AgentExportButton.tsx',
   'AgentImportButton.tsx',
   'UpdatePanel.tsx',
+  // Browser support (2026-12-07, browser-access BA-2).
+  'BrowserAccessSettings.tsx',
+  'BrowserNotificationSettings.tsx',
   // The font knobs (2026-08-06). A panel of four selects and a preview, so it is
   // squarely in scope for the no-box rules: the preview is the surface most
   // likely to be "helpfully" wrapped in a tinted rectangle, and it uses the left
@@ -192,10 +195,21 @@ describe('every settings block is a section', () => {
   // the standing instructions (user-instructions §4). They are what the user
   // tells naby itself on every turn, so they sit above the agent list on the
   // naby tab instead of opening a nav row of their own.
+  //
+  // THE 2026-12-07 ADDITION. `connections` grew by one, new UI rather than a
+  // move: browser support (browser-access R1, R8) — opening naby in this
+  // machine's browser is something this machine is wired to. Mounted only in
+  // the desktop app, but the source carries it either way.
+  //
+  // THE 2026-12-07 SECOND ADDITION. `connections` grew by one more, new UI:
+  // remote access (remote-access R30) — the Tailscale route to this machine sits
+  // beside the same-PC browser route. Desktop app and remote screens only.
   const EXPECTED: Record<string, number> = {
     general: 4, // theme + language (merged) + fonts (2026-08-06) + project folder (2026-10-13)
     provider: 1, // engine choice + API keys; MCP moved to connections
-    connections: 2, // MCP servers (system presets + user-added) / telegram
+    // browser support in the app, browser notifications in a browser: one of
+    // the two renders, but the source carries both.
+    connections: 5, // MCP servers / telegram / browser support | browser notifications (2026-12-07) / remote access (2026-12-07)
     agents: 2, // standing instructions (2026-11-12) + the naby agent list
     memory: 1, // the memory tab (decisions inbox, switches, browser)
     // org-harness-sync M2 (2026-10-07): NOT a move — the org harness card is new

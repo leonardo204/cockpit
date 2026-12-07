@@ -66,7 +66,7 @@ export function MobileSessionList({ onOpen, onUseDesktop, initialSessions }: Mob
     <button
       type="button"
       onClick={() => setTab(key)}
-      className={`flex-1 border-b-2 pb-2 pt-1 text-sm font-medium transition-colors ${
+      className={`min-w-0 flex-1 truncate border-b-2 pb-2 pt-1 text-sm font-medium transition-colors ${
         tab === key
           ? 'border-brand text-brand'
           : 'border-transparent text-muted-foreground'
@@ -80,7 +80,7 @@ export function MobileSessionList({ onOpen, onUseDesktop, initialSessions }: Mob
     <div className="flex h-[100dvh] flex-col bg-card">
       {/* Header: tab switch + desktop escape hatch */}
       <div className="flex flex-shrink-0 items-center gap-3 border-b border-border px-3 py-2.5 pt-[max(0.625rem,env(safe-area-inset-top))]">
-        <div className="flex flex-1 items-center gap-2">
+        <div className="flex min-w-0 flex-1 items-center gap-2">
           {tabBtn('recent', t('sessions.recentSessions'))}
           {tabBtn('pinned', t('sessions.pinnedSessions'))}
         </div>

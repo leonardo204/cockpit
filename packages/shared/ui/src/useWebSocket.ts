@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useSyncExternalStore } from 'react';
 // Shared backoff schedule — keeps client reconnect curve in sync with the server.
 import { wsReconnectDelayMs } from '@cockpit/effect-core';
 
@@ -26,6 +26,30 @@ interface SharedConnection {
 
 const connections = new Map<string, SharedConnection>();
 
+/* ---------- open/closed state, observable (browser-access R12) ---------- */
+//
+// Whether a URL's shared socket is open right now. Absent = never opened in this
+// page. Kept OUTSIDE the connection object so an observer that mounts before
+// the first subscriber (or after the last one left) still reads a stable value.
+const openState = new Map<string, boolean>();
+const openStateSubscribers = new Set<() => void>();
+
+// When the server last answered on a URL's socket (open, or any message —
+// pings included), epoch ms. A remote screen shows it beside "the office PC is
+// not responding" (remote-access R21). Absent = never answered in this page.
+const lastAlive = new Map<string, number>();
+
+/** When the server last answered on `url`'s shared socket, or undefined. */
+export function getWebSocketLastAliveAt(url: string): number | undefined {
+  return lastAlive.get(url);
+}
+
+function setOpen(url: string, open: boolean): void {
+  if (openState.get(url) === open) return;
+  openState.set(url, open);
+  openStateSubscribers.forEach((fn) => fn());
+}
+
 function getOrCreateConnection(url: string): SharedConnection {
   const existing = connections.get(url);
   if (existing) return existing;
@@ -43,9 +67,12 @@ function getOrCreateConnection(url: string): SharedConnection {
 
       ws.onopen = () => {
         conn.retryCount = 0;
+        lastAlive.set(url, Date.now());
+        setOpen(url, true);
       };
 
       ws.onmessage = (e) => {
+        lastAlive.set(url, Date.now());
         try {
           const msg = JSON.parse(e.data);
           if (msg.type === 'ping') return;
@@ -56,6 +83,7 @@ function getOrCreateConnection(url: string): SharedConnection {
       };
 
       ws.onclose = () => {
+        setOpen(url, false);
         if (conn.listeners.size === 0) return; // No subscribers left, skip reconnect
         const delay = wsReconnectDelayMs(conn.retryCount);
         conn.retryCount++;
@@ -106,4 +134,20 @@ export function useWebSocket({ url, onMessage, enabled = true }: UseWebSocketOpt
       }
     };
   }, [url, enabled]);
+}
+
+/**
+ * Whether the shared socket for `url` is open: `true`, `false` once it has
+ * closed, `null` before it ever opened. Observes only — it opens nothing, so a
+ * component reading it does not keep a connection alive on its own.
+ */
+export function useWebSocketOpen(url: string): boolean | null {
+  return useSyncExternalStore(
+    (onChange) => {
+      openStateSubscribers.add(onChange);
+      return () => openStateSubscribers.delete(onChange);
+    },
+    () => openState.get(url) ?? null,
+    () => null,
+  );
 }

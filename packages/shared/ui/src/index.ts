@@ -72,7 +72,8 @@ export { TocSidebar, extractToc, type TocItem } from './TocSidebar';
 export { ResizeHandle } from './ResizeHandle';
 
 // Generic React hooks
-export { useWebSocket } from './useWebSocket';
+export { useWebSocket, useWebSocketOpen, getWebSocketLastAliveAt } from './useWebSocket';
+export { ServerDisconnectedBanner, SERVER_DISCONNECTED_GRACE_MS } from './ServerDisconnectedBanner';
 export { useViMode } from './useViMode';
 export { usePageVisible } from './usePageVisible';
 export { useEscToClose, blurActiveElement } from './useEscToClose';

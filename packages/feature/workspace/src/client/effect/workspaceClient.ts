@@ -16,6 +16,7 @@ import { AppError } from "@cockpit/effect-core"
 import {
   PROJECT_FOLDER_DEFAULT_KEY,
   PROJECT_FOLDER_LAST_KEY,
+  desktopBridge,
   normalizeFavorites,
 } from "@cockpit/shared-utils"
 
@@ -217,11 +218,7 @@ interface FolderPickerBridge {
  * the app's Edit menu, and the shortcuts work.
  */
 const folderPickerBridge = (): FolderPickerBridge | null => {
-  if (typeof window === "undefined") return null
-  const w = window as unknown as {
-    naby?: { fsOps?: Partial<FolderPickerBridge> }
-  }
-  const ops = w.naby?.fsOps
+  const ops = desktopBridge<{ fsOps?: Partial<FolderPickerBridge> }>()?.fsOps
   return typeof ops?.pickFolder === "function" ? (ops as FolderPickerBridge) : null
 }
 
@@ -366,3 +363,42 @@ export const createProject = (
   name: string
 ): Effect.Effect<CreateProjectResult, AppError> =>
   httpPostJson("/api/create-project", { parent, name })
+
+// ─────────────────────────────────────────────────────────
+// /api/naby — remote-access device list (specs/remote-access.md R14)
+// ─────────────────────────────────────────────────────────
+
+/** One paired remote device, as the server lists it. No token material. */
+export interface RemoteDeviceWire {
+  id: string
+  name: string
+  pairedAt: number
+  lastSeenAt: number
+  lastNode?: string
+  expiresAt: number
+}
+
+export interface RemoteDevicesResult {
+  remoteDevices?: RemoteDeviceWire[]
+  revoked?: number
+}
+
+/** The paired devices. A REMOTE screen's only way to see them (no bridge). */
+export const loadRemoteDevices = (): Effect.Effect<RemoteDevicesResult, AppError> =>
+  httpPostJson("/api/naby", { action: "remoteAccess.devices" })
+
+/** Cut one device off; answers the list afterwards and `revoked` (0 or 1). */
+export const revokeRemoteDevice = (id: string): Effect.Effect<RemoteDevicesResult, AppError> =>
+  httpPostJson("/api/naby", { action: "remoteAccess.revokeDevice", id })
+
+/** Cut every device off — the caller's own included when it is remote. */
+export const revokeAllRemoteDevices = (): Effect.Effect<RemoteDevicesResult, AppError> =>
+  httpPostJson("/api/naby", { action: "remoteAccess.revokeAll" })
+
+/** Which principal the main process stamped on this screen's requests. Never
+ *  fails: an unreachable server or a plain `node server.mjs` is "unknown". */
+export const loadRequestPrincipal = (): Effect.Effect<string | undefined> =>
+  httpPostJson<{ principal?: string }>("/api/naby", { action: "remoteAccess.whoami" }).pipe(
+    Effect.map((r) => (typeof r.principal === "string" ? r.principal : undefined)),
+    Effect.orElseSucceed(() => undefined)
+  )

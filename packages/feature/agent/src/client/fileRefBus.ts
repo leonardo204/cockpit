@@ -12,6 +12,8 @@
 // It lives in feature-agent (next to ChatInput, which registers) and is consumed
 // by the workspace file-browser panel via the package's public client entry.
 
+import { desktopBridge } from '@cockpit/shared-utils'
+
 /** The custom drag MIME the file browser sets on a dragged row and ChatInput
  *  reads on drop. Distinct from `text/plain` so a normal text drag is untouched. */
 export const FILE_REF_MIME = "application/x-naby-fileref"
@@ -141,13 +143,7 @@ type NabyPathBridge = { getPathForFile?: (file: File) => string }
  *  the preload in the /project iframe loaded at startup (see the workspace's
  *  nabyBridgeShim.ts, which normally copies it in first). */
 function bridgeOf<T>(): T | undefined {
-  const g = globalThis as unknown as { naby?: T; parent?: { naby?: T } }
-  if (g.naby) return g.naby
-  try {
-    return g.parent && g.parent !== (globalThis as unknown) ? g.parent.naby : undefined
-  } catch {
-    return undefined
-  }
+  return desktopBridge<T>()
 }
 
 export function osFilePath(file: File): string | null {

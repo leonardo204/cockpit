@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useCallback, useEffect, useRef } from 'react';
+import { ServerDisconnectedBanner } from '@cockpit/shared-ui';
 import { MobileSessionList, type OpenableSession } from './MobileSessionList';
 import { MobileChat } from './MobileChat';
 import type { GlobalSession } from '../GlobalSessionMonitor';
@@ -238,6 +239,9 @@ export function MobileApp({ initialCwd, initialSessionId, initialSessions }: Mob
       className="relative h-[100dvh] w-full overflow-clip"
       style={{ overscrollBehaviorX: 'none', touchAction: 'pan-y' }}
     >
+      {/* browser-access R12 — browsers only; outside the sliding pane so its
+          transform does not capture the fixed position. */}
+      <ServerDisconnectedBanner />
       <div
         className="flex h-full"
         style={{

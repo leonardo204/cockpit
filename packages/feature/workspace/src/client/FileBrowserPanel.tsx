@@ -66,6 +66,7 @@
  * path (only present while toggled open).
  */
 
+import { desktopBridge, isDesktopApp } from '@cockpit/shared-utils';
 import {
   createContext,
   memo,
@@ -309,9 +310,7 @@ interface FsOpsBridge {
  *  trash, and which transport Open / Reveal use; the menu offers them either
  *  way, because `/api/fs-op` covers both when the bridge is dark. */
 function fsBridge(): FsOpsBridge | null {
-  if (typeof window === 'undefined') return null;
-  const w = window as unknown as { naby?: { fsOps?: FsOpsBridge } };
-  return w.naby?.fsOps ?? null;
+  return desktopBridge<{ fsOps?: FsOpsBridge }>()?.fsOps ?? null;
 }
 
 /** Does this drag carry OS files (so a folder can accept a copy)? */
@@ -798,6 +797,11 @@ export function FileBrowserPanel({
   onOpenInTab?: (rel: string) => void;
 }) {
   const { t } = useTranslation();
+  // browser-access §2.6: open / open with / reveal hand a file to the OS of the
+  // machine running naby. In a browser that is not the screen the user is at,
+  // so the three are offered only in the desktop app. Read once per mount: a
+  // frame does not change hosts.
+  const [desktop] = useState(isDesktopApp);
   // Per-directory refresh nonces (bumped after a copy lands files in a folder,
   // after any fs-op mutation, and when the watcher reports a change made from
   // outside the panel).
@@ -1322,7 +1326,7 @@ export function FileBrowserPanel({
   const ops = useMemo(
     () => ({
       openMenu,
-      openFile: onOpen,
+      openFile: desktop ? onOpen : () => {},
       previewFile: onPreview,
       renamingRel,
       commitRename,
@@ -1331,7 +1335,7 @@ export function FileBrowserPanel({
       commitCreate,
       cancelCreate: () => setCreating(null),
     }),
-    [openMenu, onOpen, onPreview, renamingRel, commitRename, creating, commitCreate],
+    [openMenu, desktop, onOpen, onPreview, renamingRel, commitRename, creating, commitCreate],
   );
 
   // -- keyboard ---------------------------------------------------------------
@@ -1514,8 +1518,8 @@ export function FileBrowserPanel({
         <FileBrowserContextMenu
           state={menu}
           onClose={closeMenu}
-          onOpen={onOpen}
-          onOpenWith={onOpenWith}
+          onOpen={desktop ? onOpen : undefined}
+          onOpenWith={desktop ? onOpenWith : undefined}
           onPreview={onPreview}
           onNewFile={(target) => setCreating({ parentRel: createParentOf(target), isDir: false })}
           onNewFolder={(target) => setCreating({ parentRel: createParentOf(target), isDir: true })}
@@ -1526,7 +1530,7 @@ export function FileBrowserPanel({
           canPaste={clipboard !== null}
           onDelete={(target) => void onDelete(target)}
           onCopyPath={onCopyPath}
-          onReveal={onReveal}
+          onReveal={desktop ? onReveal : undefined}
         />
       )}
     </aside>

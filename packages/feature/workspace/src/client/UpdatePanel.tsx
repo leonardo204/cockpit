@@ -1,5 +1,6 @@
 'use client';
 
+import { desktopBridge } from '@cockpit/shared-utils';
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { WhatsNewButton } from './WhatsNewModal';
@@ -47,9 +48,7 @@ interface UpdatesBridge {
 }
 
 function bridge(): UpdatesBridge | null {
-  if (typeof window === 'undefined') return null;
-  const w = window as unknown as { naby?: { updates?: UpdatesBridge } };
-  return w.naby?.updates ?? null;
+  return desktopBridge<{ updates?: UpdatesBridge }>()?.updates ?? null;
 }
 
 const unwrap = <T,>(r: Result<T> | undefined): T | null =>

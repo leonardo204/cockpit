@@ -36,6 +36,8 @@ import {
   describeClaudeAccounts,
   describeClaudeLoginForAccount,
   logActivity,
+  getRemoteAccessBridge,
+  principalOf,
   removeClaudeAccount,
   resetClaudeLoginCache,
   setActiveClaudeAccount,
@@ -112,6 +114,8 @@ import {
   type AgentKind,
   type AgentEscalation,
   type MemoryScope,
+  type RemoteDevice,
+  type RequestPrincipal,
 } from '../../../../../../../dist/naby-runtime.mjs';
 import { getStore } from '../engines/naby';
 // "Is anything running anywhere" — the one question the account switch has to ask
@@ -1044,7 +1048,24 @@ export type NabyAction =
   // IT NEVER FAILS FOR WANT OF A SUMMARY. A machine with no engine configured
   // gets a new session with no handoff — the empty new tab it would have had
   // anyway — rather than a refusal to continue.
-  | { action: 'session.continueInNewTab'; sessionId: string; cwd?: string; title?: string };
+  | { action: 'session.continueInNewTab'; sessionId: string; cwd?: string; title?: string }
+  // -- remote-access R14 — the paired-device list over HTTP ------------------
+  //
+  // A REMOTE screen has no preload bridge, yet a lost phone has to be cut off
+  // from the home PC. These read and revoke through the bridge main installs
+  // (runtime/remote-access.ts); pairing is NOT here — a pair code is minted
+  // only from the desktop window (R8). `whoami` answers which principal the
+  // main process stamped on this request, so a screen can tell it is remote.
+  | { action: 'remoteAccess.devices' }
+  | { action: 'remoteAccess.revokeDevice'; id: string }
+  | { action: 'remoteAccess.revokeAll' }
+  | { action: 'remoteAccess.whoami' };
+
+/** What the HTTP layer knows about the request beyond its body. */
+export type NabyActionContext = {
+  /** Stamped by the embedded server's guard; undefined under `node server.mjs`. */
+  principal?: RequestPrincipal;
+};
 
 export type NabyActionResult =
   | {
@@ -1066,6 +1087,12 @@ export type NabyActionResult =
       removed?: boolean;
       /** `claude.login`: the flow was launched — the UI must now poll status. */
       started?: boolean;
+      /** `remoteAccess.*` (remote-access R14): the paired devices after the call. */
+      remoteDevices?: RemoteDevice[];
+      /** `remoteAccess.revokeDevice` / `revokeAll`: how many were cut off. */
+      revoked?: number;
+      /** `remoteAccess.whoami`: the principal main stamped (absent outside the app). */
+      principal?: RequestPrincipal;
       /** `claude.login`: the exact command, as a copy-paste fallback for a
        *  headless machine where no browser can open. */
       command?: string;
@@ -1476,7 +1503,11 @@ function hubOf(store: Pick<Store, 'getAgent'>): { id: string; name: string } {
   return { id: BUILTIN_PERSONA_ID, name: persona?.name ?? 'naby' };
 }
 
-export async function runNabyAction(body: NabyAction): Promise<NabyActionResult> {
+export async function runNabyAction(body: NabyAction, ctx: NabyActionContext = {}): Promise<NabyActionResult> {
+  // Answered before the store opens: none of them touches app.db from here.
+  const remote = runRemoteAccessAction(body, ctx);
+  if (remote) return remote;
+
   const store = getStore();
 
   switch (body.action) {
@@ -3280,6 +3311,41 @@ export async function runNabyAction(body: NabyAction): Promise<NabyActionResult>
   }
 }
 
+/**
+ * remote-access R14. Undefined when `body` is not a remote-access action.
+ *
+ * With no bridge installed (`node server.mjs`, tests, remote access never set
+ * up) the list is empty and a revoke cuts nothing off. A `public` request — the
+ * manifest exemption — never gets here in practice, but is refused regardless:
+ * it carried no token.
+ */
+export function runRemoteAccessAction(body: NabyAction, ctx: NabyActionContext): NabyActionResult | undefined {
+  switch (body.action) {
+    case 'remoteAccess.whoami':
+      return { ok: true, ...(ctx.principal ? { principal: ctx.principal } : {}) };
+    case 'remoteAccess.devices':
+    case 'remoteAccess.revokeDevice':
+    case 'remoteAccess.revokeAll': {
+      if (ctx.principal === 'public') return { ok: false, error: 'not allowed' };
+      const bridge = getRemoteAccessBridge();
+      let revoked: number | undefined;
+      if (body.action === 'remoteAccess.revokeDevice') {
+        if (typeof body.id !== 'string' || !body.id) return { ok: false, error: 'id must be a non-empty string' };
+        revoked = bridge?.revokeDevice(body.id) ? 1 : 0;
+      } else if (body.action === 'remoteAccess.revokeAll') {
+        revoked = bridge?.revokeAllDevices() ?? 0;
+      }
+      return {
+        ok: true,
+        remoteDevices: bridge?.listDevices() ?? [],
+        ...(revoked !== undefined ? { revoked } : {}),
+      };
+    }
+    default:
+      return undefined;
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Next.js mount points
 // ---------------------------------------------------------------------------
@@ -3298,7 +3364,9 @@ export const GET = handler((request) =>
 export const POST = handler((request) =>
   Effect.gen(function* () {
     const body = (yield* parseJsonRaw(request)) as NabyAction;
-    const result = yield* Effect.promise(() => runNabyAction(body));
+    const result = yield* Effect.promise(() =>
+      runNabyAction(body, { principal: principalOf(request.headers) }),
+    );
     if (!result.ok) {
       // `errorKey`/`errorField` ride along when the refusal has a translation
       // (a missing preset field, a bad email, a missing uvx). They are hints, not

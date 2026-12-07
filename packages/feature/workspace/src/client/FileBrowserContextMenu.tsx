@@ -57,8 +57,11 @@ export interface FileMenuState extends MenuTarget {
 interface FileBrowserContextMenuProps {
   state: FileMenuState;
   onClose: () => void;
-  onOpen: (target: MenuTarget) => void;
-  onOpenWith: (target: MenuTarget) => void;
+  /** The three OS hand-offs (open, open with, reveal) are absent in a browser
+   *  (browser-access §2.6): they would act on the machine running naby, not on
+   *  the one the user is sitting at. Absent = the item is not rendered. */
+  onOpen?: (target: MenuTarget) => void;
+  onOpenWith?: (target: MenuTarget) => void;
   onPreview: (target: MenuTarget) => void;
   onNewFile: (target: MenuTarget) => void;
   onNewFolder: (target: MenuTarget) => void;
@@ -75,7 +78,7 @@ interface FileBrowserContextMenuProps {
   canPaste: boolean;
   onDelete: (target: MenuTarget) => void;
   onCopyPath: (target: MenuTarget, absolute: boolean) => void;
-  onReveal: (target: MenuTarget) => void;
+  onReveal?: (target: MenuTarget) => void;
 }
 
 /** Keeps the menu on screen when the click lands near an edge. */
@@ -173,7 +176,7 @@ export function FileBrowserContextMenu({
       {/* FIRST, and only for a file: it is what a double-click on the row does,
           and a menu should name the default action rather than hide it. A
           folder has no "open with" — it expands. */}
-      {!isRoot && !state.isDir && (
+      {!isRoot && !state.isDir && (onOpen || isMarkdownFile(state.name)) && (
         <>
           {/* Above Open, because on a markdown row this is the double-click
               action. Gated on the shared predicate, so the item and the
@@ -192,24 +195,26 @@ export function FileBrowserContextMenu({
               {t('fileBrowser.preview')}
             </button>
           )}
-          <button
-            role="menuitem"
-            data-testid="file-menu-open"
-            className={item}
-            onClick={run(() => onOpen(target))}
-          >
-            <svg className="w-4 h-4 flex-shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
-              <path d="M14 3h7v7" />
-              <path d="M10 14L21 3" />
-              <path d="M21 14v5a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h5" />
-            </svg>
-            {t('fileBrowser.open')}
-          </button>
+          {onOpen && (
+            <button
+              role="menuitem"
+              data-testid="file-menu-open"
+              className={item}
+              onClick={run(() => onOpen(target))}
+            >
+              <svg className="w-4 h-4 flex-shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
+                <path d="M14 3h7v7" />
+                <path d="M10 14L21 3" />
+                <path d="M21 14v5a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h5" />
+              </svg>
+              {t('fileBrowser.open')}
+            </button>
+          )}
           {/* The escape hatch for a WRONG default association — the OS's own
               "Open with…" chooser. macOS and Windows only: Linux has no
               standard chooser, and an item that can never work is worse than
               no item. */}
-          {(isMacClient() || isWindowsClient()) && (
+          {onOpenWith && (isMacClient() || isWindowsClient()) && (
             <button
               role="menuitem"
               data-testid="file-menu-open-with"
@@ -369,28 +374,30 @@ export function FileBrowserContextMenu({
         {t('fileContextMenu.copyAbsolutePath')}
       </button>
 
-      {/* Always offered — the panel routes it over the Electron bridge or the
-          local server, whichever is there. The label names the file manager the
+      {/* Offered in the desktop app — the panel routes it over the Electron
+          bridge or the local server, whichever is there. The label names the file manager the
           user actually has; the literal keys are spelled out so the locale
           source-assertion test can see every one of them. */}
-      <button
-        role="menuitem"
-        data-testid="file-menu-reveal"
-        className={item}
-        onClick={run(() => onReveal(target))}
-      >
-        <svg className="w-4 h-4 flex-shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
-          <path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2z" />
-          <path d="M9 13l3 3 3-3" />
-        </svg>
-        {t(
-          isMacClient()
-            ? 'fileBrowser.revealInFinder'
-            : isWindowsClient()
-              ? 'fileBrowser.revealInExplorer'
-              : 'fileBrowser.revealInFileManager',
-        )}
-      </button>
+      {onReveal && (
+        <button
+          role="menuitem"
+          data-testid="file-menu-reveal"
+          className={item}
+          onClick={run(() => onReveal(target))}
+        >
+          <svg className="w-4 h-4 flex-shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
+            <path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2z" />
+            <path d="M9 13l3 3 3-3" />
+          </svg>
+          {t(
+            isMacClient()
+              ? 'fileBrowser.revealInFinder'
+              : isWindowsClient()
+                ? 'fileBrowser.revealInExplorer'
+                : 'fileBrowser.revealInFileManager',
+          )}
+        </button>
+      )}
 
       {!isRoot && (
         <>

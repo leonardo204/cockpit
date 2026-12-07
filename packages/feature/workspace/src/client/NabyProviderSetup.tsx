@@ -35,6 +35,7 @@
  * or a log.
  */
 
+import { desktopBridge } from '@cockpit/shared-utils';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AgySetupCard } from './AgySetupCard';
@@ -132,8 +133,7 @@ declare global {
 
 /** The bridge, or undefined when running outside the desktop app. */
 function bridge(): NabyBridge | undefined {
-  if (typeof window === 'undefined') return undefined;
-  const naby = window.naby;
+  const naby = desktopBridge<Partial<NabyBridge>>();
   if (!naby?.credentials || !naby.providers || !naby.onboarding) return undefined;
   return naby as NabyBridge;
 }

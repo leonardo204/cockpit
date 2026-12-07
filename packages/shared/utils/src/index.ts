@@ -25,6 +25,10 @@ export * from './imageFile';
 // them and the server that reads them.
 export * from './projectFolder';
 export * from './platform';
+// The one desktop-app-or-browser answer (browser-access R15). See desktopBridge.ts.
+export * from './desktopBridge';
+// Which screen shows the run-finished notification (browser-access R18–R20).
+export * from './screenPresence';
 export * from './paths';
 export * from './ollamaEnv';
 // The stored project-group shape and its one normalizer — the sidebar, the

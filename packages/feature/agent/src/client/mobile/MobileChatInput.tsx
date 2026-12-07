@@ -55,7 +55,7 @@ export function MobileChatInput({ onSend, onStop, isRunning, disabled }: MobileC
         onKeyDown={handleKeyDown}
         rows={1}
         placeholder={t('mobile.messagePlaceholder')}
-        className="flex-1 resize-none rounded-2xl border border-border bg-background px-4 py-2.5 text-base leading-snug outline-none focus:border-brand"
+        className="min-w-0 flex-1 resize-none rounded-2xl border border-border bg-background px-4 py-2.5 text-base leading-snug outline-none focus:border-brand"
       />
       {isRunning ? (
         <button

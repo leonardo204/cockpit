@@ -25,10 +25,12 @@ import { useWebSocket } from '@cockpit/shared-ui';
 import {
   newlyDoneSessions,
   notifiableFinishedSessions,
+  notificationLabel,
   notifySessionDone,
   rememberStatuses,
   type SessionStatusRow,
 } from './sessionDoneNotify';
+import { browserNotifyPermission, shouldNotifyHere, type ScreenIdentity } from './screenPresence';
 
 export interface SessionDoneNotificationsOptions {
   /**
@@ -40,15 +42,31 @@ export interface SessionDoneNotificationsOptions {
    * wrong banner — or fail to suppress the right one.
    */
   getVisibleSessionId: () => string | undefined;
-  /** Off in a plain browser, or wherever the caller has no desktop bridge. */
   enabled?: boolean;
+  /**
+   * This screen, as reported to /api/screen-presence (browser-access R18–R20).
+   * When given, a finished run is shown only if the referee picks THIS screen —
+   * the desktop app through its OS bridge, a browser through the Notification
+   * API. Absent = the old behaviour: the app always notifies, a browser never.
+   */
+  screen?: ScreenIdentity;
 }
 
 export function useSessionDoneNotifications({
   getVisibleSessionId,
   enabled = true,
+  screen,
 }: SessionDoneNotificationsOptions): void {
-  const { i18n } = useTranslation();
+  const { i18n, t } = useTranslation();
+
+  const screenRef = useRef(screen);
+  useEffect(() => {
+    screenRef.current = screen;
+  });
+  const tRef = useRef(t);
+  useEffect(() => {
+    tRef.current = t;
+  });
 
   /** Last status seen per session. Absent = never seen, which is deliberately
    *  NOT a transition (see `newlyDoneSessions`). */
@@ -89,9 +107,20 @@ export function useSessionDoneNotifications({
         appFocused,
         ...(visibleSessionId ? { visibleSessionId } : {}),
       });
-      for (const row of worthTelling) {
-        notifySessionDone(row, languageRef.current);
+      if (worthTelling.length === 0) return;
+      const here = screenRef.current;
+      if (!here) {
+        for (const row of worthTelling) notifySessionDone(row, languageRef.current);
+        return;
       }
+      // Every screen got this same push; the referee picks exactly one of them.
+      void shouldNotifyHere(here).then((yes) => {
+        if (!yes) return;
+        for (const row of worthTelling) {
+          if (here.kind === 'app') notifySessionDone(row, languageRef.current);
+          else showBrowserNotification(row, tRef.current);
+        }
+      });
     } catch {
       // A malformed push is not worth a broken workspace.
     }
@@ -102,4 +131,22 @@ export function useSessionDoneNotifications({
     enabled,
     onMessage: handleMessage,
   });
+}
+
+/**
+ * R21: the same words the desktop banner uses (electron/notification-copy.ts),
+ * from the locale files. One replaceable notification (`tag`) rather than one
+ * per run — a browser picked as notifier is the screen the user is at.
+ */
+function showBrowserNotification(row: SessionStatusRow, t: (key: string, opts?: Record<string, unknown>) => string): void {
+  if (browserNotifyPermission() !== 'granted') return;
+  try {
+    const label = notificationLabel(row);
+    new Notification(t('browserAccess.notifyTitle'), {
+      body: label ? t('browserAccess.notifyBody', { label }) : t('browserAccess.notifyBodyNoLabel'),
+      tag: 'naby-session-done',
+    });
+  } catch {
+    /* a notification that cannot be shown is not an error */
+  }
 }

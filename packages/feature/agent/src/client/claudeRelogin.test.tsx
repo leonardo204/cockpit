@@ -199,3 +199,46 @@ describe('step 1 — "Claude 칩" leads to the chip (R3a)', () => {
     expect(card(START)).not.toContain('claude-relogin-chip-link');
   });
 });
+
+describe('RunFailureNotice on a remote screen (remote-access R26)', () => {
+  const g = globalThis as unknown as { window?: unknown };
+  const base = { sessionId: 's-1', at: 1, engine: 'Claude' } as const;
+  const expired: RunFailure = { ...base, message: 'expired', code: 'authentication_failed', detail: RAW };
+
+  afterEach(() => {
+    delete g.window;
+  });
+
+  const remoteWindow = () => {
+    const w: Record<string, unknown> = { location: { hostname: 'office.tail1234.ts.net' } };
+    w.parent = w;
+    g.window = w;
+  };
+
+  it('says the sign-in has to happen on the office PC, with the API-key way to carry on', async () => {
+    await i18n.changeLanguage('ko');
+    remoteWindow();
+    const html = notice(expired);
+    expect(html).toContain('data-testid="run-failure-relogin-remote"');
+    expect(html).not.toContain('claude-relogin-card');
+    expect(text(html)).toContain(
+      '사무실 PC에서 다시 로그인해야 합니다. 그동안 API 키 프로바이더로 바꿔 이어 갈 수 있습니다',
+    );
+  });
+
+  it('a same-PC browser still gets the step-by-step guide', async () => {
+    await i18n.changeLanguage('ko');
+    const w: Record<string, unknown> = { location: { hostname: '127.0.0.1' } };
+    w.parent = w;
+    g.window = w;
+    const html = notice(expired);
+    expect(html).toContain('claude-relogin-card');
+    expect(html).not.toContain('run-failure-relogin-remote');
+  });
+
+  it('has the remote copy in English too', async () => {
+    await i18n.changeLanguage('en');
+    remoteWindow();
+    expect(text(notice(expired))).toContain('You need to sign in again on the office PC.');
+  });
+});

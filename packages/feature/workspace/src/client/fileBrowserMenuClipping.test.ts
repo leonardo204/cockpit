@@ -100,7 +100,8 @@ describe('file browser menu — it escapes the panel it opens from', () => {
     // Inside the file-only gate above, further limited to macOS/Windows
     // clients: Linux has no standard open-with chooser, and an item that can
     // never work is worse than no item.
-    expect(src).toContain('{(isMacClient() || isWindowsClient()) && (');
+    // `onOpenWith &&` first: in a browser the item is absent entirely (browser-access §2.6).
+    expect(src).toContain('{onOpenWith && (isMacClient() || isWindowsClient()) && (');
     expect(src).toContain("'fileBrowser.openWith'");
   });
 });

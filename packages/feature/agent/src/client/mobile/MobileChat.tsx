@@ -10,6 +10,7 @@ import { useChatStream } from '../useChatStream';
 import { useLiveStream } from '../useLiveStream';
 import { MessageList, type MessageListHandle } from '../MessageList';
 import { MobileChatInput } from './MobileChatInput';
+import { ToolApprovalPrompt } from '../ToolApprovalPrompt';
 import {
   ASSUMED_ACTING_AGENT,
   thinkingDisplayName,
@@ -207,6 +208,11 @@ export function MobileChat({ cwd, initialSessionId, initialTitle, onBack, isActi
           thinkingPersona={!!actingAgent?.persona}
         />
       )}
+
+      {/* A paused tool call awaiting Allow/Deny (remote-access R23, R27): a
+          phone away from the desk is exactly where a turn must not sit stuck
+          on an approval. Same self-contained prompt as the desktop chat. */}
+      <ToolApprovalPrompt sessionId={liveSessionId ?? undefined} cwd={cwd} />
 
       {/* Composer */}
       <MobileChatInput
