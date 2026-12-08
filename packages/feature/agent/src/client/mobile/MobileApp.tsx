@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useCallback, useEffect, useRef } from 'react';
-import { ServerDisconnectedBanner } from '@cockpit/shared-ui';
+import { ServerDisconnectedBanner, useScreenPresence } from '@cockpit/shared-ui';
 import { MobileSessionList, type OpenableSession } from './MobileSessionList';
 import { MobileChat } from './MobileChat';
 import type { GlobalSession } from '../GlobalSessionMonitor';
@@ -36,6 +36,9 @@ const CHAT_MARKER = 'cockpitMobileChat';
 const COMMIT_FRACTION = 0.25;
 
 export function MobileApp({ initialCwd, initialSessionId, initialSessions }: MobileAppProps) {
+  // The phone reports its presence like every other screen (device-handoff R3):
+  // while it is being looked at, the office PC does not raise a banner.
+  useScreenPresence('mobile');
   // The session loaded into the chat page. Both pages stay mounted, so swiping
   // back to the list never re-fetches the chat's history. Replaced only when a
   // different session is opened (key change → genuine remount).

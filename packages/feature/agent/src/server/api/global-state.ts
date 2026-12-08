@@ -61,6 +61,21 @@ export const GET = handler(() =>
   }).pipe(Effect.map((payload) => ok(payload)))
 )
 
+/**
+ * Compare-and-set for a status write (device-handoff R20).
+ *
+ * `ifStatus` absent: the write goes through, exactly as before. Present: only
+ * when the stored status equals it. The phone sends "read" as
+ * `{status:'normal', ifStatus:'unread'}` on open and when a watched run ends,
+ * without knowing the session's current status — and a blind `normal` landing
+ * on a session that is still `loading` would wipe the running spinner on every
+ * other screen. An unset status counts as `normal`.
+ */
+export function statusWriteAllowed(current: string | undefined, ifStatus: string | undefined): boolean {
+  if (ifStatus === undefined) return true
+  return (current || "normal") === ifStatus
+}
+
 export const POST = handler((req) =>
   Effect.gen(function* () {
     const body = (yield* parseJsonRaw(req)) as {
@@ -68,6 +83,7 @@ export const POST = handler((req) =>
       sessionId?: string
       status?: string
       title?: string
+      ifStatus?: string
     }
     if (!body.cwd || !body.sessionId) {
       return yield* Effect.fail(
@@ -90,7 +106,10 @@ export const POST = handler((req) =>
         // that wiped its rows on a width-only POST: a partial update must touch
         // only what it carries.
         if (status !== undefined) {
-          store.setSetting(statusKey(sessionId), status || "normal")
+          const current = store.getSetting(statusKey(sessionId))
+          if (statusWriteAllowed(current, body.ifStatus)) {
+            store.setSetting(statusKey(sessionId), status || "normal")
+          }
         }
         if (title !== undefined) {
           store.setSetting(customTitleKey(sessionId), title)

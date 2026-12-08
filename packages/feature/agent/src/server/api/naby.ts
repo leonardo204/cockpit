@@ -289,6 +289,11 @@ import {
 // truth for what a session is called — the exact failure `recentSessions` was
 // written to end.
 import { customTitleKey } from '../state/recentSessions';
+import {
+  runSessionDraftAction,
+  type SessionDraftActionBody,
+  type SessionDraftView,
+} from '../lib/sessionDrafts';
 // The opening turn of a fast-growth session (§3.3b). It loads the engine lazily
 // inside itself, so importing it here costs this route nothing at request time.
 import { startFastGrowthKickoff } from '../lib/fastGrowthKickoff';
@@ -892,6 +897,9 @@ export type NabyAction =
   | { action: 'session.participants.list'; sessionId: string }
   | { action: 'session.participants.add'; sessionId?: string; agentId: string; cwd?: string }
   | { action: 'session.participants.remove'; sessionId: string; agentId: string }
+  // device-handoff DH-3 (R11–R18): the session's composer draft, shared by
+  // every screen. `screen` is the writer's screen key (malformed → `app`).
+  | SessionDraftActionBody
   // MAC-M6 (§8.13) — naby's background RECOMMENDATIONS for a session. `list`
   // returns the pending ones (by session, or the one `id` Settings was opened
   // on); `dismiss` throws one away for good in that session; `accept` closes it
@@ -1071,6 +1079,8 @@ export type NabyActionResult =
   | {
       ok: true;
       message?: string;
+      /** `session.draft.*` (device-handoff R11): the draft after the call. */
+      draft?: SessionDraftView | null;
       /** `agy.get` / `agy.set` (agy-subagent §4.1). */
       agy?: { settings: AgySettings; status: AgyStatus };
       /** `agy.test` (agy-subagent §4.2). */
@@ -2207,6 +2217,11 @@ export async function runNabyAction(body: NabyAction, ctx: NabyActionContext = {
       store.removeSessionParticipant(body.sessionId, body.agentId);
       return { ok: true, naby: hubOf(store), participants: sessionRoster(store, body.sessionId) };
     }
+
+    case 'session.draft.get':
+    case 'session.draft.set':
+    case 'session.draft.clear':
+      return runSessionDraftAction(store, body);
 
     case 'participants.get': {
       return { ok: true, participantSettings: readParticipantSettings(store) };

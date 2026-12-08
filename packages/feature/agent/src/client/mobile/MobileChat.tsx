@@ -11,6 +11,7 @@ import { useLiveStream } from '../useLiveStream';
 import { MessageList, type MessageListHandle } from '../MessageList';
 import { MobileChatInput } from './MobileChatInput';
 import { ToolApprovalPrompt } from '../ToolApprovalPrompt';
+import { useMobileMarkRead } from './mobileRead';
 import {
   ASSUMED_ACTING_AGENT,
   thinkingDisplayName,
@@ -166,6 +167,10 @@ export function MobileChat({ cwd, initialSessionId, initialTitle, onBack, isActi
 
   const isRunning = isLoading || liveRunning;
 
+  // Reading here clears the shared "new reply" mark on every screen
+  // (device-handoff R20, R22): on open and when a watched run ends.
+  useMobileMarkRead(cwd, { isActive, running: isRunning, sessionId: liveSessionId });
+
   const onSend = useCallback((content: string) => {
     handleSend(content);
   }, [handleSend]);
@@ -220,6 +225,7 @@ export function MobileChat({ cwd, initialSessionId, initialTitle, onBack, isActi
         onStop={handleStop}
         isRunning={isRunning}
         disabled={isRunning}
+        draftSessionId={initialSessionId}
       />
     </div>
   );

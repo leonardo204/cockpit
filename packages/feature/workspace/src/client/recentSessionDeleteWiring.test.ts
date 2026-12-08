@@ -144,7 +144,8 @@ describe('recent × — a session that is open in a tab', () => {
     // The route no longer holds the removal loop; it delegates to the module
     // that owns what a POST means, and that module keeps ONE loop for both
     // shapes (asserted in state/projectState.test.ts).
-    expect(route).toContain('applyProjectStateRequest(getStore(), request)');
+    // `screen` only picks the active-session key (device-handoff R4).
+    expect(route).toContain('applyProjectStateRequest(getStore(), request, screen)');
     // The broadcast is unconditional — a projectless close announces cwd '',
     // which is what `broadcastCwdOf` returns for it.
     expect(route).toContain('const cwd = broadcastCwdOf(request)');

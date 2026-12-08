@@ -12,8 +12,12 @@
  * WHERE EACH FIELD LIVES NOW:
  *   - `sessions[]`       → `listSessionsByProject(cwd)` (MRU), the session→project
  *                          links. A POST `setSessionProject`s each incoming id.
- *   - `activeSessionId`  → a Naby setting keyed by cwd (`ui.activeSession.<cwd>`),
- *                          falling back to the MRU head.
+ *   - `activeSessionId`  → a Naby setting keyed by screen and cwd
+ *                          (`ui.activeSession.<cwd>` for the app window,
+ *                          `ui.activeSession.<screen>.<cwd>` for a browser —
+ *                          device-handoff R4/R5), falling back to the MRU head.
+ *                          The screen comes from the `x-naby-screen` header and
+ *                          selects state only; it is never an authorisation input.
  *   - `planModes`        → per-session Naby settings (`session.planMode.<id>`), so
  *                          the plan-mode checkbox still round-trips.
  *
@@ -30,6 +34,7 @@
 import { Effect } from "effect"
 import { handler, ok, parseJsonRaw } from "@cockpit/effect-runtime/server"
 import { FSError, ValidationError } from "@cockpit/effect-core"
+import { SCREEN_HEADER, screenKeyFrom } from "@cockpit/shared-utils"
 import { getStore } from "@cockpit/feature-agent/server/engines/naby"
 import {
   applyProjectStateRequest,
@@ -52,8 +57,9 @@ export const GET = handler((req) =>
         new ValidationError({ field: "cwd", reason: "missing" })
       )
     }
+    const screen = screenKeyFrom(req.headers.get(SCREEN_HEADER))
     const state = yield* Effect.try({
-      try: () => readProjectState(getStore(), cwd),
+      try: () => readProjectState(getStore(), cwd, screen),
       catch: (cause) => new FSError({ path: "app.db:project-state", op: "read", cause }),
     })
     return ok(state)
@@ -71,6 +77,7 @@ export const POST = handler((req) =>
       return yield* Effect.fail(new ValidationError(parsed.error))
     }
     const request = parsed.request
+    const screen = screenKeyFrom(req.headers.get(SCREEN_HEADER))
 
     const state = yield* Effect.try({
       try: () => {
@@ -78,7 +85,7 @@ export const POST = handler((req) =>
         // hooks (§3.5) and the delete below drops the messages. The hook processes
         // themselves run in the background — this answer never waits for them.
         if (request.closedSessionIds.length > 0) endOrgSessionsOnClose(getStore(), request.closedSessionIds)
-        return applyProjectStateRequest(getStore(), request)
+        return applyProjectStateRequest(getStore(), request, screen)
       },
       catch: (cause) => new FSError({ path: "app.db:project-state", op: "write", cause }),
     })

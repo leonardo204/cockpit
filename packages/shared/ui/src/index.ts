@@ -76,6 +76,7 @@ export { useWebSocket, useWebSocketOpen, getWebSocketLastAliveAt } from './useWe
 export { ServerDisconnectedBanner, SERVER_DISCONNECTED_GRACE_MS } from './ServerDisconnectedBanner';
 export { useViMode } from './useViMode';
 export { usePageVisible } from './usePageVisible';
+export { useScreenPresence, browserNotifyPermission, screenReportBody, type ScreenIdentity } from './useScreenPresence';
 export { useEscToClose, blurActiveElement } from './useEscToClose';
 
 // Swipeable layout primitives (translateX-based 3-panel layout)

@@ -2,10 +2,10 @@
 
 import { useState, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pin, Bell, BellOff, Sun, Moon } from 'lucide-react';
+import { Pin, Sun, Moon } from 'lucide-react';
 import { useWebSocket, useTheme } from '@cockpit/shared-ui';
 import { usePinnedSessions } from '../usePinnedSessions';
-import { usePushSubscription } from '../usePushSubscription';
+import { MobileTelegramHint, useTelegramOn } from './MobileTelegramHint';
 import type { GlobalSession } from '../GlobalSessionMonitor';
 import { projectNameFromCwd } from '@cockpit/shared-utils';
 
@@ -37,7 +37,10 @@ export function MobileSessionList({ onOpen, onUseDesktop, initialSessions }: Mob
   const [sessions, setSessions] = useState<GlobalSession[]>(() => initialSessions ?? []);
   const [now, setNow] = useState(() => Date.now());
   const { pinnedSessions } = usePinnedSessions();
-  const { supported: pushSupported, isSubscribed, busy: pushBusy, subscribe, unsubscribe } = usePushSubscription();
+  // Away-from-desk alerts go through Telegram only (device-handoff R23, R24):
+  // the web push subscribe button is gone from here. The server's push code
+  // stays — with no subscription it sends nothing.
+  const telegramOn = useTelegramOn();
   const { resolvedTheme, setTheme } = useTheme();
 
   const handleMessage = useCallback((msg: unknown) => {
@@ -84,21 +87,6 @@ export function MobileSessionList({ onOpen, onUseDesktop, initialSessions }: Mob
           {tabBtn('recent', t('sessions.recentSessions'))}
           {tabBtn('pinned', t('sessions.pinnedSessions'))}
         </div>
-        {pushSupported && (
-          <button
-            type="button"
-            onClick={isSubscribed ? unsubscribe : subscribe}
-            disabled={pushBusy}
-            aria-label={isSubscribed
-              ? t('mobile.disableNotifications', { defaultValue: 'Disable notifications' })
-              : t('mobile.enableNotifications', { defaultValue: 'Enable notifications' })}
-            className={`flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg active:bg-accent disabled:opacity-40 ${
-              isSubscribed ? 'text-brand' : 'text-muted-foreground'
-            }`}
-          >
-            {isSubscribed ? <Bell className="h-4 w-4" /> : <BellOff className="h-4 w-4" />}
-          </button>
-        )}
         <button
           type="button"
           onClick={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')}
@@ -115,6 +103,9 @@ export function MobileSessionList({ onOpen, onUseDesktop, initialSessions }: Mob
           {t('mobile.useDesktop')}
         </button>
       </div>
+
+      {/* Telegram off → where to turn it on (R25) */}
+      <MobileTelegramHint telegramOn={telegramOn} />
 
       {/* Running count (recent tab only) */}
       {tab === 'recent' && loadingCount > 0 && (

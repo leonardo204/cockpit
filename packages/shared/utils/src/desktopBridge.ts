@@ -18,12 +18,14 @@ type BridgeHost = { naby?: unknown; parent?: unknown };
 /** The preload bridge — this frame's, else the same-origin parent's — or
  *  undefined outside the desktop app. `T` is the subset the caller uses. */
 export function desktopBridge<T = Record<string, unknown>>(): T | undefined {
-  if (typeof window === 'undefined') return undefined;
-  const self = window as unknown as BridgeHost;
+  // Through globalThis rather than `window`: this module also compiles where the
+  // DOM lib is absent (the root tsconfig pulls it in via spikes).
+  const self = (globalThis as { window?: BridgeHost }).window;
+  if (!self) return undefined;
   if (self.naby) return self.naby as T;
   try {
     const parent = self.parent as BridgeHost | undefined;
-    if (parent && parent !== (window as unknown)) return (parent.naby as T | undefined) ?? undefined;
+    if (parent && parent !== (self as unknown)) return (parent.naby as T | undefined) ?? undefined;
   } catch {
     // a cross-origin parent: not ours
   }

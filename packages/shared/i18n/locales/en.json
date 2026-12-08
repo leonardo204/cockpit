@@ -185,7 +185,8 @@
     "stop": "Stop",
     "enableNotifications": "Enable notifications",
     "disableNotifications": "Disable notifications",
-    "notifyError": "Could not enable notifications"
+    "notifyError": "Could not enable notifications",
+    "telegramOffHint": "To get notified while you are away, turn on Telegram in naby settings on the office PC"
   },
   "sessions": {
     "recentSessions": "Recent Sessions",

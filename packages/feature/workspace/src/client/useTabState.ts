@@ -9,6 +9,8 @@ import { untitledTabTitle } from './untitledTabTitle';
 import { clearTabInPlace } from './clearTab';
 import { closedSessionIdsForViewer } from './projectSessionTree';
 import { projectOpenPlan } from './projectOpenPlan';
+import { reconcileUnreadTabs, snapshotStatuses } from './unreadSync';
+import { isDesktopApp } from '@cockpit/shared-utils';
 import {
   acceptsChatState,
   closableSessionId,
@@ -393,6 +395,14 @@ export function useTabState({ initialCwd, initialSessionId, activeView }: UseTab
       // any tab. The rule is a unit in projectSessionTree, not a condition
       // spelled out here, because both recent lists depend on it being right.
       reconcileTabs(closedSessionIdsForViewer(raw, initialCwd));
+      // The dot follows the server's read state (device-handoff R21): a
+      // session read on another screen loses its dot here too.
+      const statuses = snapshotStatuses(raw);
+      if (statuses) {
+        const isOnAgent = !activeViewRef.current || activeViewRef.current === 'agent';
+        const watched = isOnAgent && pageVisibleRef.current ? activeTabIdRef.current : null;
+        setUnreadTabs((u) => reconcileUnreadTabs(u, tabsRef.current, statuses, watched) as Set<string>);
+      }
     },
   });
 
@@ -457,9 +467,16 @@ export function useTabState({ initialCwd, initialSessionId, activeView }: UseTab
     // session cannot delete anything by being closed. Stated in ./tabKinds
     // rather than as an `if` here, because nothing in a build can see a close
     // that removed something it should not have.
+    //
+    // ONLY THE DESKTOP WINDOW DELETES BY CLOSING (device-handoff R6, R7). On a
+    // browser screen — the same PC's browser or a remote device — closing a tab
+    // only takes it off THIS screen: nothing is queued, so the session survives,
+    // stays open in the office window, and can be reopened from the recent
+    // lists (R9). An explicit delete (the recent-list ×, the popup's discard)
+    // still goes through deleteSession from any screen.
     const closing = tabsRef.current.find((t) => t.id === tabId);
     const closingSessionId = closing ? closableSessionId(closing) : undefined;
-    if (closingSessionId) pendingClosedRef.current.add(closingSessionId);
+    if (closingSessionId && isDesktopApp()) pendingClosedRef.current.add(closingSessionId);
     setTabs((prev) => {
       const newTabs = prev.filter((t) => t.id !== tabId);
       if (tabId === activeTabId && newTabs.length > 0) {
@@ -500,7 +517,9 @@ export function useTabState({ initialCwd, initialSessionId, activeView }: UseTab
   const clearTab = useCallback((tabId: string, carry?: { sessionId: string; title: string }): boolean => {
     const out = clearTabInPlace(tabsRef.current, tabId, Date.now(), carry);
     if (!out) return false;
-    pendingClosedRef.current.add(out.closedSessionId);
+    // A browser screen's /clear leaves the old session alone (device-handoff
+    // R8) — only the desktop window's clear removes it, as a close does.
+    if (isDesktopApp()) pendingClosedRef.current.add(out.closedSessionId);
     setTabs(out.tabs);
     setUnreadTabs((u) => {
       if (!u.has(tabId)) return u;

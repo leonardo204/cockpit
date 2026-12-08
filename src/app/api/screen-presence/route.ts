@@ -14,6 +14,7 @@
  * In memory only — presence means nothing after a restart.
  */
 import {
+  isScreenKind,
   parseScreenReport,
   recordScreenReport,
   shouldScreenNotify,
@@ -48,7 +49,7 @@ export async function GET(req: Request): Promise<Response> {
   const url = new URL(req.url)
   const screenId = url.searchParams.get("screenId") ?? ""
   const kind = url.searchParams.get("kind")
-  if (!screenId || (kind !== "app" && kind !== "browser")) {
+  if (!screenId || !isScreenKind(kind)) {
     return Response.json({ notify: false }, { status: 400 })
   }
   return Response.json({ notify: shouldScreenNotify(registry(), { screenId, kind }, Date.now()) })

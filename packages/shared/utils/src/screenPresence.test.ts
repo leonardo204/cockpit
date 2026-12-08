@@ -101,3 +101,18 @@ describe('remote screens (remote-access R28)', () => {
     expect(pickNotifier(reg, 10)).toBe('app');
   });
 });
+
+describe('mobile screen (device-handoff R3)', () => {
+  const phone = (active: boolean): ScreenReport => ({ screenId: 'ph-1', kind: 'mobile', active });
+  it('is a valid report kind', () => {
+    expect(parseScreenReport({ screenId: 'ph-1', kind: 'mobile', active: true })).toEqual(phone(true));
+  });
+  it('an active phone takes the notification without browser permission, so the app stays quiet', () => {
+    const reg = build([[app(false), 0], [phone(true), 5]]);
+    expect(pickNotifier(reg, 10)).toBe('ph-1');
+    expect(shouldScreenNotify(reg, { screenId: 'app-1', kind: 'app' }, 10)).toBe(false);
+  });
+  it('an inactive phone leaves it to the app', () => {
+    expect(pickNotifier(build([[app(false), 0], [phone(false), 5]]), 10)).toBe('app');
+  });
+});

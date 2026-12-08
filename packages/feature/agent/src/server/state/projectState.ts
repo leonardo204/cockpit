@@ -37,6 +37,7 @@ import type { SessionRef, Store } from '../../../../../../../dist/naby-runtime.m
 // re-derived: a second copy of the key is how a continued session gets its plan
 // mode stored where this reader never looks.
 import { sessionPlanModeKey } from '../lib/sessionHandoff';
+import { APP_SCREEN_KEY } from '@cockpit/shared-utils';
 
 /** The slice of the store this route touches. Narrow on purpose: it is the whole
  *  contract, so a test can satisfy it without a database. */
@@ -57,7 +58,17 @@ export interface ProjectState {
   planModes?: Record<string, boolean>;
 }
 
-export const activeSessionKey = (cwd: string) => `ui.activeSession.${cwd}`;
+/**
+ * Where a screen's active session for `cwd` is stored (device-handoff R4).
+ *
+ * Every screen keeps its own: closing or switching a tab on the phone must not
+ * move the office window. The desktop window (`app`) keeps the LEGACY key
+ * `ui.activeSession.<cwd>` so an existing user's last state carries straight
+ * over; a browser screen gets `ui.activeSession.<screen>.<cwd>`. A browser key
+ * starts with `browser:`, which no cwd does, so the two families cannot collide.
+ */
+export const activeSessionKey = (cwd: string, screen: string = APP_SCREEN_KEY) =>
+  screen === APP_SCREEN_KEY ? `ui.activeSession.${cwd}` : `ui.activeSession.${screen}.${cwd}`;
 export const planModeKey = sessionPlanModeKey;
 
 /**
@@ -184,12 +195,20 @@ export function broadcastCwdOf(request: ProjectStateRequest): string {
  * stored/derived active session, and the per-session plan-mode flags for exactly
  * the sessions in the list.
  */
-export function readProjectState(store: ProjectStateStore, cwd: string): ProjectState {
+export function readProjectState(
+  store: ProjectStateStore,
+  cwd: string,
+  screen: string = APP_SCREEN_KEY
+): ProjectState {
   const sessions = store.listSessionsByProject(cwd).map((s: SessionRef) => s.sessionId);
   const inSet = new Set(sessions);
 
-  const storedActive = store.getSetting(activeSessionKey(cwd));
-  const activeSessionId = storedActive && inSet.has(storedActive) ? storedActive : sessions[0];
+  // This screen's own choice first. A browser screen that has none yet (or whose
+  // session has since been deleted) starts where the desktop window is (R5), and
+  // only then on the MRU head. The app reads the legacy key and nothing else.
+  const candidates = [store.getSetting(activeSessionKey(cwd, screen))];
+  if (screen !== APP_SCREEN_KEY) candidates.push(store.getSetting(activeSessionKey(cwd)));
+  const activeSessionId = candidates.find((sid) => !!sid && inSet.has(sid)) ?? sessions[0];
 
   const planModes: Record<string, boolean> = {};
   for (const sid of sessions) {
@@ -211,13 +230,21 @@ export function readProjectState(store: ProjectStateStore, cwd: string): Project
  * why a projectless close was always possible. It runs FIRST so a session that is
  * both listed and closed ends up closed.
  *
+ * `screen` (device-handoff R4) only chooses WHICH active-session key is
+ * written and read back. It does not gate `closedSessionIds`: an explicit
+ * delete (the recent-list ×, the popup's discard) is legitimate from any
+ * screen. A browser screen's plain tab close simply never queues one — that
+ * rule lives on the client (useTabState), where "close" and "delete" are still
+ * distinguishable.
+ *
  * A projectless close answers with an empty list rather than with some project's
  * state: there is no project to read, and inventing one would be a lie the client
  * would then render.
  */
 export function applyProjectStateRequest(
   store: ProjectStateStore,
-  request: ProjectStateRequest
+  request: ProjectStateRequest,
+  screen: string = APP_SCREEN_KEY
 ): ProjectState {
   for (const sid of request.closedSessionIds) store.deleteSession(sid);
   if (request.kind === 'projectless') return { sessions: [] };
@@ -243,8 +270,8 @@ export function applyProjectStateRequest(
   // Persist the active session when it survives (present and not closed).
   const activeIn = request.activeSessionId;
   if (activeIn && !closed.has(activeIn) && store.getSession(activeIn)) {
-    store.setSetting(activeSessionKey(cwd), activeIn);
+    store.setSetting(activeSessionKey(cwd, screen), activeIn);
   }
 
-  return readProjectState(store, cwd);
+  return readProjectState(store, cwd, screen);
 }

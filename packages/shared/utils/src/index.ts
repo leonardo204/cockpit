@@ -29,6 +29,7 @@ export * from './platform';
 export * from './desktopBridge';
 // Which screen shows the run-finished notification (browser-access R18–R20).
 export * from './screenPresence';
+export * from './screenKey';
 export * from './paths';
 export * from './ollamaEnv';
 // The stored project-group shape and its one normalizer — the sidebar, the

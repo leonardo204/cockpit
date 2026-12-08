@@ -13,6 +13,12 @@
  */
 import { Effect } from "effect"
 import { AppError } from "@cockpit/effect-core"
+import { SCREEN_HEADER, getScreenKey } from "@cockpit/shared-utils"
+
+// The project-state endpoint keeps the active session PER SCREEN
+// (device-handoff R4), so both its read and its save say which screen this is.
+// Built per call, not at import, so a server render never mints a key.
+const screenHeader = (): Record<string, string> => ({ [SCREEN_HEADER]: getScreenKey() })
 
 // ─────────────────────────────────────────────────────────
 // project-state
@@ -33,7 +39,8 @@ export const loadProjectState = (
   Effect.tryPromise({
     try: async () => {
       const res = await fetch(
-        `/api/project-state?cwd=${encodeURIComponent(cwd)}`
+        `/api/project-state?cwd=${encodeURIComponent(cwd)}`,
+        { headers: screenHeader() }
       )
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
       return (await res.json()) as LoadedProjectState
@@ -59,7 +66,7 @@ export const saveProjectState = (
     try: async () => {
       const res = await fetch("/api/project-state", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...screenHeader() },
         body: JSON.stringify(data),
       })
       if (!res.ok) throw new Error(`HTTP ${res.status}`)

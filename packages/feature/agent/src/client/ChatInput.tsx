@@ -2,6 +2,8 @@
 
 import { useState, useEffect, useLayoutEffect, useRef, KeyboardEvent, ClipboardEvent, ChangeEvent, DragEvent, useCallback, useMemo, memo } from 'react';
 import { isComposerDraft, setComposerDraft } from './composerDrafts';
+import { composerFilesFromDraft, draftFilesFrom, type DraftSnapshot } from './draftSync';
+import { useSessionDraft } from './useSessionDraft';
 import type { ImageInfo, ImageMediaType, ChatEngine } from './types';
 import { toast } from '@cockpit/shared-ui';
 import { useTranslation } from 'react-i18next';
@@ -227,6 +229,11 @@ interface ChatInputProps {
    *  tab host asks before Cmd/Ctrl+W closes the tab (composerDrafts.ts).
    *  Omitted in the selection popup, which is no tab. */
   draftKey?: string;
+  /** The session this composer writes into. Its unsent text and attached file
+   *  paths are kept on the server and shared with every screen that opens the
+   *  session (device-handoff R11–R15). Undefined = no persistence (a new chat
+   *  before its first message, or the selection popup). */
+  draftSessionId?: string;
 }
 
 /** A row the palette can show: a harness command, a naby agent, or a file/folder
@@ -242,7 +249,7 @@ const GROWTH_GLYPH: Record<'egg' | 'larva' | 'pupa' | 'butterfly', string> = {
   butterfly: '🦋',
 };
 
-export const ChatInput = memo(function ChatInput({ onSend, disabled, running, onQueue, restoreDraft, cwd, isActive = true, engine: _engine, history = EMPTY_COMPOSER_HISTORY, onShowUserMessages, onOpenNote, onCreateScheduledTask, composerViewport, compactPlaceholder, draftKey }: ChatInputProps) {
+export const ChatInput = memo(function ChatInput({ onSend, disabled, running, onQueue, restoreDraft, cwd, isActive = true, engine: _engine, history = EMPTY_COMPOSER_HISTORY, onShowUserMessages, onOpenNote, onCreateScheduledTask, composerViewport, compactPlaceholder, draftKey, draftSessionId }: ChatInputProps) {
   const { t } = useTranslation();
   // multi-agent-chat R6.3: the `@` palette puts this conversation's participants
   // first and greys registered ones that are not in it.
@@ -266,6 +273,20 @@ export const ChatInput = memo(function ChatInput({ onSend, disabled, running, on
     if (!draftKey) return;
     return () => setComposerDraft(draftKey, false);
   }, [draftKey]);
+  // The session's draft on the server (device-handoff R11–R16). Images stay on
+  // this screen; text and file paths are shared.
+  const draftFiles = useMemo(() => draftFilesFrom(files), [files]);
+  const applyServerDraft = useCallback((d: DraftSnapshot) => {
+    setInput(d.text);
+    setCaret(d.text.length);
+    setFiles(composerFilesFromDraft(d.files));
+  }, []);
+  const { markSent: markDraftSent } = useSessionDraft({
+    sessionId: draftSessionId,
+    text: input,
+    files: draftFiles,
+    apply: applyServerDraft,
+  });
   const [commands, setCommands] = useState<CommandInfo[]>([]);
   const [showScheduler, setShowScheduler] = useState(false);
   const [selectedIndex, setSelectedIndex] = useState(0);
@@ -673,6 +694,8 @@ export const ChatInput = memo(function ChatInput({ onSend, disabled, running, on
     // readable and a single resolver handles builtins + sequential multi-command.
     const message = appendAttachedFiles(trimmed, files);
     (running ? onQueue! : onSend)(message, images.length > 0 ? images : undefined);
+    // R13: sent or queued, the session's shared draft goes.
+    markDraftSent();
     setInput('');
     setImages([]);
     setFiles([]);
@@ -680,7 +703,7 @@ export const ChatInput = memo(function ChatInput({ onSend, disabled, running, on
     if (textareaRef.current) {
       textareaRef.current.style.height = 'auto';
     }
-  }, [input, images, files, disabled, running, onQueue, onSend]);
+  }, [input, images, files, disabled, running, onQueue, onSend, markDraftSent]);
 
   const handleSelectCommand = useCallback((command: PaletteEntry) => {
     // P3-M12a: THE BLOCK THAT USED TO BE HERE IS GONE. Until M12 a non-butterfly

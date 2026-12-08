@@ -10,7 +10,17 @@
 // screen asks the same question with the same data, so they all agree on one
 // answer without talking to each other. Pure: no clock, no I/O.
 
-export type ScreenKind = 'app' | 'browser';
+/**
+ * `mobile` is the phone page (`/m`, device-handoff R3). It renders every run's
+ * state live in its session list, so it needs no notification permission to
+ * count: while the user is looking at the phone, the office PC must not raise
+ * its own banner for them.
+ */
+export type ScreenKind = 'app' | 'browser' | 'mobile';
+
+export function isScreenKind(v: unknown): v is ScreenKind {
+  return v === 'app' || v === 'browser' || v === 'mobile';
+}
 
 /** A browser's Notification.permission; the app has its own channel. */
 export type ScreenNotifyPermission = 'granted' | 'denied' | 'default';
@@ -46,7 +56,7 @@ export function parseScreenReport(raw: unknown): ScreenReport | undefined {
   if (typeof r.screenId !== 'string' || r.screenId.length === 0 || r.screenId.length > SCREEN_ID_MAX) {
     return undefined;
   }
-  if (r.kind !== 'app' && r.kind !== 'browser') return undefined;
+  if (!isScreenKind(r.kind)) return undefined;
   if (typeof r.active !== 'boolean') return undefined;
   const permission =
     r.permission === 'granted' || r.permission === 'denied' || r.permission === 'default'
@@ -87,7 +97,7 @@ export function pruneScreens(
 }
 
 function canNotify(e: ScreenEntry): boolean {
-  return e.kind === 'app' || e.permission === 'granted';
+  return e.kind === 'app' || e.kind === 'mobile' || e.permission === 'granted';
 }
 
 /**

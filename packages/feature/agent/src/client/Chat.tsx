@@ -1343,6 +1343,9 @@ export function Chat({ tabId, initialCwd, initialSessionId, engine, planMode: pl
           // Cmd/Ctrl+W asks before closing a tab with an unsent message
           // (composerDrafts.ts). The popup is no tab.
           draftKey={ephemeral ? undefined : tabId}
+          // The unsent text is kept per session on the server and shared with
+          // every screen (device-handoff R11). The popup keeps none.
+          draftSessionId={ephemeral ? undefined : liveSessionId || undefined}
         />
         {/* Atlassian / Skill Hub at a glance, under the composer
             (org-harness-sync §3.9). Hidden for a user with neither, and in the

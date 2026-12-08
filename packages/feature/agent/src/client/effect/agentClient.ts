@@ -205,6 +205,41 @@ export const restoreRecentSessions = (): Effect.Effect<RecentSessionsPayload, Ap
     Effect.map((r) => ({ sessions: r.sessions ?? [], hiddenCount: r.hiddenCount ?? 0 }))
   )
 
+/**
+ * Mark a session read (POST /api/global-state, status `normal`) — device-handoff
+ * R20. The one shared read state is `session.status.<id>` (R19); the workspace
+ * has its own wrapper for the same call (stateClient.updateSessionStatus), and
+ * this copy exists only because agent must not import workspace (same reason as
+ * the settings wrapper above). Callers send it only while the screen is visible
+ * (R22).
+ */
+export const markSessionRead = (
+  cwd: string,
+  sessionId: string
+): Effect.Effect<void, AppError> =>
+  httpPostJson<unknown>("/api/global-state", {
+    cwd,
+    sessionId,
+    status: "normal",
+    // Only an UNREAD session becomes read — never a running one (its status
+    // is `loading`, and clearing that would hide the spinner everywhere).
+    ifStatus: "unread",
+  }).pipe(
+    Effect.asVoid
+  )
+
+/**
+ * Is the Telegram channel on (device-handoff R25)? Reads the same
+ * `telegram.get` action the Telegram settings panel uses. "On" means enabled
+ * AND ready (token + chat id): an enabled channel with no chat id still sends
+ * nothing, so it must not hide the hint that tells the user to finish it.
+ */
+export const loadTelegramOn = (): Effect.Effect<boolean, AppError> =>
+  httpPostJson<{ ok?: boolean; telegram?: { enabled?: boolean; ready?: boolean } }>(
+    "/api/naby",
+    { action: "telegram.get" }
+  ).pipe(Effect.map((r) => r.ok === true && r.telegram?.enabled === true && r.telegram?.ready === true))
+
 // ─────────────────────────────────────────────────────────
 // /api/naby/stats (Naby-store usage & cost)
 // ─────────────────────────────────────────────────────────

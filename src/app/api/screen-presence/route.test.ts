@@ -32,6 +32,12 @@ describe('/api/screen-presence', () => {
     expect(await ask('b', 'browser')).toEqual({ notify: true });
   });
 
+  it('an active phone page (/m) keeps the app quiet (device-handoff R3)', async () => {
+    await report({ screenId: 'a', kind: 'app', active: false });
+    await report({ screenId: 'm', kind: 'mobile', active: true });
+    expect(await ask('a', 'app')).toEqual({ notify: false });
+  });
+
   it('refuses a malformed report and a malformed question', async () => {
     expect((await report({ screenId: 'a', kind: 'tv', active: true })).status).toBe(400);
     expect((await GET(new Request('http://127.0.0.1/api/screen-presence?screenId=a&kind=tv'))).status).toBe(400);
