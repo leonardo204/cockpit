@@ -204,12 +204,18 @@ describe('every settings block is a section', () => {
   // THE 2026-12-07 SECOND ADDITION. `connections` grew by one more, new UI:
   // remote access (remote-access R30) — the Tailscale route to this machine sits
   // beside the same-PC browser route. Desktop app and remote screens only.
+  //
+  // THE 2026-12-08 MOVE. Browser support / browser notifications and remote
+  // access left `connections` for a `remote` tab of their own — a move, so the
+  // total is unchanged (connections 5 → 2, remote 0 → 3). Connections had become
+  // the longest tab, and "where can I open naby" is not "what is naby wired to".
   const EXPECTED: Record<string, number> = {
     general: 4, // theme + language (merged) + fonts (2026-08-06) + project folder (2026-10-13)
     provider: 1, // engine choice + API keys; MCP moved to connections
     // browser support in the app, browser notifications in a browser: one of
     // the two renders, but the source carries both.
-    connections: 5, // MCP servers / telegram / browser support | browser notifications (2026-12-07) / remote access (2026-12-07)
+    connections: 2, // MCP servers / telegram
+    remote: 3, // remote access / browser support | browser notifications (moved 2026-12-08)
     agents: 2, // standing instructions (2026-11-12) + the naby agent list
     memory: 1, // the memory tab (decisions inbox, switches, browser)
     // org-harness-sync M2 (2026-10-07): NOT a move — the org harness card is new

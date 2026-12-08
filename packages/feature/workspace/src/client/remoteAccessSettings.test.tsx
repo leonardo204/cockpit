@@ -278,6 +278,7 @@ describe('start at login (R19) and notifications (R29)', () => {
 describe('pairing (R8) and devices (R14)', () => {
   const pair: PairCode = {
     url: 'https://office.tail1234.ts.net:8443/?pair=abc',
+    shortCode: 'K7QM-3XPA',
     expiresAt: NOW + 5 * 60_000,
     qrSvg: '<svg xmlns="http://www.w3.org/2000/svg"><rect width="1" height="1"/></svg>',
   };
@@ -297,6 +298,12 @@ describe('pairing (R8) and devices (R14)', () => {
     expect(text(html)).toContain('4:00 뒤 만료');
     expect(html).toContain('data-testid="remote-access-pair-cancel"');
     expect(html).not.toContain('remote-access-pair-start');
+  });
+
+  it('shows the short code to type on a device that cannot scan (R8a)', () => {
+    const html = render(status(), { pair, now: NOW + 60_000 });
+    expect(html).toContain('data-testid="remote-access-pair-short"');
+    expect(text(html)).toContain('K7QM-3XPA');
   });
 
   it('an expired code says so and hides the QR', () => {
@@ -351,6 +358,42 @@ describe('remote screen: the device list only, over HTTP (R14)', () => {
     expect(text(html)).toContain('모든 기기를 끊으면 지금 이 기기도 끊깁니다');
   });
 
+  it('a paired remote screen can start pairing another device (R8a)', () => {
+    const html = renderToStaticMarkup(
+      <I18nextProvider i18n={i18n}>
+        <RemoteScreenDevicesView devices={[phone]} busy={false} notice={null} selfIsRemote onRevoke={noop} onRevokeAll={noop} onPair={noop} />
+      </I18nextProvider>,
+    );
+    expect(html).toContain('data-testid="remote-access-remote-pair"');
+    expect(text(html)).toContain('새 기기 연결');
+  });
+
+  it('a same-PC browser gets no pairing button', () => {
+    const html = renderToStaticMarkup(
+      <I18nextProvider i18n={i18n}>
+        <RemoteScreenDevicesView devices={[phone]} busy={false} notice={null} selfIsRemote={false} onRevoke={noop} onRevokeAll={noop} onPair={noop} />
+      </I18nextProvider>,
+    );
+    expect(html).not.toContain('remote-access-remote-pair');
+  });
+
+  it('shows the live pairing with its short code on the remote screen', () => {
+    const pair: PairCode = {
+      url: 'https://office.tail1234.ts.net:8443/?device-pair=abc',
+      shortCode: 'K7QM-3XPA',
+      expiresAt: 10 * 60_000,
+      qrSvg: '<svg xmlns="http://www.w3.org/2000/svg"/>',
+    };
+    const html = renderToStaticMarkup(
+      <I18nextProvider i18n={i18n}>
+        <RemoteScreenDevicesView devices={[phone]} busy={false} notice={null} selfIsRemote onRevoke={noop} onRevokeAll={noop} onPair={noop} pair={pair} now={6 * 60_000} />
+      </I18nextProvider>,
+    );
+    expect(text(html)).toContain('K7QM-3XPA');
+    expect(html).toContain('data-testid="remote-access-qr"');
+    expect(html).not.toContain('remote-access-remote-pair');
+  });
+
   it('an empty list says so and disables "disconnect all"', () => {
     const html = view(true, []);
     expect(text(html)).toContain('연결된 기기가 없습니다.');
@@ -375,9 +418,9 @@ describe('placement and safety', () => {
   const modal = readFileSync(join(__dirname, 'SettingsModal.tsx'), 'utf8');
   const src = readFileSync(join(__dirname, 'RemoteAccessSettings.tsx'), 'utf8');
 
-  it('sits under Connections, in the desktop app and on remote screens only', () => {
-    const connections = modal.slice(modal.indexOf("section === 'connections'"), modal.indexOf("section === 'agents'"));
-    expect(connections).toMatch(
+  it('sits on the Remote tab, in the desktop app and on remote screens only', () => {
+    const remote = modal.slice(modal.indexOf("section === 'remote'"), modal.indexOf("section === 'agents'"));
+    expect(remote).toMatch(
       /isDesktopApp\(\) \|\| isRemoteScreen\(\) \? \(\s*<SettingsSection title=\{t\('remoteAccess\.title'\)\}>\s*<RemoteAccessSettings isOpen=\{isOpen\} \/>/,
     );
   });

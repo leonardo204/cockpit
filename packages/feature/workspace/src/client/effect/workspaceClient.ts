@@ -395,6 +395,16 @@ export const revokeRemoteDevice = (id: string): Effect.Effect<RemoteDevicesResul
 export const revokeAllRemoteDevices = (): Effect.Effect<RemoteDevicesResult, AppError> =>
   httpPostJson("/api/naby", { action: "remoteAccess.revokeAll" })
 
+/** R8a: a paired remote device asks for a pairing another device can use. */
+export interface RemotePairOfferWire {
+  url: string
+  shortCode: string
+  expiresAt: number
+  qrSvg: string
+}
+export const pairRemoteDevice = (): Effect.Effect<{ pairOffer?: RemotePairOfferWire }, AppError> =>
+  httpPostJson("/api/naby", { action: "remoteAccess.pair" })
+
 /** Which principal the main process stamped on this screen's requests. Never
  *  fails: an unreachable server or a plain `node server.mjs` is "unknown". */
 export const loadRequestPrincipal = (): Effect.Effect<string | undefined> =>

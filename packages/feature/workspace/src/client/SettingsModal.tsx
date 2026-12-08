@@ -85,6 +85,7 @@ type SettingsSectionId =
   | 'general'
   | 'provider'
   | 'connections'
+  | 'remote'
   | 'agents'
   | 'memory'
   | 'harness'
@@ -114,6 +115,11 @@ type SettingsSectionId =
 //     thing on this screen that needs answering was also the least visible. It
 //     carried a count on its nav row for one build; the count lives on the tab's
 //     own inbox heading now (§3.3a).
+//   REMOTE (2026-12-08) is "using this naby from another screen": browser
+//     support (browser-access) and remote access over Tailscale (remote-access).
+//     Both had landed on Connections, which made that tab the longest on the
+//     screen; they answer a different question ("where can I open naby?") from
+//     MCP and Telegram ("what is naby wired to?").
 //   HARNESS / PERMISSIONS / ABOUT are unchanged.
 //
 // NO "ADVANCED" AND NO "OTHER". A label has to predict what is behind it
@@ -129,6 +135,7 @@ const NAV_SECTIONS: { id: SettingsSectionId; labelKey: string; icon: ReactNode }
   { id: 'general', labelKey: 'settings.general', icon: '🎨' },
   { id: 'provider', labelKey: 'settings.aiProvider', icon: '🤖' },
   { id: 'connections', labelKey: 'settings.connections', icon: '🔌' },
+  { id: 'remote', labelKey: 'settings.remote', icon: '📱' },
   { id: 'agents', labelKey: 'agentManager.title', icon: <NabyAvatar size={18} bare className="-my-0.5" /> },
   { id: 'memory', labelKey: 'memoryReview.title', icon: '🧠' },
   { id: 'harness', labelKey: 'harnessReview.title', icon: '🧩' },
@@ -414,6 +421,23 @@ export function SettingsModal({ isOpen, onClose, sessionId, cwd, requestedSectio
                 >
                   <NabyTelegramSettings isOpen={isOpen} />
                 </SettingsSection>
+              </>
+            ) : null}
+
+            {/* REMOTE — opening this naby from another screen: other devices
+                over Tailscale (stage 2) first, as the reason the tab exists,
+                then a browser on this PC (stage 1). */}
+            {section === 'remote' ? (
+              <>
+                {/* Remote access (remote-access R30, R14). The whole section in
+                    the desktop app; on a remote screen only the device list, so
+                    a lost phone can be cut off from home. A same-PC browser
+                    gets neither — it is not a remote device. */}
+                {isDesktopApp() || isRemoteScreen() ? (
+                  <SettingsSection title={t('remoteAccess.title')}>
+                    <RemoteAccessSettings isOpen={isOpen} />
+                  </SettingsSection>
+                ) : null}
                 {/* Browser support (browser-access R1, R8). Desktop app only:
                     a browser has no bridge to ask with, and revoking browser
                     access from a browser would cut itself off mid-click. */}
@@ -428,15 +452,6 @@ export function SettingsModal({ isOpen, onClose, sessionId, cwd, requestedSectio
                     <BrowserNotificationSettings />
                   </SettingsSection>
                 )}
-                {/* Remote access (remote-access R30, R14). The whole section in
-                    the desktop app; on a remote screen only the device list, so
-                    a lost phone can be cut off from home. A same-PC browser
-                    gets neither — it is not a remote device. */}
-                {isDesktopApp() || isRemoteScreen() ? (
-                  <SettingsSection title={t('remoteAccess.title')}>
-                    <RemoteAccessSettings isOpen={isOpen} />
-                  </SettingsSection>
-                ) : null}
               </>
             ) : null}
 

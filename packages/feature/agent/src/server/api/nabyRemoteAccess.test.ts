@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach } from 'vitest';
-import { runNabyAction, runRemoteAccessAction } from './naby';
+import { runNabyAction, runRemoteAccessAction, runRemotePairAction } from './naby';
 import {
   installRemoteAccessBridge,
   type RemoteAccessBridge,
@@ -12,7 +12,7 @@ import {
  * globalThis; here a fake stands in for it.
  */
 
-function fakeBridge(initial: RemoteDevice[]): RemoteAccessBridge & { devices: RemoteDevice[] } {
+function fakeBridge(initial: RemoteDevice[]): RemoteAccessBridge & { devices: RemoteDevice[]; pairedBy: string[] } {
   const b = {
     devices: [...initial],
     listDevices: () => [...b.devices],
@@ -25,6 +25,11 @@ function fakeBridge(initial: RemoteDevice[]): RemoteAccessBridge & { devices: Re
       const n = b.devices.length;
       b.devices = [];
       return n;
+    },
+    pairedBy: [] as string[],
+    pairDevice: async (by: { deviceId: string }) => {
+      b.pairedBy.push(by.deviceId);
+      return { url: 'https://x.ts.net:8443/?device-pair=c', shortCode: 'K7QM-3XPA', expiresAt: 9, qrSvg: '<svg/>' };
     },
   };
   return b;
@@ -89,5 +94,38 @@ describe('remoteAccess actions', () => {
 
   it('leaves every other action to the main switch', () => {
     expect(runRemoteAccessAction({ action: 'learning.get' }, {})).toBeUndefined();
+  });
+});
+
+
+describe('remoteAccess.pair (R8a)', () => {
+  it('a paired remote device gets a pairing, minted in its name', async () => {
+    const b = fakeBridge([phone]);
+    installRemoteAccessBridge(b);
+    const r = await runNabyAction({ action: 'remoteAccess.pair' }, { principal: 'remote', deviceId: 'd1' });
+    expect(r).toMatchObject({ ok: true, pairOffer: { shortCode: 'K7QM-3XPA' } });
+    expect(b.pairedBy).toEqual(['d1']);
+  });
+
+  it('refuses the window, a same-PC browser, public, and a remote request with no device', async () => {
+    const b = fakeBridge([phone]);
+    installRemoteAccessBridge(b);
+    for (const ctx of [{ principal: 'window' as const }, { principal: 'browser' as const }, { principal: 'public' as const }, { principal: 'remote' as const }, {}]) {
+      expect(await runRemotePairAction(ctx)).toEqual({ ok: false, error: 'not allowed' });
+    }
+    expect(b.pairedBy).toEqual([]);
+  });
+
+  it('says so when main installed no bridge', async () => {
+    expect(await runRemotePairAction({ principal: 'remote', deviceId: 'd1' })).toMatchObject({ ok: false });
+  });
+
+  it('passes a "not serving" refusal through', async () => {
+    const b = fakeBridge([phone]);
+    b.pairDevice = async () => {
+      throw new Error('remote access is not serving');
+    };
+    installRemoteAccessBridge(b);
+    expect(await runRemotePairAction({ principal: 'remote', deviceId: 'd1' })).toEqual({ ok: false, error: 'remote access is not serving' });
   });
 });

@@ -23,11 +23,12 @@
 
 import { BrowserRuntime } from '@cockpit/effect-runtime';
 import { desktopBridge, isDesktopApp } from '@cockpit/shared-utils';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { RemoteAccessStatus, RemoteDevice } from '../../../../../../dist/naby-runtime.mjs';
 import {
   loadRemoteDevices,
+  pairRemoteDevice,
   loadRequestPrincipal,
   revokeAllRemoteDevices,
   revokeRemoteDevice,
@@ -51,6 +52,8 @@ type Result<T> = { ok: true; value: T } | { ok: false; error?: { message?: strin
 
 export interface PairCode {
   url: string;
+  /** XXXX-XXXX, typed on a device that cannot scan (remote-access R8a). */
+  shortCode: string;
   expiresAt: number;
   qrSvg: string;
 }
@@ -441,33 +444,12 @@ export function RemoteAccessPanel({ status, now, pair, loginOffer, busy, notice,
       <div className="space-y-2">
         <div className={HEADING}>{t('remoteAccess.devicesHeading')}</div>
         {pair ? (
-          <div className="space-y-2 rounded border border-border p-2.5" data-testid="remote-access-pair">
-            <p className={MUTED}>{t('remoteAccess.pairIntro')}</p>
-            {secondsLeft > 0 ? (
-              <>
-                <img
-                  src={qrDataUri(pair.qrSvg)}
-                  alt={t('remoteAccess.qrAlt')}
-                  data-testid="remote-access-qr"
-                  className="h-44 w-44 rounded bg-white p-1"
-                />
-                <div className="flex items-center gap-2">
-                  <code className="min-w-0 flex-1 break-all rounded bg-muted px-2 py-1 text-[0.714rem]" data-testid="remote-access-pair-url">
-                    {pair.url}
-                  </code>
-                  {copyButton(pair.url, 'remote-access-pair-copy')}
-                </div>
-                <p className="text-xs text-muted-foreground" data-testid="remote-access-pair-countdown">
-                  {t('remoteAccess.pairExpiresIn', { time: formatCountdown(secondsLeft) })}
-                </p>
-              </>
-            ) : (
-              <p className="text-xs text-destructive">{t('remoteAccess.pairExpired')}</p>
-            )}
-            <button type="button" data-testid="remote-access-pair-cancel" className={BTN} onClick={actions.onCancelPair}>
-              {t('remoteAccess.pairCancel')}
-            </button>
-          </div>
+          <PairOfferBox
+            pair={pair}
+            secondsLeft={secondsLeft}
+            copyButton={copyButton}
+            onCancel={actions.onCancelPair}
+          />
         ) : (
           <div className="flex flex-wrap items-center gap-2">
             <button
@@ -496,6 +478,64 @@ export function RemoteAccessPanel({ status, now, pair, loginOffer, busy, notice,
           {notice}
         </p>
       ) : null}
+    </div>
+  );
+}
+
+// The live pairing: QR for a phone, the short code for a device that cannot
+// scan (R8a), the link, and the countdown. Shared by the office window and a
+// paired remote screen.
+function PairOfferBox({
+  pair,
+  secondsLeft,
+  copyButton,
+  onCancel,
+}: {
+  pair: PairCode;
+  secondsLeft: number;
+  copyButton: (text: string, testId: string) => ReactNode;
+  onCancel: () => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <div className="space-y-2 rounded border border-border p-2.5" data-testid="remote-access-pair">
+      <p className={MUTED}>{t('remoteAccess.pairIntro')}</p>
+      {secondsLeft > 0 ? (
+        <>
+          <img
+            src={qrDataUri(pair.qrSvg)}
+            alt={t('remoteAccess.qrAlt')}
+            data-testid="remote-access-qr"
+            className="h-44 w-44 rounded bg-white p-1"
+          />
+          <div className="space-y-0.5">
+            <div className="text-xs text-muted-foreground">{t('remoteAccess.pairShortCode')}</div>
+            <div className="flex items-center gap-2">
+              <code
+                className="rounded bg-muted px-2 py-1 font-mono text-base tracking-widest"
+                data-testid="remote-access-pair-short"
+              >
+                {pair.shortCode}
+              </code>
+              {copyButton(pair.shortCode, 'remote-access-pair-short-copy')}
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <code className="min-w-0 flex-1 break-all rounded bg-muted px-2 py-1 text-[0.714rem]" data-testid="remote-access-pair-url">
+              {pair.url}
+            </code>
+            {copyButton(pair.url, 'remote-access-pair-copy')}
+          </div>
+          <p className="text-xs text-muted-foreground" data-testid="remote-access-pair-countdown">
+            {t('remoteAccess.pairExpiresIn', { time: formatCountdown(secondsLeft) })}
+          </p>
+        </>
+      ) : (
+        <p className="text-xs text-destructive">{t('remoteAccess.pairExpired')}</p>
+      )}
+      <button type="button" data-testid="remote-access-pair-cancel" className={BTN} onClick={onCancel}>
+        {t('remoteAccess.pairCancel')}
+      </button>
     </div>
   );
 }
@@ -650,6 +690,12 @@ export function RemoteScreenDevicesView({
   selfIsRemote,
   onRevoke,
   onRevokeAll,
+  pair = null,
+  now = 0,
+  copied = null,
+  onPair,
+  onCancelPair,
+  onCopy,
 }: {
   devices: RemoteDevice[] | null;
   busy: boolean;
@@ -657,11 +703,45 @@ export function RemoteScreenDevicesView({
   selfIsRemote: boolean;
   onRevoke: (id: string) => void;
   onRevokeAll: () => void;
+  /** R8a: the live pairing this remote screen asked for. */
+  pair?: PairCode | null;
+  now?: number;
+  copied?: string | null;
+  onPair?: () => void;
+  onCancelPair?: () => void;
+  onCopy?: (text: string) => void;
 }) {
   const { t, i18n } = useTranslation();
+  const copyButton = (text: string, testId: string) => (
+    <button type="button" data-testid={testId} className={`${BTN} shrink-0`} onClick={() => onCopy?.(text)}>
+      {copied === text ? t('remoteAccess.copied') : t('remoteAccess.copy')}
+    </button>
+  );
   return (
     <div className="space-y-3" data-testid="remote-access-remote-view">
       <p className={MUTED}>{t('remoteAccess.remoteDescription')}</p>
+      {/* R8a: only a paired REMOTE device may pair another; a same-PC browser
+          never gets here, and the server refuses anything but 'remote'. */}
+      {selfIsRemote && onPair ? (
+        pair ? (
+          <PairOfferBox
+            pair={pair}
+            secondsLeft={pairSecondsLeft(pair.expiresAt, now)}
+            copyButton={copyButton}
+            onCancel={() => onCancelPair?.()}
+          />
+        ) : (
+          <button
+            type="button"
+            data-testid="remote-access-remote-pair"
+            className={BTN_PRIMARY}
+            disabled={busy}
+            onClick={onPair}
+          >
+            {t('remoteAccess.pairNewDevice')}
+          </button>
+        )
+      ) : null}
       <RemoteDeviceList
         devices={devices}
         busy={busy}
@@ -681,10 +761,44 @@ function RemoteScreenDevices({ isOpen }: { isOpen: boolean }) {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [principal, setPrincipal] = useState<string | undefined>(undefined);
+  const [pair, setPair] = useState<PairCode | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+  const [copied, setCopied] = useState<string | null>(null);
+  // Device count when the pairing was shown: one more means it was used.
+  const devicesAtPair = useRef<number | null>(null);
 
   const apply = useCallback((r: RemoteDevicesResult) => {
-    setDevices((r.remoteDevices ?? []) as RemoteDevice[]);
-  }, []);
+    const list = (r.remoteDevices ?? []) as RemoteDevice[];
+    setDevices(list);
+    if (devicesAtPair.current !== null && list.length > devicesAtPair.current) {
+      devicesAtPair.current = null;
+      setPair(null);
+      setNotice(t('remoteAccess.paired'));
+    }
+  }, [t]);
+
+  useEffect(() => {
+    if (!pair) return;
+    const timer = setInterval(() => setNow(Date.now()), 1_000);
+    return () => clearInterval(timer);
+  }, [pair]);
+
+  const startPair = useCallback(async () => {
+    setBusy(true);
+    setNotice(null);
+    try {
+      const exit = await BrowserRuntime.runPromiseExit(pairRemoteDevice());
+      if (exit._tag === 'Success' && exit.value.pairOffer) {
+        devicesAtPair.current = devices?.length ?? 0;
+        setNow(Date.now());
+        setPair(exit.value.pairOffer);
+      } else {
+        setNotice(t('remoteAccess.pairFailed'));
+      }
+    } finally {
+      setBusy(false);
+    }
+  }, [devices, t]);
 
   const refresh = useCallback(async () => {
     const exit = await BrowserRuntime.runPromiseExit(loadRemoteDevices());
@@ -728,6 +842,23 @@ function RemoteScreenDevices({ isOpen }: { isOpen: boolean }) {
       onRevoke={(id) => void revoke(() => revokeRemoteDevice(id), () => t('remoteAccess.revokedOne'))}
       onRevokeAll={() =>
         void revoke(revokeAllRemoteDevices, (r) => t('remoteAccess.revokedAll', { count: r.revoked ?? 0 }))
+      }
+      pair={pair}
+      now={now}
+      copied={copied}
+      onPair={() => void startPair()}
+      onCancelPair={() => {
+        // No cancel call: the code lapses in five minutes on its own, and only
+        // the office window may retire it early.
+        devicesAtPair.current = null;
+        setPair(null);
+      }}
+      onCopy={(text) =>
+        void copyText(text).then((done) => {
+          if (!done) return;
+          setCopied(text);
+          setTimeout(() => setCopied((c) => (c === text ? null : c)), 1_500);
+        })
       }
     />
   );

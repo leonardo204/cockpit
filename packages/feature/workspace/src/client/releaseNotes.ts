@@ -85,6 +85,40 @@
  * the list is as long as this file lets it be.
  */
 export const RELEASE_NOTES_MARKDOWN = `
+## 1.49.0 — 2026-12-08
+
+### en
+
+Use the naby on your office PC from home, from a laptop, or from your phone. Your data stays on the office PC; other devices only show its screen.
+
+**New**
+
+- **Open naby in a browser.** Settings → Remote access → Browser support opens this naby in your PC's browser. Run-finished notifications appear on whichever screen you are looking at, and only there.
+- **Remote access over Tailscale.** With Tailscale on the office PC and your other devices (same account), turn on Settings → Remote access. naby shows each check (Tailscale, MagicDNS, HTTPS, power) and what to fix, and it keeps the PC from sleeping on its own while remote access is on.
+- **Connect devices.** Scan the QR code with a phone, or type the 8-character code on a device that cannot scan. An already connected phone can create a code too, so you can connect your home PC after hours. A device stays connected for 30 days after its last use, and you can disconnect any device from any connected screen.
+- **Phone screen.** Session list, chat, input and tool approvals fit a phone. If Telegram is off, the phone suggests turning it on for notifications while you are away.
+- **Pick up where you left off.** A draft you were typing follows the session to your other screens. Reading a session on one screen clears its "new reply" mark everywhere. Closing a tab on a phone or browser closes it only there.
+
+**Improved**
+
+- **Remote access has its own settings tab.** Connections now holds only MCP servers and Telegram.
+
+### ko
+
+사무실 PC의 나비를 집 PC, 노트북, 폰에서 쓸 수 있어요. 데이터는 사무실 PC에만 있고, 다른 기기는 화면만 보여 줘요.
+
+**새로 생긴 것**
+
+- **브라우저에서 나비 열기.** 설정 → 원격 접속 → 브라우저 지원에서 이 PC의 브라우저로 나비를 열 수 있어요. 실행이 끝났다는 알림은 지금 보고 있는 화면 한 곳에만 떠요.
+- **Tailscale 원격 접속.** 사무실 PC와 다른 기기에 같은 계정으로 Tailscale을 설치하고 설정 → 원격 접속을 켜세요. Tailscale, MagicDNS, HTTPS, 전원 상태를 하나씩 보여 주고 무엇을 고치면 되는지 알려 줘요. 원격 접속을 켜 두는 동안에는 PC가 저절로 잠들지 않아요.
+- **기기 연결.** 폰은 QR을 찍고, QR을 찍을 수 없는 기기는 8자리 코드를 입력해요. 이미 연결된 폰에서도 코드를 만들 수 있어서, 퇴근한 뒤에 집 PC를 연결할 수 있어요. 연결은 마지막으로 쓴 날부터 30일 동안 유지되고, 연결된 어느 화면에서든 기기를 끊을 수 있어요.
+- **폰 화면.** 세션 목록, 대화, 입력, 도구 승인을 폰 폭에 맞췄어요. 텔레그램이 꺼져 있으면 자리에 없을 때 알림을 받도록 켜라고 알려 줘요.
+- **하던 일 이어 쓰기.** 입력하다 만 글이 다른 화면의 같은 세션에도 나타나요. 한 화면에서 읽은 세션은 모든 화면에서 "새 응답" 표시가 사라져요. 폰이나 브라우저에서 탭을 닫으면 그 화면에서만 닫혀요.
+
+**나아진 것**
+
+- **원격 접속 설정을 별도 탭으로 옮겼어요.** 연결 탭에는 MCP 서버와 텔레그램만 남았어요.
+
 ## 1.48.39 — 2026-12-04
 
 ### en

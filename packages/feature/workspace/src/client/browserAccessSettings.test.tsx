@@ -43,9 +43,9 @@ describe('BrowserAccessSettings', () => {
 describe('Browser support placement', () => {
   const modal = readFileSync(join(__dirname, 'SettingsModal.tsx'), 'utf8');
 
-  it('sits under Connections and is mounted only in the desktop app', () => {
-    const connections = modal.slice(modal.indexOf("section === 'connections'"), modal.indexOf("section === 'agents'"));
-    expect(connections).toMatch(
+  it('sits on the Remote tab and is mounted only in the desktop app', () => {
+    const remote = modal.slice(modal.indexOf("section === 'remote'"), modal.indexOf("section === 'agents'"));
+    expect(remote).toMatch(
       /isDesktopApp\(\) \? \(\s*<SettingsSection title=\{t\('browserAccess\.title'\)\}>\s*<BrowserAccessSettings isOpen=\{isOpen\} \/>/,
     );
   });

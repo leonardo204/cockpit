@@ -38,6 +38,7 @@ import {
   logActivity,
   getRemoteAccessBridge,
   principalOf,
+  deviceOf,
   removeClaudeAccount,
   resetClaudeLoginCache,
   setActiveClaudeAccount,
@@ -1067,12 +1068,15 @@ export type NabyAction =
   | { action: 'remoteAccess.devices' }
   | { action: 'remoteAccess.revokeDevice'; id: string }
   | { action: 'remoteAccess.revokeAll' }
-  | { action: 'remoteAccess.whoami' };
+  | { action: 'remoteAccess.whoami' }
+  | { action: 'remoteAccess.pair' };
 
 /** What the HTTP layer knows about the request beyond its body. */
 export type NabyActionContext = {
   /** Stamped by the embedded server's guard; undefined under `node server.mjs`. */
   principal?: RequestPrincipal;
+  /** The paired device behind a `remote` request (remote-access R8a). */
+  deviceId?: string;
 };
 
 export type NabyActionResult =
@@ -1103,6 +1107,8 @@ export type NabyActionResult =
       revoked?: number;
       /** `remoteAccess.whoami`: the principal main stamped (absent outside the app). */
       principal?: RequestPrincipal;
+      /** `remoteAccess.pair` (R8a): a pairing another device can use. */
+      pairOffer?: { url: string; shortCode: string; expiresAt: number; qrSvg: string };
       /** `claude.login`: the exact command, as a copy-paste fallback for a
        *  headless machine where no browser can open. */
       command?: string;
@@ -1515,6 +1521,7 @@ function hubOf(store: Pick<Store, 'getAgent'>): { id: string; name: string } {
 
 export async function runNabyAction(body: NabyAction, ctx: NabyActionContext = {}): Promise<NabyActionResult> {
   // Answered before the store opens: none of them touches app.db from here.
+  if (body.action === 'remoteAccess.pair') return runRemotePairAction(ctx);
   const remote = runRemoteAccessAction(body, ctx);
   if (remote) return remote;
 
@@ -3361,6 +3368,24 @@ export function runRemoteAccessAction(body: NabyAction, ctx: NabyActionContext):
   }
 }
 
+/**
+ * remote-access R8a. A paired REMOTE device mints a pairing for another device,
+ * so a home PC can be paired from a phone after hours. Only a `remote` request
+ * with a device id may ask: the office window has its own IPC path, a same-PC
+ * browser is not a remote device, and `public` carried no token.
+ */
+export async function runRemotePairAction(ctx: NabyActionContext): Promise<NabyActionResult> {
+  if (ctx.principal !== 'remote' || !ctx.deviceId) return { ok: false, error: 'not allowed' };
+  const bridge = getRemoteAccessBridge();
+  if (!bridge) return { ok: false, error: 'remote access is not available' };
+  try {
+    const pairOffer = await bridge.pairDevice({ deviceId: ctx.deviceId });
+    return { ok: true, pairOffer };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Next.js mount points
 // ---------------------------------------------------------------------------
@@ -3380,7 +3405,7 @@ export const POST = handler((request) =>
   Effect.gen(function* () {
     const body = (yield* parseJsonRaw(request)) as NabyAction;
     const result = yield* Effect.promise(() =>
-      runNabyAction(body, { principal: principalOf(request.headers) }),
+      runNabyAction(body, { principal: principalOf(request.headers), deviceId: deviceOf(request.headers) }),
     );
     if (!result.ok) {
       // `errorKey`/`errorField` ride along when the refusal has a translation
