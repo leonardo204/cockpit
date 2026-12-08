@@ -85,6 +85,24 @@
  * the list is as long as this file lets it be.
  */
 export const RELEASE_NOTES_MARKDOWN = `
+## 1.49.2 — 2026-12-08
+
+### en
+
+Remote access recognizes Tailscale again when naby was opened from the Dock or Finder.
+
+**Fixed**
+
+- **Tailscale shows as connected.** On a Mac, naby could report "Tailscale is not running" with every check failed even though Tailscale was connected. naby now always asks Tailscale for its status the way a terminal does, so the checks and the remote address show correctly.
+
+### ko
+
+Dock이나 Finder에서 연 나비도 Tailscale을 다시 제대로 알아봐요.
+
+**고친 것**
+
+- **연결된 Tailscale을 연결됨으로 보여줘요.** Mac에서 Tailscale이 연결돼 있는데도 "Tailscale이 실행되고 있지 않습니다"가 뜨고 모든 확인 항목이 실패로 나올 수 있었어요. 이제 터미널에서 묻는 것과 같은 방식으로 Tailscale 상태를 물어서, 확인 항목과 접속 주소가 제대로 보여요.
+
 ## 1.49.1 — 2026-12-08
 
 ### en
