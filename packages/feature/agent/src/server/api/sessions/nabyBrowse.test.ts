@@ -59,6 +59,7 @@ function fakeStore(
   return {
     listSessions: () => sessions,
     getMessages: (id: string) => messages[id] ?? [],
+    getUserMessages: (id: string) => (messages[id] ?? []).filter((m: { role: string }) => m.role === 'user'),
     getSetting: (key: string) => settings[key],
   };
 }

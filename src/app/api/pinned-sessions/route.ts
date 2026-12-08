@@ -63,7 +63,7 @@ function readPinned(): PinnedSession[] {
     // The pinned list is short by construction (it is what one person chose to
     // keep), so reading each transcript here costs a handful of queries and
     // buys the same title the recent list and the browsers show.
-    const title = deriveTitle(ref, userTexts(store.getMessages(ref.sessionId)))
+    const title = deriveTitle(ref, userTexts(store.getUserMessages(ref.sessionId)))
     return {
       sessionId: ref.sessionId,
       cwd: ref.cwd ?? "",

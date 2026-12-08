@@ -188,7 +188,29 @@ export type GlobalSessionSnapshot = RecentSession;
  * it. The dropdown does not search, so it skips the search corpus.
  */
 export async function getGlobalSessionsSnapshot(limit = 15): Promise<GlobalSessionSnapshot[]> {
-  return buildRecentSessions({ limit });
+  // ONE BUILD PER STORE WRITE, NOT ONE PER SCREEN. Every /ws/global-state
+  // connection watches the store and rebuilds after the same 300 ms debounce, so
+  // a write used to cost one synchronous build per open window, iframe and
+  // browser — six in a normal session — all on the main thread. Builds that
+  // land within SNAPSHOT_SHARE_MS of each other share one result.
+  const now = Date.now();
+  if (lastSnapshot && lastSnapshot.limit === limit && now - lastSnapshot.at < SNAPSHOT_SHARE_MS) {
+    return lastSnapshot.value;
+  }
+  const value = buildRecentSessions({ limit });
+  lastSnapshot = { at: Date.now(), limit, value };
+  return value;
+}
+
+/** How long one built snapshot answers every other connection. Shorter than the
+ *  watcher's 300 ms debounce, so a later write always gets a fresh build. */
+const SNAPSHOT_SHARE_MS = 150;
+let lastSnapshot: { at: number; limit: number; value: GlobalSessionSnapshot[] } | undefined;
+
+/** A write the caller itself just made (mark read, rename) must be visible in
+ *  the snapshot it pushes next: drop the shared one. */
+export function invalidateGlobalSessionsSnapshot(): void {
+  lastSnapshot = undefined;
 }
 
 /**

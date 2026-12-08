@@ -150,3 +150,24 @@ describe('buildRecentSessions — the one source both recent views read', () => 
     expect(buildRecentSessions(undefined, store)[0]!.title).toBe('My renamed session');
   });
 });
+
+describe('buildRecentSessions never reads a full transcript when it can avoid it', () => {
+  // The freeze (2026-12-08): every store write rebuilt this list on the main
+  // thread, reading ~30 MB of assistant/tool payloads to keep ~0.3 MB of what
+  // the user typed. With `getUserMessages` the full transcript is never read.
+  it('uses user rows only when the store offers them', () => {
+    const base = fakeStore([session({ sessionId: 'a', lastUsedAt: 9 })], { a: [userMsg('hello there')] });
+    const userReads: string[] = [];
+    const store: RecentSessionsStore = {
+      ...base,
+      getUserMessages: (id: string) => {
+        userReads.push(id);
+        return [userMsg('hello there')];
+      },
+    };
+    const rows = buildRecentSessions({ limit: 15 }, store);
+    expect(rows[0]?.lastUserMessage).toBe('hello there');
+    expect(userReads).toEqual(['a']);
+    expect(base.reads).toEqual([]);
+  });
+});

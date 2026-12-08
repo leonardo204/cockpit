@@ -29,6 +29,7 @@ vi.mock('@cockpit/feature-agent/server/api/global-state', () => ({
 vi.mock('@cockpit/feature-agent/server/state/globalState', () => ({
   getGlobalSessionsSnapshot: vi.fn(async () => []),
   getPendingOrgUpdateSnapshot: vi.fn(() => null),
+  invalidateGlobalSessionsSnapshot: vi.fn(),
 }));
 
 vi.mock('../../../lib/globalStateBroadcast', () => ({

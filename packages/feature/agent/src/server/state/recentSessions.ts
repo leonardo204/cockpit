@@ -68,6 +68,9 @@ export function recentSessionsSourcePath(): string {
 export interface RecentSessionsStore {
   listSessions(): SessionRef[];
   getMessages(sessionId: string): RuntimeMessage[];
+  /** User rows only. Optional so a test double may omit it; the real store has
+   *  it, and the builder then never reads a full transcript (see store.ts). */
+  getUserMessages?(sessionId: string): RuntimeMessage[];
   getSetting(key: string): string | undefined;
 }
 
@@ -122,7 +125,7 @@ export function buildRecentSessions(
   const selected = opts?.limit === undefined ? visible : visible.slice(0, opts.limit);
 
   return selected.map((ref): RecentSession => {
-    const texts = userTexts(store.getMessages(ref.sessionId));
+    const texts = userTexts(store.getUserMessages ? store.getUserMessages(ref.sessionId) : store.getMessages(ref.sessionId));
     const title = sessionDisplayTitle(ref, texts, store);
     const { firstMessages, lastMessages } = sampleMessages(texts);
     // Deliberately NOT falling back to `ref.status`. That column is the session

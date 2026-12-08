@@ -21,6 +21,7 @@ import {
 import {
   getGlobalSessionsSnapshot,
   getPendingOrgUpdateSnapshot,
+  invalidateGlobalSessionsSnapshot,
 } from "@cockpit/feature-agent/server/state/globalState"
 import { broadcastToGlobalState } from "../../../lib/globalStateBroadcast"
 
@@ -29,6 +30,9 @@ export { GET, runtime, dynamic }
 /** Push the store-derived recent-sessions snapshot to all sidebar clients. */
 async function pushSidebarSnapshot(): Promise<void> {
   try {
+    // This push follows our own write: it must not reuse a shared snapshot
+    // built a moment before that write.
+    invalidateGlobalSessionsSnapshot()
     const sessions = await getGlobalSessionsSnapshot()
     // Same envelope as the watcher's push (globalStateHandler.ts), so a client
     // never reads a missing `orgUpdate` as "the popup was dismissed".

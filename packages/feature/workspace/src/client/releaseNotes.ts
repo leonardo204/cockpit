@@ -85,6 +85,30 @@
  * the list is as long as this file lets it be.
  */
 export const RELEASE_NOTES_MARKDOWN = `
+## 1.49.1 — 2026-12-08
+
+### en
+
+naby no longer freezes for a moment while you type or click into the window.
+
+**Fixed**
+
+- **Typing and clicking stay responsive.** The recent-sessions list was rebuilt from every message of your recent conversations on every save, once per open screen. It now reads only what you typed, once, and is 10–25 times faster.
+- **Clicking into the window no longer stalls.** Every open tab reloaded its "/" command list at once; now only the tab you are using does, and the list loads about 8 times faster.
+- **Long conversations start turns faster.** A turn no longer re-reads the whole conversation several times.
+- **Background checks are lighter.** The running-jobs indicator and the account status stop re-reading files that have not changed.
+
+### ko
+
+입력하거나 창을 클릭할 때 나비가 잠깐씩 멈추던 문제를 고쳤어요.
+
+**고친 것**
+
+- **입력과 클릭이 끊기지 않아요.** 최근 세션 목록을 만들 때 최근 대화의 모든 메시지를 저장할 때마다, 열린 화면 수만큼 다시 읽고 있었어요. 이제 입력한 글만 한 번 읽어서 10~25배 빨라졌어요.
+- **창을 클릭해도 멈추지 않아요.** 열린 탭이 모두 한꺼번에 "/" 명령 목록을 다시 불러오던 것을, 지금 쓰는 탭만 불러오게 했어요. 목록도 약 8배 빨리 불러와요.
+- **긴 대화에서 응답이 더 빨리 시작돼요.** 한 턴에 대화 전체를 여러 번 다시 읽지 않아요.
+- **백그라운드 확인이 가벼워졌어요.** 실행 중인 작업 표시와 계정 상태가 바뀌지 않은 파일을 다시 읽지 않아요.
+
 ## 1.49.0 — 2026-12-08
 
 ### en

@@ -168,7 +168,11 @@ describe('the composer acts on the signal', () => {
     // retry. Focus catches the frame that did not exist when the broadcast went
     // out.
     expect(CHAT_INPUT).toMatch(/addEventListener\('focus', onFocus\)/);
-    expect(CHAT_INPUT).toMatch(/const onFocus = \(\) => reloadCommands\(\)/);
+    // Only the ACTIVE composer reloads on focus (every open tab keeps one
+    // mounted, and N simultaneous reloads froze the app); an inactive one
+    // catches up the moment it becomes active.
+    expect(CHAT_INPUT).toMatch(/if \(isActiveRef\.current\) reloadCommands\(\)/);
+    expect(CHAT_INPUT).toMatch(/if \(isActive && !wasActive\.current\) reloadCommands\(\)/);
   });
 
   it('detaches both listeners on unmount', () => {

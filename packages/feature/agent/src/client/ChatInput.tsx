@@ -503,11 +503,27 @@ export const ChatInput = memo(function ChatInput({ onSend, disabled, running, on
   // from a path that does not publish) and a stale palette is invisible — the
   // user cannot tell it is stale, so there is nothing to retry. Refetching on
   // focus costs one local request against a sub-10ms endpoint.
+  //
+  // ONLY THE ACTIVE COMPOSER RELOADS ON FOCUS. Every open tab keeps its composer
+  // mounted, so a window focus used to fire one `/api/commands` per tab at once —
+  // each reading the agent ledger on the server's main thread. Twenty tabs made
+  // a click into the window a visible freeze. An inactive composer catches up
+  // when it becomes the active one (the effect below), which is the moment its
+  // palette can next be seen.
+  const isActiveRef = useRef(isActive);
+  isActiveRef.current = isActive;
+  const wasActive = useRef(isActive);
+  useEffect(() => {
+    if (isActive && !wasActive.current) reloadCommands();
+    wasActive.current = isActive;
+  }, [isActive, reloadCommands]);
   useEffect(() => {
     const onMessage = (e: MessageEvent) => {
       if (isHarnessChangedMessage(e.data)) reloadCommands();
     };
-    const onFocus = () => reloadCommands();
+    const onFocus = () => {
+      if (isActiveRef.current) reloadCommands();
+    };
     window.addEventListener('message', onMessage);
     window.addEventListener('focus', onFocus);
     return () => {

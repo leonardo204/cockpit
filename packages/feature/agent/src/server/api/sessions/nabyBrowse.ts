@@ -142,8 +142,8 @@ export interface NabySessionInfo {
 /** Build one session card from its ref, reading the transcript from the store's
  *  messages table (never a `.jsonl`). */
 export function buildSessionInfo(ref: SessionRef): NabySessionInfo {
-  const messages = getStore().getMessages(ref.sessionId);
-  const texts = userTexts(messages);
+  // User rows only: a card needs what the user typed, never the transcript.
+  const texts = userTexts(getStore().getUserMessages(ref.sessionId));
   const title = sessionDisplayTitle(ref, texts);
   const { firstMessages, lastMessages } = sampleMessages(texts);
   return {

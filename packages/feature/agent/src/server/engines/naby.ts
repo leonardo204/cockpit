@@ -929,7 +929,7 @@ export function createNabySpec(deps: NabyEngineDeps = {}): EngineSpec {
         // new chat mints it; so does a fast-growth session), and that first turn
         // is still the session's start for the org hooks and the start-of-session
         // notices. Read before this turn appends anything.
-        const startsSession = !ctx.sessionId || store.getMessages(sessionId).length === 0;
+        const startsSession = !ctx.sessionId || store.countMessages(sessionId) === 0;
 
         /**
          * THE TURN MEASURING ITSELF — one clock reading, spent in two places.
@@ -1904,7 +1904,9 @@ export function createNabySpec(deps: NabyEngineDeps = {}): EngineSpec {
         // turn in a project builds file tools.
         const attachedRootsForTurn = (): string[] => {
           try {
-            const rows = sessionId ? store.getMessages(sessionId) : [];
+            // User rows only — the attached paths live there (and a long
+            // session's full transcript is tens of MB).
+            const rows = sessionId ? store.getUserMessages(sessionId) : [];
             const texts = rows.flatMap((r) => (r.role === 'user' && typeof r.content === 'string' ? [r.content] : []));
             return attachedReadRoots([...texts, ctx.prompt ?? '']);
           } catch {
@@ -2551,7 +2553,7 @@ export function createNabySpec(deps: NabyEngineDeps = {}): EngineSpec {
               (() => {
                 try {
                   // This turn's own message is stored by runTurn, after this point.
-                  return store.getMessages(sessionId).filter((m) => isUserAuthored(m)).length + 1;
+                  return store.getUserMessages(sessionId).filter((m) => isUserAuthored(m)).length + 1;
                 } catch {
                   return 1;
                 }
