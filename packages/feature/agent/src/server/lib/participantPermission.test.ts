@@ -20,7 +20,10 @@ import {
   participantApprovalReachable,
   participantMayBeOffered,
   participantMayUseTool,
+  participantSubagentRefusal,
   PARTICIPANT_EXCLUDED_TOOLS,
+  PARTICIPANT_MAX_SUBAGENTS,
+  PARTICIPANT_SUBAGENT_NOTE,
 } from './participantTurn';
 import { composeDraft, draftInputWithEdits, draftResultText, parseDraftToolInput } from './participantDraft';
 import { putParticipant } from './participants';
@@ -93,6 +96,30 @@ describe('participantMayBeOffered — out-of-level tools are offered so they can
   it('everything but naby’s own tools', () => {
     for (const t of ['read_file', 'run_command', 'Bash', 'jira__create', 'brand_new_tool']) expect(participantMayBeOffered(t)).toBe(true);
     for (const t of PARTICIPANT_EXCLUDED_TOOLS) expect(participantMayBeOffered(t)).toBe(false);
+  });
+});
+
+describe('participant subagents (§8.9, 2026-12-09)', () => {
+  it('Agent and Task are offered; naby_delegate stays naby’s', () => {
+    expect(participantMayBeOffered('Agent')).toBe(true);
+    expect(participantMayBeOffered('Task')).toBe(true);
+    expect(participantMayBeOffered('naby_delegate')).toBe(false);
+  });
+
+  it('foreground launches pass until the per-speech cap; background never does', () => {
+    expect(participantSubagentRefusal('Agent', { prompt: 'x' }, 0)).toBeUndefined();
+    expect(participantSubagentRefusal('Task', { prompt: 'x' }, PARTICIPANT_MAX_SUBAGENTS - 1)).toBeUndefined();
+    expect(participantSubagentRefusal('Agent', { prompt: 'x' }, PARTICIPANT_MAX_SUBAGENTS)).toMatch(/at most/);
+    expect(participantSubagentRefusal('Agent', { prompt: 'x', run_in_background: true }, 0)).toMatch(/same message run in parallel/);
+  });
+
+  it('other tools are not its business', () => {
+    expect(participantSubagentRefusal('Bash', { run_in_background: true }, 99)).toBeUndefined();
+  });
+
+  it('the prompt note names the cap and the parallel form', () => {
+    expect(PARTICIPANT_SUBAGENT_NOTE).toContain(String(PARTICIPANT_MAX_SUBAGENTS));
+    expect(PARTICIPANT_SUBAGENT_NOTE).toMatch(/SAME message/);
   });
 });
 

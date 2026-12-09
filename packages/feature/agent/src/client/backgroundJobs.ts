@@ -100,7 +100,18 @@ export const MAX_COMMAND_CHARS = 120;
  * persisted, lifecycle events are not.
  */
 export function isBackgroundLaunch(call: ToolCallInfo | undefined): boolean {
-  return call?.input?.run_in_background === true;
+  return call?.input?.run_in_background === true && !wasRefused(call);
+}
+
+/**
+ * A call naby's gate REFUSED never started anything. The gate runs as the
+ * backend's PreToolUse hook, so a refusal comes back as the call's result in
+ * the backend's fixed form `PreToolUse:<tool> hook error: <reason>`. Without
+ * this a refused background launch was drawn as a job whose outcome "was not
+ * recorded" — there was no job.
+ */
+export function wasRefused(call: ToolCallInfo | undefined): boolean {
+  return typeof call?.result === 'string' && /^PreToolUse:\S+ hook error:/.test(call.result);
 }
 
 /** The naby tool that starts a job naby itself owns and can report on. */

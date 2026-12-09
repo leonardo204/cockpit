@@ -85,6 +85,32 @@
  * the list is as long as this file lets it be.
  */
 export const RELEASE_NOTES_MARKDOWN = `
+## 1.49.4 — 2026-12-09
+
+### en
+
+Conversation participants can now split their work across subagents and run them in parallel.
+
+**New**
+
+- **Participants can use subagents.** A participant such as @aside can hand independent pieces of its work, like reading several documents, to subagents that run at the same time, then answer with the combined result. Subagents use the same tools and permissions as the participant, at most 6 per answer.
+
+**Fixed**
+
+- **A refused call no longer looks like a background job.** A call that never ran showed as "Background job · status was not recorded"; it now shows as an ordinary refused call.
+
+### ko
+
+대화 참가자도 서브에이전트로 일을 나눠 동시에 처리할 수 있어요.
+
+**새로 생긴 것**
+
+- **참가자도 서브에이전트를 써요.** @aside 같은 참가자가 여러 문서 읽기처럼 서로 독립된 일을 서브에이전트에게 나눠 동시에 돌리고, 결과를 모아 답해요. 서브에이전트는 참가자와 같은 도구와 권한을 쓰고, 답 하나에 6개까지 띄울 수 있어요.
+
+**고친 것**
+
+- **거부된 호출이 백그라운드 작업처럼 보이지 않아요.** 실행되지도 않은 호출이 "백그라운드 작업 · 상태가 기록되지 않았습니다"로 보였어요. 이제 일반 도구 호출(거부됨)로 보여요.
+
 ## 1.49.3 — 2026-12-09
 
 ### en

@@ -33,11 +33,16 @@ import type { RoundAgent } from '../engines/participantRound';
 /**
  * Tools a participant NEVER gets, whatever its `toolRefs` say. They are naby's:
  * learning about the user (`naby_remember`), its own trust ledger
- * (`naby_checkin`), and delegation (`naby_delegate`, and the Agent SDK's
- * `Task`/`Agent`) — a participant does not hand work on (§8.9). Proposing an MCP
- * server (`naby_add_mcp`) changes the user's setup, which is naby's call too, and
- * so does drafting a participant (`naby_participant_draft`, §8.12 — a participant
- * never creates or edits another).
+ * (`naby_checkin`), and naby's delegation contract (`naby_delegate`). Proposing
+ * an MCP server (`naby_add_mcp`) changes the user's setup, which is naby's call
+ * too, and so does drafting a participant (`naby_participant_draft`, §8.12 — a
+ * participant never creates or edits another).
+ *
+ * The Agent SDK's own `Task`/`Agent` are NOT here since 2026-12-09 (§8.9, user
+ * decision): a participant may split its own work across subagents and run them
+ * in parallel. Each subagent's tool calls go through the participant's gate, so
+ * its level and the user's rules still apply; `participantSubagentRefusal` keeps
+ * the speech bounded.
  */
 export const PARTICIPANT_EXCLUDED_TOOLS: ReadonlySet<string> = new Set([
   'naby_remember',
@@ -51,9 +56,55 @@ export const PARTICIPANT_EXCLUDED_TOOLS: ReadonlySet<string> = new Set([
   // So is looking into other projects (cross-project-context R16).
   'naby_list_projects',
   'naby_read_project',
-  'Task',
-  'Agent',
 ]);
+
+/** At most this many subagents per participant speech (§8.9). */
+export const PARTICIPANT_MAX_SUBAGENTS = 6;
+
+const SUBAGENT_TOOLS: ReadonlySet<string> = new Set(['Task', 'Agent']);
+
+/** Is `toolName` (bare) the Agent SDK's subagent launcher? */
+export function isSubagentTool(toolName: string): boolean {
+  return SUBAGENT_TOOLS.has(toolName);
+}
+
+/**
+ * Why this subagent launch is refused, or undefined to let it through to the
+ * participant's ordinary gate (§8.9).
+ *
+ *   * BACKGROUND IS REFUSED. A speech has to end so the round can go on; a
+ *     backgrounded subagent would outlive it and report to nobody. Several
+ *     foreground calls in ONE message already run in parallel, and the refusal
+ *     says so, because a refusal that names the alternative gets followed.
+ *   * AT MOST `PARTICIPANT_MAX_SUBAGENTS` PER SPEECH, counting the ones already
+ *     let through (`launched`).
+ */
+export function participantSubagentRefusal(toolName: string, input: unknown, launched: number): string | undefined {
+  if (!isSubagentTool(toolName)) return undefined;
+  if (typeof input === 'object' && input !== null && (input as { run_in_background?: unknown }).run_in_background === true) {
+    return (
+      'Background subagents are not available to a participant: your speech must finish so the ' +
+      'conversation can continue. Call the Agent tool without run_in_background instead — several ' +
+      'Agent calls in the same message run in parallel and all report back before you answer.'
+    );
+  }
+  if (launched >= PARTICIPANT_MAX_SUBAGENTS) {
+    return (
+      `A participant may start at most ${PARTICIPANT_MAX_SUBAGENTS} subagents in one speech, and this one ` +
+      'already has. Finish the remaining work yourself, or say what is left in your answer.'
+    );
+  }
+  return undefined;
+}
+
+/**
+ * The system-prompt note that tells a participant it may use subagents, and how.
+ * Only for a speech that actually runs on the Agent SDK (dev-claude, not agy).
+ */
+export const PARTICIPANT_SUBAGENT_NOTE = [
+  '## Subagents',
+  `You may use the Agent tool to split independent pieces of your work (for example, reading several sources) across subagents. Put several Agent calls in the SAME message and they run in parallel. Do not set run_in_background; at most ${PARTICIPANT_MAX_SUBAGENTS} subagents per speech. Give each one a self-contained task and ask for a concise result; you still write the answer yourself. Each subagent uses the same tools and permissions as you.`,
+].join('\n');
 
 /**
  * May a participant's speech be OFFERED `toolName` at all? Every tool but naby's

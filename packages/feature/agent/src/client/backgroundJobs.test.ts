@@ -51,6 +51,15 @@ describe('isBackgroundLaunch — the flag, not the tool name', () => {
     );
     expect(isBackgroundLaunch(undefined)).toBe(false);
   });
+
+  it('a launch the gate refused started nothing, so it is not a job', () => {
+    const refused = call('t3', 'Agent', { prompt: 'x', run_in_background: true }, {
+      result: "PreToolUse:Agent hook error: participant @aside cannot use naby's own tools",
+    });
+    expect(isBackgroundLaunch(refused)).toBe(false);
+    expect(partitionBackgroundJobs([refused], [], { turnEnded: true }).jobs).toEqual([]);
+    expect(isBackgroundLaunch(launch('t4', 'sleep 1', { result: 'Command running in background with ID: b1' }))).toBe(true);
+  });
 });
 
 describe('formatJobCommand — one line, whatever was run', () => {

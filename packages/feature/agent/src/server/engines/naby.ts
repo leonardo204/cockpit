@@ -320,6 +320,9 @@ import {
 import {
   participantApprovalReachable,
   participantMayBeOffered,
+  participantSubagentRefusal,
+  isSubagentTool,
+  PARTICIPANT_SUBAGENT_NOTE,
   participantMayUseTool,
   recentForRoute,
   readParticipantProfile,
@@ -4480,6 +4483,7 @@ export function createNabySpec(deps: NabyEngineDeps = {}): EngineSpec {
               //   "ask me every time" on      or hook prompt for the same call
               //                               counts. Nobody to ask (no card, no
               //                               Telegram escalation) → refused.
+              let subagentsLaunched = 0;
               const participantGate: Gate = async (call) => {
                 const bare = normalizeToolName(call.toolName);
                 if (!participantMayBeOffered(bare)) {
@@ -4490,6 +4494,15 @@ export function createNabySpec(deps: NabyEngineDeps = {}): EngineSpec {
                     refusal: 'capability',
                   };
                 }
+                // §8.9 (2026-12-09): subagents yes — foreground, and a bounded
+                // number per speech. The count is taken here, on the way in, so a
+                // parallel batch cannot slip past it.
+                const subagentRefusal = participantSubagentRefusal(bare, call.input, subagentsLaunched);
+                if (subagentRefusal) {
+                  console.log(`[engine:naby] gate: ${call.toolName} (${call.toolCallId}) → deny (subagent limit, @${agent.name})`);
+                  return { behavior: 'deny', reason: subagentRefusal, refusal: 'capability' };
+                }
+                if (isSubagentTool(bare)) subagentsLaunched += 1;
                 if (planOnly) {
                   const d = await floor(call);
                   if (d.behavior === 'deny') return d;
@@ -4564,6 +4577,8 @@ export function createNabySpec(deps: NabyEngineDeps = {}): EngineSpec {
                 // How to use the Aside tools, when this speech is offered them
                 // (lib/asideUsage.ts, 2026-11-27).
                 participantRunnerOf(profile) ? '' : asideUsageNote(pSchemas.map((t) => t.name)),
+                // Subagents exist only where the Agent SDK runs the speech.
+                engineId === 'dev-claude' && !participantRunnerOf(profile) ? PARTICIPANT_SUBAGENT_NOTE : '',
               ]
                 .filter(Boolean)
                 .join('\n\n');
