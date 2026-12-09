@@ -85,6 +85,24 @@
  * the list is as long as this file lets it be.
  */
 export const RELEASE_NOTES_MARKDOWN = `
+## 1.49.3 — 2026-12-09
+
+### en
+
+naby no longer freezes for a few seconds each time you send a message.
+
+**Fixed**
+
+- **Sending a message no longer freezes the window.** Before every turn, naby picks which memories to bring along and sets aside near-duplicates. That step compared every memory with every other one, so the more naby remembered, the longer the window froze: about 5 seconds with 2,000 memories. It now finishes in a few hundredths of a second and picks exactly the same memories.
+
+### ko
+
+메시지를 보낼 때마다 나비가 몇 초씩 멈추던 문제를 고쳤어요.
+
+**고친 것**
+
+- **메시지를 보내도 창이 멈추지 않아요.** 나비는 매 턴마다 함께 쓸 기억을 고르면서 거의 같은 기억은 뒤로 미뤄요. 이때 모든 기억을 서로 하나하나 비교하고 있어서, 기억이 많을수록 창이 오래 멈췄어요(기억 2,000개에서 약 5초). 이제 0.1초도 안 걸리고, 고르는 기억은 전과 똑같아요.
+
 ## 1.49.2 — 2026-12-08
 
 ### en
