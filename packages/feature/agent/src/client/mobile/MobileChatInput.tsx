@@ -1,16 +1,24 @@
 'use client';
 
-import { useState, useCallback, useRef, useLayoutEffect, type KeyboardEvent } from 'react';
+import { useState, useCallback, useEffect, useMemo, useRef, useLayoutEffect, type KeyboardEvent } from 'react';
 import { Send, Square } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { EMPTY_DRAFT, type DraftSnapshot } from '../draftSync';
 import { useSessionDraft } from '../useSessionDraft';
+import { useSpeechInput } from '../speech/useSpeechInput';
+import { SpeechControls } from '../speech/SpeechControls';
+import { DEFAULT_ENDPOINT, joinTranscript } from '../speech/speechEndpoint';
+import { useSpeechSettings } from '../speech/speechSettings';
+import { isDictatedDraft, markDictatedDraft } from '../speech/dictatedDraft';
 
 // Minimal touch-friendly composer for the mobile chat (/m).
-// Text + send + stop only — no image paste, no slash menu, no desktop toolbar.
+// Text + voice + send + stop only — no image paste, no slash menu, no desktop
+// toolbar. Voice input (specs/speech-input.md §3.6) works here through the
+// browser bridge: a phone over Tailscale records, the office PC transcribes.
 // Slash text (e.g. skill commands) is sent verbatim and handled by the agent.
 interface MobileChatInputProps {
-  onSend: (content: string) => void;
+  /** `meta.speech`: the text holds dictation — correct it before sending (§5). */
+  onSend: (content: string, meta?: { speech?: boolean }) => void;
   onStop: () => void;
   // True while a run is active (this session is streaming or running elsewhere).
   isRunning: boolean;
@@ -49,15 +57,63 @@ export function MobileChatInput({ onSend, onStop, isRunning, disabled, draftSess
     el.style.height = `${Math.min(el.scrollHeight, 140)}px`;
   }, [input]);
 
+  // -- voice input --------------------------------------------------------
+  const dictatedRef = useRef(false);
+  const hadTextRef = useRef(false);
+  useEffect(() => {
+    const hasText = !!input.trim();
+    const hadText = hadTextRef.current;
+    hadTextRef.current = hasText;
+    if (!hasText) {
+      dictatedRef.current = false;
+      if (hadText) markDictatedDraft(draftSessionId, false);
+    } else if (!dictatedRef.current && isDictatedDraft(draftSessionId)) {
+      dictatedRef.current = true;
+    }
+  }, [input, draftSessionId]);
+  const baseRef = useRef('');
+  const sendAfterRef = useRef(false);
+  const [pendingSend, setPendingSend] = useState(false);
+  const { settings: speechSettings } = useSpeechSettings();
+  const autoSendRef = useRef(speechSettings.autoSend);
+  autoSendRef.current = speechSettings.autoSend;
+  const onSpeechFinal = useCallback(
+    (text: string) => {
+      const next = joinTranscript(baseRef.current, text);
+      if (text.trim()) {
+        dictatedRef.current = true;
+        markDictatedDraft(draftSessionId, true);
+      }
+      setInput(next);
+      if ((autoSendRef.current || sendAfterRef.current) && text.trim()) setPendingSend(true);
+      sendAfterRef.current = false;
+    },
+    [draftSessionId],
+  );
+  const speechEndpoint = useMemo(() => ({ ...DEFAULT_ENDPOINT, silenceMs: speechSettings.silenceMs }), [speechSettings.silenceMs]);
+  const speech = useSpeechInput({ onFinal: onSpeechFinal, endpoint: speechEndpoint, deviceId: speechSettings.micDeviceId });
+  const speechLive = speech.phase !== 'idle';
+  useEffect(() => {
+    if (speech.phase === 'starting') baseRef.current = input;
+  }, [speech.phase]);
+
   const submit = useCallback(() => {
     const content = input.trim();
     if (!content || disabled) return;
-    onSend(content);
+    const meta = dictatedRef.current ? { speech: true } : undefined;
+    dictatedRef.current = false;
+    onSend(content, meta);
     // R13: the text went out. Files the phone cannot send stay in the draft
     // for the screen that attached them (R17).
     markSent({ text: '', files: keptFiles });
     setInput('');
   }, [input, disabled, onSend, markSent, keptFiles]);
+
+  useEffect(() => {
+    if (!pendingSend) return;
+    setPendingSend(false);
+    submit();
+  }, [pendingSend, submit]);
 
   // Mobile-first: plain Enter inserts a newline (the soft-keyboard return key
   // must NOT send), sending is the explicit button. Cmd/Ctrl+Enter stays as a
@@ -73,13 +129,16 @@ export function MobileChatInput({ onSend, onStop, isRunning, disabled, draftSess
     <div className="flex items-end gap-2 border-t border-border bg-card px-3 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
       <textarea
         ref={textareaRef}
-        value={input}
+        // While recording, the draft shows what is being transcribed (read-only).
+        value={speechLive ? joinTranscript(baseRef.current, speech.committed + speech.tentative) : input}
+        readOnly={speechLive}
         onChange={(e) => setInput(e.target.value)}
         onKeyDown={handleKeyDown}
         rows={1}
         placeholder={t('mobile.messagePlaceholder')}
         className="min-w-0 flex-1 resize-none rounded-2xl border border-border bg-background px-4 py-2.5 text-base leading-snug outline-none focus:border-brand"
       />
+      <SpeechControls speech={speech} disabled={false} enabled={speechSettings.enabled} />
       {isRunning ? (
         <button
           type="button"
@@ -92,8 +151,16 @@ export function MobileChatInput({ onSend, onStop, isRunning, disabled, draftSess
       ) : (
         <button
           type="button"
-          onClick={submit}
-          disabled={disabled || !input.trim()}
+          onClick={() => {
+            // Recording: stop, then send what was said.
+            if (speech.phase === 'recording') {
+              sendAfterRef.current = true;
+              void speech.stop('manual');
+              return;
+            }
+            submit();
+          }}
+          disabled={disabled || (speech.phase !== 'recording' && !input.trim())}
           aria-label={t('mobile.send')}
           className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full bg-brand text-white active:scale-95 disabled:opacity-40"
         >

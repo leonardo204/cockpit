@@ -3541,7 +3541,8 @@
       "micDenied": "Microphone access is off. Allow Naby in System Settings › Privacy & Security › Microphone.",
       "noDevice": "No microphone is available.",
       "start": "Could not start voice input: {{message}}",
-      "engine": "Could not load the speech engine. On Windows, install the Microsoft Visual C++ Redistributable (2015–2022, 14.40 or newer) and try again."
+      "engine": "Could not load the speech engine. On Windows, install the Microsoft Visual C++ Redistributable (2015–2022, 14.40 or newer) and try again.",
+      "micDeniedBrowser": "The browser blocked the microphone. Allow it in the address bar's site settings, then try again."
     },
     "notice": {
       "correcting": "Correcting voice input…",
@@ -3573,7 +3574,8 @@
       "autoSend": "Send when the recording ends",
       "autoSendHint": "Off: the text waits in the message box for you to check and send.",
       "correction": "Correct with Haiku before sending",
-      "correctionHint": "Needs an Anthropic key or a Claude sign-in. Off: dictated text is sent as transcribed."
+      "correctionHint": "Needs an Anthropic key or a Claude sign-in. Off: dictated text is sent as transcribed.",
+      "unavailable": "Voice input is not available here. It works in the desktop app or over an https address (remote access)."
     },
     "glossary": {
       "title": "Correction glossary",

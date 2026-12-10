@@ -12,6 +12,7 @@
  *   /ws/global-state   — cross-project session list push (sidebar / recents)
  *   /ws/session-stream — live tail of an in-flight chat run
  *   /ws/fs-watch       — per-project filesystem changes for the file browser
+ *   /ws/speech         — voice input from a browser (speech-input §3.6)
  *
  * /ws/fs-watch is a NEW, narrower channel, not the deleted /ws/watch restored:
  * it carries only "these directories changed" for one project — no git status,
@@ -27,6 +28,7 @@ import { parse } from 'url';
 import { runGlobalStateHandler } from './effect/globalStateHandler';
 import { runSessionStreamHandler } from './effect/sessionStreamHandler';
 import { runFileWatchHandler } from './effect/fileWatchHandler';
+import { runSpeechSocket } from './speechSocket';
 // globalStateClients + broadcastToGlobalState live in a side-effect-free module so API
 // routes can broadcast without importing this server.
 import { globalStateClients, broadcastToGlobalState } from './globalStateBroadcast';
@@ -48,7 +50,7 @@ const g_ws = globalThis as unknown as {
   __cockpitWss?: WebSocketServer;
 };
 
-const WS_ROUTES: readonly string[] = ['/ws/global-state', '/ws/session-stream', '/ws/fs-watch'];
+const WS_ROUTES: readonly string[] = ['/ws/global-state', '/ws/session-stream', '/ws/fs-watch', '/ws/speech'];
 
 const wss: WebSocketServer = g_ws.__cockpitWss ?? (() => {
   const server = new WebSocketServer({ noServer: true });
@@ -71,6 +73,9 @@ const wss: WebSocketServer = g_ws.__cockpitWss ?? (() => {
       // resolveWatchRoot: absolute, an existing directory, and a project the
       // app actually has open.
       runFileWatchHandler(ws, (query.cwd as string) ?? '');
+    } else if (pathname === '/ws/speech') {
+      // Voice input from a browser (specs/speech-input.md §3.6).
+      runSpeechSocket(ws);
     }
   });
 

@@ -17,26 +17,16 @@
  */
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { desktopBridge } from '@cockpit/shared-utils'
 import { toast } from '@cockpit/shared-ui'
 import { useSpeechSettings, type GlossaryRow } from './speechSettings'
-import type { SpeechStatus } from './useSpeechInput'
-
-type Result<T> = { ok: true; value: T } | { ok: false; error: { message: string } }
-type ModelBridge = {
-  status(): Promise<Result<SpeechStatus>>
-  download(): Promise<Result<SpeechStatus>>
-  cancelDownload(): Promise<Result<null>>
-  deleteModel(): Promise<Result<SpeechStatus>>
-  onEvent(fn: (e: unknown) => void): () => void
-}
+import { getSpeechBridge, type SpeechStatus } from './speechBridge'
 
 const SELECT = 'text-xs px-2 py-1 rounded border border-border bg-background text-foreground'
 const INPUT = 'text-xs px-2 py-1 rounded border border-border bg-background text-foreground min-w-0'
 const BUTTON = 'text-xs px-2.5 py-1 rounded border border-border hover:bg-accent disabled:opacity-40'
 
 function useModelStatus() {
-  const bridge = useMemo(() => desktopBridge<{ speech?: ModelBridge }>()?.speech, [])
+  const bridge = useMemo(() => getSpeechBridge(), [])
   const [status, setStatus] = useState<SpeechStatus | undefined>()
   useEffect(() => {
     if (!bridge) return
@@ -106,7 +96,7 @@ export function SpeechSettingsPanel() {
   const mics = useMicrophones()
 
   const modelLine = !bridge
-    ? t('speech.settings.desktopOnly', { defaultValue: 'Voice input works in the desktop app only.' })
+    ? t('speech.settings.unavailable', { defaultValue: 'Voice input is not available here (it needs the desktop app, or a secure https address).' })
     : !status
       ? '…'
       : status.model === 'ready'

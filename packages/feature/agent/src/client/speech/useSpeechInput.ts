@@ -18,8 +18,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from '@cockpit/shared-ui'
-import { desktopBridge } from '@cockpit/shared-utils'
-import { startCapture, MicUnavailableError, CAPTURE_BLOCK, CAPTURE_SAMPLE_RATE, type CaptureHandle } from './pcmCapture'
+import { getSpeechBridge, type SpeechStatus } from './speechBridge'
+import { isDesktopApp } from '@cockpit/shared-utils'
+import { createCaptureContext, startCapture, MicUnavailableError, CAPTURE_BLOCK, CAPTURE_SAMPLE_RATE, type CaptureHandle } from './pcmCapture'
 import {
   DEFAULT_ENDPOINT,
   INITIAL_ENDPOINT,
@@ -31,35 +32,12 @@ import {
   type EndpointState,
 } from './speechEndpoint'
 
-type Result<T> = { ok: true; value: T } | { ok: false; error: { code: string; message: string } }
-
-export type SpeechModelState = 'ready' | 'missing' | 'corrupt' | 'downloading'
-
-export type SpeechStatus = {
-  model: SpeechModelState
-  download?: { received: number; total: number }
-  modelBytes: number
-  mic: string
-}
+export type { SpeechModelState, SpeechStatus } from './speechBridge'
 
 type SpeechEvent =
   | { kind: 'status'; status: SpeechStatus }
   | { kind: 'text'; id: string; committed: string; tentative: string }
   | { kind: 'error'; id: string; reason: string; message: string }
-
-/** The subset of the preload bridge this hook uses (electron/preload.ts `speech`). */
-type SpeechBridge = {
-  status(): Promise<Result<SpeechStatus>>
-  ensureMic(): Promise<Result<{ mic: string }>>
-  prewarm(): Promise<Result<null>>
-  download(): Promise<Result<SpeechStatus>>
-  cancelDownload(): Promise<Result<null>>
-  start(opts?: { language?: string; vocabulary?: string[] }): Promise<Result<{ id: string }>>
-  feed(id: string, pcm: Float32Array): void
-  finish(id: string): Promise<Result<{ text: string }>>
-  cancel(id: string): Promise<Result<null>>
-  onEvent(fn: (e: unknown) => void): () => void
-}
 
 export type SpeechPhase = 'idle' | 'starting' | 'recording' | 'finishing'
 export type FinishReason = EndReason | 'manual'
@@ -74,7 +52,7 @@ export function useSpeechInput(opts: {
   deviceId?: string
 }) {
   const { t } = useTranslation()
-  const bridge = useMemo(() => desktopBridge<{ speech?: SpeechBridge }>()?.speech, [])
+  const bridge = useMemo(() => getSpeechBridge(), [])
   const [status, setStatus] = useState<SpeechStatus | undefined>()
   const [phase, setPhase] = useState<SpeechPhase>('idle')
   const [committed, setCommitted] = useState('')
@@ -200,18 +178,31 @@ export function useSpeechInput(opts: {
 
   const start = useCallback(async () => {
     if (!bridge || phaseRef.current !== 'idle' || status?.model !== 'ready') return
+    // Before any await: iOS Safari starts an AudioContext only inside the tap.
+    const context = createCaptureContext()
+    const dropContext = () => void context?.close().catch(() => {})
     setPhaseBoth('starting')
     try {
       const mic = await bridge.ensureMic()
       if (mic.ok && (mic.value.mic === 'denied' || mic.value.mic === 'restricted')) {
+        dropContext()
         toast(t('speech.error.micDenied', { defaultValue: 'Microphone access is off. Allow Naby in System Settings › Privacy & Security › Microphone.' }), 'error')
         reset()
+        return
+      }
+      if ((phaseRef.current as SpeechPhase) !== 'starting') {
+        // Cancelled while the permission was being asked.
+        dropContext()
         return
       }
       // The microphone opens FIRST, the engine second: what is said while the
       // model loads is buffered (onBlock) rather than lost.
       pendingRef.current = []
-      captureRef.current = await startCapture({ onBlock, ...(deviceIdRef.current ? { deviceId: deviceIdRef.current } : {}) })
+      captureRef.current = await startCapture({
+        onBlock,
+        ...(context ? { context } : {}),
+        ...(deviceIdRef.current ? { deviceId: deviceIdRef.current } : {}),
+      })
       if ((phaseRef.current as SpeechPhase) !== 'starting') {
         captureRef.current?.stop()
         return
@@ -229,6 +220,8 @@ export function useSpeechInput(opts: {
       for (const block of held) bridge.feed(opened.value.id, block)
       setPhaseBoth('recording')
     } catch (e) {
+      // startCapture closes the context itself once it owns it; before that, we do.
+      if (!captureRef.current) dropContext()
       const id = idRef.current
       if (id) void bridge.cancel(id)
       // The engine's native library would not load (SpeechEngineUnavailableError
@@ -237,7 +230,9 @@ export function useSpeechInput(opts: {
       const nativeMissing = /native library could not be loaded/.test((e as Error).message ?? '')
       const key =
         e instanceof MicUnavailableError && e.reason === 'denied'
-          ? 'speech.error.micDenied'
+          ? isDesktopApp()
+            ? 'speech.error.micDenied'
+            : 'speech.error.micDeniedBrowser'
           : e instanceof MicUnavailableError && e.reason === 'no-device'
             ? 'speech.error.noDevice'
             : nativeMissing

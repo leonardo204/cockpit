@@ -10,6 +10,8 @@ import { useChatStream } from '../useChatStream';
 import { useLiveStream } from '../useLiveStream';
 import { MessageList, type MessageListHandle } from '../MessageList';
 import { MobileChatInput } from './MobileChatInput';
+import { requestSpeechCorrection } from '../speech/speechCorrection';
+import { SpeechPendingBubble } from '../speech/SpeechNotice';
 import { ToolApprovalPrompt } from '../ToolApprovalPrompt';
 import { useMobileMarkRead } from './mobileRead';
 import {
@@ -171,9 +173,22 @@ export function MobileChat({ cwd, initialSessionId, initialTitle, onBack, isActi
   // (device-handoff R20, R22): on open and when a watched run ends.
   useMobileMarkRead(cwd, { isActive, running: isRunning, sessionId: liveSessionId });
 
-  const onSend = useCallback((content: string) => {
-    handleSend(content);
-  }, [handleSend]);
+  // A dictated message is corrected by Haiku first (specs/speech-input.md §5),
+  // with the same pending bubble and notice as the desktop chat.
+  const [speechPending, setSpeechPending] = useState<string | null>(null);
+  const onSend = useCallback(async (content: string, meta?: { speech?: boolean }) => {
+    if (!meta?.speech) {
+      handleSend(content);
+      return;
+    }
+    setSpeechPending(content);
+    try {
+      const r = await requestSpeechCorrection(content, { sessionId: liveSessionId, cwd });
+      handleSend(r.text, undefined, { speech: { raw: content, status: r.status } });
+    } finally {
+      setSpeechPending(null);
+    }
+  }, [handleSend, liveSessionId, cwd]);
 
   return (
     <div className="flex h-[100dvh] flex-col bg-card">
@@ -218,6 +233,8 @@ export function MobileChat({ cwd, initialSessionId, initialTitle, onBack, isActi
           phone away from the desk is exactly where a turn must not sit stuck
           on an approval. Same self-contained prompt as the desktop chat. */}
       <ToolApprovalPrompt sessionId={liveSessionId ?? undefined} cwd={cwd} />
+
+      {speechPending !== null && <SpeechPendingBubble raw={speechPending} />}
 
       {/* Composer */}
       <MobileChatInput
