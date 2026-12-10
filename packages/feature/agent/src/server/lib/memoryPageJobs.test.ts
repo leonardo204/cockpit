@@ -69,6 +69,29 @@ describe('filing job', () => {
     expect(again).toHaveLength(0);
   });
 
+  it('asks the provider the user picked, not the first stored key (Claude subscription → dev-claude)', async () => {
+    // 2026-12-10 field case: a Claude-subscription user with an old Azure
+    // profile had every filing and journal call sent to Azure (ENOTFOUND).
+    migrateMemoryToPages(getStore(), { force: true });
+    fact({ value: 'Prefers tables over lists' });
+    const s = getStore();
+    const before = s.getSetting('engine.preference');
+    s.setSetting('engine.preference', 'dev-claude');
+    const targets: unknown[] = [];
+    const recording: MemoryModelPort = {
+      async call(target) {
+        targets.push(target);
+        return { text: '{}', label: 'fake' };
+      },
+    };
+    try {
+      await MEMORY_JOB_EXECUTORS.filing!(ctx(recording));
+    } finally {
+      s.setSetting('engine.preference', before ?? '');
+    }
+    expect(targets).toEqual([{ kind: 'judge', providerId: 'dev-claude' }]);
+  });
+
   it('with filing switched off it does not call the model', async () => {
     migrateMemoryToPages(getStore(), { force: true });
     fact();

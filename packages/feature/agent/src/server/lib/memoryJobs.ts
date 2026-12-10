@@ -76,6 +76,7 @@ import {
   resolveJudgeBackend,
   runReflectionSweep,
   REFLECTION_JUDGE_TIMEOUT_MS,
+  selectedJudgeProviderId,
   type ReflectionStore,
 } from './reflection';
 import { readAppLanguage } from './appLanguage';
@@ -357,7 +358,16 @@ const filingJob: MemoryJobExecutor = async ({ store: workStore, port }): Promise
     groups.set(k, g);
   }
   const system = filingPrompt({ taxonomy: readTaxonomy(store, language).text, language, groups: [...groups.values()] });
-  const answer = await port.call({ kind: 'judge' }, { system, user: 'File these facts. Reply with the JSON only.' }, MEMORY_PAGES_CALL_TIMEOUT_MS);
+  // On the provider the user picked — the same rule as the reflection judge.
+  // A bare `{ kind: 'judge' }` resolved the FIRST stored key, so a Claude
+  // subscription user with an old Azure profile had every filing sent to Azure
+  // (ENOTFOUND in the field, 2026-12-10).
+  const providerId = selectedJudgeProviderId(store);
+  const answer = await port.call(
+    { kind: 'judge', ...(providerId ? { providerId } : {}) },
+    { system, user: 'File these facts. Reply with the JSON only.' },
+    MEMORY_PAGES_CALL_TIMEOUT_MS,
+  );
   const ops = parseFiling(answer.text, { candidates, targets: (scope, scopeKey) => filingTargets(store, scope, scopeKey) });
   const r = applyFiling(store, ops);
   // The cursor moves past everything offered, filed or kept: a fact the model
@@ -383,7 +393,12 @@ const journalJob: MemoryJobExecutor = async ({ store: workStore, port, now }): P
         .listMemoryPages()
         .filter((p) => p.scope === 'user' || (p.scope === 'project' && p.scopeKey === c.cwd));
       const system = journalPrompt({ language, ...(c.cwd ? { projectLabel: names(c.cwd) } : {}), lines, pages });
-      const answer = await port.call({ kind: 'judge' }, { system, user: 'Write the journal entries. Reply with the JSON only.' }, MEMORY_PAGES_CALL_TIMEOUT_MS);
+      const providerId = selectedJudgeProviderId(store); // see the filing job
+      const answer = await port.call(
+        { kind: 'judge', ...(providerId ? { providerId } : {}) },
+        { system, user: 'Write the journal entries. Reply with the JSON only.' },
+        MEMORY_PAGES_CALL_TIMEOUT_MS,
+      );
       for (const e of parseJournal(answer.text, { pageIds: new Set(pages.map((p) => p.id)) })) {
         store.appendMemoryJournal({
           day: localDay(now),
