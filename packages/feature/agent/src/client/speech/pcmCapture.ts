@@ -116,7 +116,10 @@ export async function startCapture(opts: {
     audio: {
       ...(deviceId ? { deviceId: { exact: deviceId } } : {}),
       channelCount: 1,
-      echoCancellation: true,
+      // OFF: dictation plays nothing back, so there is no echo to cancel, and on
+      // iOS asking for it switches the mic into voice-processing mode, whose
+      // warm-up can swallow the first syllables (field report, 2026-12-10).
+      echoCancellation: false,
       noiseSuppression: true,
       autoGainControl: true,
     },

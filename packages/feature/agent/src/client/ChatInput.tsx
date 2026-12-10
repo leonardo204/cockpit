@@ -50,6 +50,7 @@ import { SpeechControls } from './speech/SpeechControls';
 import { DEFAULT_ENDPOINT, joinTranscript } from './speech/speechEndpoint';
 import { useSpeechSettings } from './speech/speechSettings';
 import { isDictatedDraft, markDictatedDraft } from './speech/dictatedDraft';
+import { precorrectSpeech } from './speech/speechCorrection';
 
 // Migrated from src/components/project/ChatInput.tsx.
 
@@ -773,6 +774,9 @@ export const ChatInput = memo(function ChatInput({ onSend, disabled, running, on
       if (text.trim()) {
         dictatedRef.current = true;
         markDictatedDraft(draftSessionIdRef.current, true);
+        // Start the Haiku correction now; it is usually done by the time Send
+        // is pressed (speech-input §5.3). An edited draft simply misses it.
+        if (files.length === 0) precorrectSpeech(next, { sessionId: draftSessionIdRef.current, cwd });
       }
       setInput(next);
       setCaret(next.length);
@@ -790,7 +794,7 @@ export const ChatInput = memo(function ChatInput({ onSend, disabled, running, on
         }
       });
     },
-    [],
+    [files.length, cwd],
   );
   const { settings: speechSettings } = useSpeechSettings();
   const speechEndpoint = useMemo(
@@ -1432,6 +1436,8 @@ export const ChatInput = memo(function ChatInput({ onSend, disabled, running, on
               if (historyOpen) setHistoryOpen(false);
             }}
             onSelect={(e) => setCaret(e.currentTarget.selectionStart ?? 0)}
+            // Load the speech engine while the user is about to type or talk.
+            onFocus={speech.prewarm}
             onKeyDown={handleKeyDown}
             onPaste={handlePaste}
             // SHORTER IN A SMALL HOST, not clipped there. The floor exists so
@@ -1465,9 +1471,11 @@ export const ChatInput = memo(function ChatInput({ onSend, disabled, running, on
                 <span className="opacity-50">{speech.tentative}</span>
                 {!speech.committed && !speech.tentative && (
                   <span className="text-muted-foreground">
-                    {speech.phase === 'starting'
-                      ? t('speech.preparing', { defaultValue: 'Preparing speech recognition… you can start talking now.' })
-                      : t('speech.listening', { defaultValue: 'Listening…' })}
+                    {!speech.micOpen
+                      ? t('speech.openingMic', { defaultValue: 'Opening the microphone…' })
+                      : speech.phase === 'starting'
+                        ? t('speech.preparing', { defaultValue: 'Preparing speech recognition… you can start talking now.' })
+                        : t('speech.listening', { defaultValue: 'Listening…' })}
                   </span>
                 )}
               </p>

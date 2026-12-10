@@ -85,6 +85,46 @@
  * the list is as long as this file lets it be.
  */
 export const RELEASE_NOTES_MARKDOWN = `
+## 1.50.0 — 2026-12-10
+
+### en
+
+Talk to naby. Speech is transcribed on this computer, and Haiku fixes what the recognizer got wrong before your message is sent.
+
+**New**
+
+- **Voice input.** Press the mic beside the send button and speak; the words appear in the message box as you talk. Transcription runs on this computer (a one-time 751 MB model download), and the audio never leaves it. A pause, the stop button or Enter ends the recording; the text waits in the box for you to check and send.
+- **Corrected before sending.** Haiku fixes recognition errors only, such as product names and acronyms written as sounds (콘플루언스 → Confluence, 에스 에스 오 티 → SSOT). Your bubble shows the corrected text, which words changed, and the original. It needs a Claude sign-in or an Anthropic API key; without one, the text is sent as transcribed.
+- **Voice from your phone and browser.** Over remote access (Tailscale) or a browser on this PC, the phone records and this PC transcribes.
+- **Settings → Voice input.** Turn it on or off, manage the model, choose the microphone, set how long a pause ends a recording, send as soon as a recording ends, turn correction on or off, and keep a glossary of names the recognizer gets wrong.
+
+**Improved**
+
+- **Claude Agent SDK 0.3.337.**
+
+**Fixed**
+
+- **Memory filing used a provider you no longer use.** With the Claude subscription as your engine, organizing memory pages and writing the journal could go to the first API-key provider you had ever added, and fail if it was gone. They now use the provider you chose.
+
+### ko
+
+나비에게 말로 시킬 수 있어요. 음성은 이 컴퓨터에서 받아쓰고, 보내기 전에 Haiku가 잘못 알아들은 곳을 고쳐요.
+
+**새로 생긴 것**
+
+- **음성 입력.** 보내기 버튼 옆 마이크를 누르고 말하면, 말하는 대로 입력창에 글자가 나타나요. 받아쓰기는 이 컴퓨터에서 하고(처음 한 번 751MB 모델을 내려받아요), 음성은 밖으로 나가지 않아요. 잠시 말을 멈추거나 멈춤 버튼이나 Enter를 누르면 녹음이 끝나고, 받아쓴 글은 입력창에 남아 확인한 뒤 보내면 돼요.
+- **보내기 전에 교정해요.** Haiku가 인식 오류만 고쳐요. 소리 나는 대로 적힌 제품 이름과 약어(콘플루언스 → Confluence, 에스 에스 오 티 → SSOT) 같은 것들이에요. 말풍선에는 고친 문장과 바뀐 단어, 원문이 함께 보여요. Claude 로그인이나 Anthropic API 키가 있어야 하고, 없으면 받아쓴 그대로 보내요.
+- **휴대폰과 브라우저에서도 말로 입력해요.** 원격 접속(Tailscale)이나 이 PC의 브라우저에서 쓰면, 휴대폰이 녹음하고 이 PC가 받아써요.
+- **설정 → 음성 입력.** 켜고 끄기, 모델 관리, 마이크 선택, 몇 초 조용하면 녹음을 끝낼지, 녹음이 끝나면 바로 보낼지, 교정 켜기, 자주 틀리는 이름을 적어 두는 교정 용어 사전을 정할 수 있어요.
+
+**나아진 것**
+
+- **Claude Agent SDK 0.3.337로 올렸어요.**
+
+**고친 것**
+
+- **기억 정리가 더 쓰지 않는 프로바이더로 가던 문제.** Claude 구독을 엔진으로 쓸 때도, 기억 문서 정리와 일지 작성이 예전에 추가한 첫 번째 API 키 프로바이더로 가서, 그 프로바이더가 없어졌으면 실패했어요. 이제 사용자가 고른 프로바이더를 써요.
+
 ## 1.49.4 — 2026-12-09
 
 ### en

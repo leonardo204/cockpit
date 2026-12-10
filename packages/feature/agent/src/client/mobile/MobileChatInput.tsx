@@ -10,6 +10,7 @@ import { SpeechControls } from '../speech/SpeechControls';
 import { DEFAULT_ENDPOINT, joinTranscript } from '../speech/speechEndpoint';
 import { useSpeechSettings } from '../speech/speechSettings';
 import { isDictatedDraft, markDictatedDraft } from '../speech/dictatedDraft';
+import { precorrectSpeech } from '../speech/speechCorrection';
 
 // Minimal touch-friendly composer for the mobile chat (/m).
 // Text + voice + send + stop only — no image paste, no slash menu, no desktop
@@ -83,6 +84,8 @@ export function MobileChatInput({ onSend, onStop, isRunning, disabled, draftSess
       if (text.trim()) {
         dictatedRef.current = true;
         markDictatedDraft(draftSessionId, true);
+        // Correct in the background now, not after Send (speech-input §5.3).
+        precorrectSpeech(next, { sessionId: draftSessionId });
       }
       setInput(next);
       if ((autoSendRef.current || sendAfterRef.current) && text.trim()) setPendingSend(true);
@@ -93,6 +96,12 @@ export function MobileChatInput({ onSend, onStop, isRunning, disabled, draftSess
   const speechEndpoint = useMemo(() => ({ ...DEFAULT_ENDPOINT, silenceMs: speechSettings.silenceMs }), [speechSettings.silenceMs]);
   const speech = useSpeechInput({ onFinal: onSpeechFinal, endpoint: speechEndpoint, deviceId: speechSettings.micDeviceId });
   const speechLive = speech.phase !== 'idle';
+  // No hover on a phone, so warm the engine when the composer appears (and on
+  // focus): the first recording otherwise waits for the model to load.
+  const prewarmSpeech = speech.prewarm;
+  useEffect(() => {
+    prewarmSpeech();
+  }, [prewarmSpeech, speech.status?.model]);
   useEffect(() => {
     if (speech.phase === 'starting') baseRef.current = input;
   }, [speech.phase]);
@@ -125,14 +134,32 @@ export function MobileChatInput({ onSend, onStop, isRunning, disabled, draftSess
     }
   }, [submit]);
 
+  const speechHint = !speechLive
+    ? null
+    : !speech.micOpen
+      ? t('speech.openingMic', { defaultValue: 'Opening the microphone…' })
+      : speech.phase === 'starting'
+        ? t('speech.preparing', { defaultValue: 'Preparing speech recognition… you can start talking now.' })
+        : speech.phase === 'finishing'
+          ? null
+          : t('speech.listening', { defaultValue: 'Listening…' });
+
   return (
-    <div className="flex items-end gap-2 border-t border-border bg-card px-3 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+    <div className="border-t border-border bg-card">
+    {speechHint && (
+      // Tells the speaker WHEN to start: before the mic is open nothing is heard.
+      <div className="px-4 pt-1.5 text-xs text-muted-foreground" data-testid="speech-mobile-hint">
+        🎤 {speechHint}
+      </div>
+    )}
+    <div className="flex items-end gap-2 px-3 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
       <textarea
         ref={textareaRef}
         // While recording, the draft shows what is being transcribed (read-only).
         value={speechLive ? joinTranscript(baseRef.current, speech.committed + speech.tentative) : input}
         readOnly={speechLive}
         onChange={(e) => setInput(e.target.value)}
+        onFocus={prewarmSpeech}
         onKeyDown={handleKeyDown}
         rows={1}
         placeholder={t('mobile.messagePlaceholder')}
@@ -167,6 +194,7 @@ export function MobileChatInput({ onSend, onStop, isRunning, disabled, draftSess
           <Send className="h-5 w-5" />
         </button>
       )}
+    </div>
     </div>
   );
 }

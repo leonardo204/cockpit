@@ -58,6 +58,9 @@ export function useSpeechInput(opts: {
   const [committed, setCommitted] = useState('')
   const [tentative, setTentative] = useState('')
   const [levels, setLevels] = useState<number[]>(() => Array(WAVE_BARS).fill(0))
+  // True once the microphone is actually delivering audio. Until then nothing
+  // said is captured, so the UI must say "opening the mic", not "talk now".
+  const [micOpen, setMicOpen] = useState(false)
 
   const onFinalRef = useRef(opts.onFinal)
   onFinalRef.current = opts.onFinal
@@ -90,6 +93,7 @@ export function useSpeechInput(opts: {
     setCommitted('')
     setTentative('')
     setLevels(levelsRef.current)
+    setMicOpen(false)
     setPhaseBoth('idle')
   }, [])
 
@@ -207,6 +211,7 @@ export function useSpeechInput(opts: {
         captureRef.current?.stop()
         return
       }
+      setMicOpen(true)
       const opened = await bridge.start({ language: 'ko' })
       if (!opened.ok) throw new Error(opened.error.message)
       if ((phaseRef.current as SpeechPhase) !== 'starting') {
@@ -307,6 +312,7 @@ export function useSpeechInput(opts: {
     available: bridge !== undefined,
     status,
     phase,
+    micOpen,
     committed,
     tentative,
     levels,

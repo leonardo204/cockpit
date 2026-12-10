@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { correctionPairs, requestSpeechCorrection } from './speechCorrection'
+import { correctionPairs, precorrectSpeech, requestSpeechCorrection } from './speechCorrection'
 
 /** What the notice under a dictated bubble lists (specs/speech-input.md §5.7). */
 describe('correctionPairs', () => {
@@ -41,5 +41,29 @@ describe('requestSpeechCorrection', () => {
     await expect(requestSpeechCorrection('지라 티켓', {})).resolves.toEqual({ text: '지라 티켓', status: 'fallback' })
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ ok: true, speech: { text: ' ', status: 'applied' } }))))
     await expect(requestSpeechCorrection('지라 티켓', {})).resolves.toEqual({ text: '지라 티켓', status: 'fallback' })
+  })
+})
+
+describe('precorrectSpeech', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('starts the call early and the send reuses it, once', async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ ok: true, speech: { text: 'Slack에 올려 줘', status: 'applied' } })))
+    vi.stubGlobal('fetch', fetchMock)
+    precorrectSpeech('슬레게 올려 줘', { sessionId: 's1' })
+    precorrectSpeech('슬레게 올려 줘', { sessionId: 's1' }) // same text: no second call
+    await expect(requestSpeechCorrection('슬레게 올려 줘', { sessionId: 's1' })).resolves.toEqual({ text: 'Slack에 올려 줘', status: 'applied' })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    // used up: the next send of the same text asks again
+    await requestSpeechCorrection('슬레게 올려 줘', {})
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('an edited draft misses the early result and is corrected afresh', async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ ok: true, speech: { text: 'x', status: 'unchanged' } })))
+    vi.stubGlobal('fetch', fetchMock)
+    precorrectSpeech('회의록 정리해 줘', {})
+    await requestSpeechCorrection('회의록 정리해 줘. 참석자 포함', {})
+    expect(fetchMock).toHaveBeenCalledTimes(2)
   })
 })

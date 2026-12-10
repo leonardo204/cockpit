@@ -18,7 +18,37 @@ export type SpeechMeta = {
 /** The server waits 6 s for the model; this only catches a dead request. */
 const CLIENT_TIMEOUT_MS = 9_000
 
+/**
+ * CORRECTIONS STARTED BEFORE THE SEND. The default flow fills the composer and
+ * waits for the user to read and send; the Haiku call takes ~3 s (measured
+ * 2.9 s / 3.9 s from a phone, 2026-12-10). Starting it the moment a recording
+ * lands means it is usually done by the time Send is pressed. Keyed by the exact
+ * text: an edited draft misses the cache and is corrected afresh.
+ */
+const early = new Map<string, Promise<{ text: string; status: SpeechStatus }>>()
+const EARLY_MAX = 8
+
+export function precorrectSpeech(text: string, ctx: { sessionId?: string | null; cwd?: string }): void {
+  const key = text.trim()
+  if (!key || early.has(key)) return
+  if (early.size >= EARLY_MAX) early.delete(early.keys().next().value as string)
+  early.set(key, fetchCorrection(key, ctx))
+}
+
 export async function requestSpeechCorrection(
+  text: string,
+  ctx: { sessionId?: string | null; cwd?: string },
+): Promise<{ text: string; status: SpeechStatus }> {
+  const key = text.trim()
+  const started = early.get(key)
+  if (started) {
+    early.delete(key)
+    return started
+  }
+  return fetchCorrection(text, ctx)
+}
+
+async function fetchCorrection(
   text: string,
   ctx: { sessionId?: string | null; cwd?: string },
 ): Promise<{ text: string; status: SpeechStatus }> {
