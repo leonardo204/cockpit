@@ -54,6 +54,9 @@ import {
 import type { ComposerViewport } from './composerHeight';
 import { buildComposerHistory, sameComposerHistory } from './composerHistory';
 import type { ChatMessage, TokenUsage, ImageInfo, ChatEngine, ToolCallInfo, ModelRoute } from './types';
+import { requestSpeechCorrection, type SpeechMeta } from './speech/speechCorrection';
+import { SpeechPendingBubble } from './speech/SpeechNotice';
+import type { ComposerSendMeta } from './ChatInput';
 // In-package siblings (chat-only)
 import { ProjectSessionsModal } from './ProjectSessionsModal';
 import { ClaudeLoginStatus } from './ClaudeLoginStatus';
@@ -520,8 +523,32 @@ export function Chat({ tabId, initialCwd, initialSessionId, engine, planMode: pl
     return out;
   }, [quotedContext]);
 
+  // VOICE INPUT (specs/speech-input.md §5): a dictated message is corrected by
+  // Haiku BEFORE it is sent. While that runs, the dictated text shows as a faded
+  // pending bubble with a "correcting" line; then the corrected text is what is
+  // sent, displayed and stored, and `speech` carries the original for the notice.
+  const [speechPending, setSpeechPending] = useState<string | null>(null);
+  const correctDictated = useCallback(
+    async (content: string): Promise<{ content: string; speech: SpeechMeta }> => {
+      setSpeechPending(content);
+      try {
+        const r = await requestSpeechCorrection(content, { sessionId, cwd: initialCwd });
+        return { content: r.text, speech: { raw: content, status: r.status } };
+      } finally {
+        setSpeechPending(null);
+      }
+    },
+    [sessionId, initialCwd],
+  );
+
   // ! prefix: first line is command, subsequent lines are user notes, supports images
-  const wrappedHandleSend = useCallback(async (content: string, images?: ImageInfo[]) => {
+  const wrappedHandleSend = useCallback(async (content: string, images?: ImageInfo[], meta?: ComposerSendMeta) => {
+    let speech: SpeechMeta | undefined;
+    if (meta?.speech) {
+      const corrected = await correctDictated(content);
+      content = corrected.content;
+      speech = corrected.speech;
+    }
     const firstLine = content.split('\n')[0];
 
     // /plan [task] — client-side plan-mode control (mirrors Claude Code's /plan).
@@ -545,7 +572,7 @@ export function Chat({ tabId, initialCwd, initialSessionId, engine, planMode: pl
           // Explicit override: setPlanMode(true) above won't be reflected in handleSend's
           // closure this tick (React state is async), so force plan mode for this send.
           bumpSend();
-          handleSend(withQuotedContext(rest), images, { permissionMode: 'plan' });
+          handleSend(withQuotedContext(rest), images, { permissionMode: 'plan', ...(speech ? { speech } : {}) });
         }
         // `/plan` and `/plan off` are consumed locally and dispatch NO turn, so
         // they are not sends and must not move the viewport.
@@ -554,8 +581,8 @@ export function Chat({ tabId, initialCwd, initialSessionId, engine, planMode: pl
     }
 
     bumpSend();
-    handleSend(withQuotedContext(content), images);
-  }, [handleSend, initialCwd, t, isClaudeEngine, setPlanMode, bumpSend, withQuotedContext]);
+    handleSend(withQuotedContext(content), images, speech ? { speech } : undefined);
+  }, [handleSend, initialCwd, t, isClaudeEngine, setPlanMode, bumpSend, withQuotedContext, correctDictated]);
 
   // Plan-card "approve & run": the user's approval for the presented plan. Persistent off —
   // the Plan toggle visibly turns off and stays off for subsequent turns (mirrors native
@@ -886,9 +913,15 @@ export function Chat({ tabId, initialCwd, initialSessionId, engine, planMode: pl
     restoreNonceRef.current += 1;
     setComposerRestore({ nonce: restoreNonceRef.current, content: m.content, ...(m.images ? { images: m.images } : {}) });
   }, []);
+  // A dictated message is corrected before it joins the queue, so the queue row
+  // already shows what will be sent. (The queue carries text only, so the
+  // "corrected · show original" notice is not kept for a queued message.)
   const handleQueueMessage = useCallback(
-    (content: string, images?: ImageInfo[]) => commitQueue(enqueueMessage(queueRef.current, content, images)),
-    [commitQueue],
+    async (content: string, images?: ImageInfo[], meta?: ComposerSendMeta) => {
+      const text = meta?.speech ? (await correctDictated(content)).content : content;
+      commitQueue(enqueueMessage(queueRef.current, text, images));
+    },
+    [commitQueue, correctDictated],
   );
   const handleEditQueued = useCallback(
     (id: string) => {
@@ -1309,6 +1342,9 @@ export function Chat({ tabId, initialCwd, initialSessionId, engine, planMode: pl
           sessionId={sessionId ?? undefined}
           cwd={initialCwd}
         />
+
+        {/* A dictated message being corrected (specs/speech-input.md §5.7). */}
+        {speechPending !== null && <SpeechPendingBubble raw={speechPending} />}
 
         {/* What waits for this turn to end (specs/chat-message-queue.md R2). */}
         <QueuedMessages items={queuedItems} onEdit={handleEditQueued} onDelete={handleDeleteQueued} />

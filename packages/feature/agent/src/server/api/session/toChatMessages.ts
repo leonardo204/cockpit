@@ -55,6 +55,9 @@ export interface ChatMessage {
   content: string;
   /** Assistant bubbles spoken by a participant (absent = naby). */
   speaker?: ChatSpeaker;
+  /** A dictated user message (specs/speech-input.md §6): the recogniser's text
+   *  and how the correction went. */
+  speech?: { raw: string; status: string };
   /** Set on routing marker rows (and on a participant's bubble that returned
    *  the turn to naby with `@naby`). */
   routing?: ChatRouting;
@@ -236,6 +239,7 @@ export function toChatMessages(messages: RuntimeMessage[]): ChatMessage[] {
         role: 'user',
         content: m.content,
         ...(typeof m.at === 'number' ? { timestamp: new Date(m.at).toISOString() } : {}),
+        ...(m.speech ? { speech: { raw: m.speech.raw, status: m.speech.status } } : {}),
       });
     } else if (m.role === 'assistant') {
       const toolCalls = (m.toolCalls ?? []).map((tc) => ({

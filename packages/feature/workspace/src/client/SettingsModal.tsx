@@ -64,6 +64,7 @@ import { ProjectFolderSettingsPanel } from './ProjectFolderSettingsPanel';
 // the full-width rule between them (`divide-y`). Cards were tried first and made
 // the multi-panel sections (Agents, Harness, About) boxes-inside-boxes.
 import { SettingsSection } from './SettingsSection';
+import { SpeechSettingsPanel, SpeechGlossaryPanel } from '@cockpit/feature-agent';
 import { clearSettingsFocus, requestSettingsFocus } from './settingsFocus';
 
 interface SettingsModalProps {
@@ -86,6 +87,7 @@ type SettingsSectionId =
   | 'provider'
   | 'connections'
   | 'remote'
+  | 'voice'
   | 'agents'
   | 'memory'
   | 'harness'
@@ -136,6 +138,10 @@ const NAV_SECTIONS: { id: SettingsSectionId; labelKey: string; icon: ReactNode }
   { id: 'provider', labelKey: 'settings.aiProvider', icon: '🤖' },
   { id: 'connections', labelKey: 'settings.connections', icon: '🔌' },
   { id: 'remote', labelKey: 'settings.remote', icon: '📱' },
+  // VOICE (specs/speech-input.md §8, 2026-12-10): voice input in the composer —
+  // its switch, the model, the microphone, and the correction glossary. Its own
+  // row: none of the others answers "how do I talk to naby".
+  { id: 'voice', labelKey: 'settings.voice', icon: '🎤' },
   { id: 'agents', labelKey: 'agentManager.title', icon: <NabyAvatar size={18} bare className="-my-0.5" /> },
   { id: 'memory', labelKey: 'memoryReview.title', icon: '🧠' },
   { id: 'harness', labelKey: 'harnessReview.title', icon: '🧩' },
@@ -420,6 +426,18 @@ export function SettingsModal({ isOpen, onClose, sessionId, cwd, requestedSectio
                   title={t('telegramSettings.title', { defaultValue: 'Telegram escalation' })}
                 >
                   <NabyTelegramSettings isOpen={isOpen} />
+                </SettingsSection>
+              </>
+            ) : null}
+
+            {/* VOICE — voice input and its correction glossary (speech-input §8). */}
+            {section === 'voice' ? (
+              <>
+                <SettingsSection title={t('settings.voice', { defaultValue: 'Voice input' })}>
+                  <SpeechSettingsPanel />
+                </SettingsSection>
+                <SettingsSection title={t('speech.glossary.title', { defaultValue: 'Correction glossary' })}>
+                  <SpeechGlossaryPanel />
                 </SettingsSection>
               </>
             ) : null}

@@ -34,6 +34,7 @@ import { ParticipantAvatar } from './ParticipantAvatar';
 import { resolveSpeaker, type ResolvedSpeaker } from './participants';
 import { splitAttachedFiles } from '../shared/attachedFiles';
 import { AttachedFileChips } from './AttachedFileChips';
+import { SpeechNotice } from './speech/SpeechNotice';
 
 // Migrated from src/components/project/MessageBubble.tsx.
 
@@ -1068,6 +1069,9 @@ export const MessageBubble = memo(function MessageBubble({ message, cwd, session
             onFilePathClick={handleFilePathClick}
           />
         )}
+        {/* A dictated message: what the correction changed, and the original
+            (specs/speech-input.md §5.7). */}
+        {isUser && message.speech && <SpeechNotice speech={message.speech} content={shownText} />}
         {/* THE TURN, IN ORDER.
             A turn is drawn as the sequence it happened in — a bubble for each
             run of prose, the tool batch that followed it, the next bubble, the

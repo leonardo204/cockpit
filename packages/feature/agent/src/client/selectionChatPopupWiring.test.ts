@@ -656,7 +656,7 @@ describe('selection popup — the old card is gone', () => {
   it('the quote still rides the first send, through the chat that owns it', () => {
     const chat = read('Chat.tsx');
     expect(chat).toContain('attachQuotedContext(quotedContext, content, quoteAttachedRef.current)');
-    expect(chat).toContain('handleSend(withQuotedContext(content), images)');
+    expect(chat).toContain('handleSend(withQuotedContext(content), images, speech ? { speech } : undefined)');
   });
 
   it('the popup inherits the host chat cwd so tools resolve in the same project', () => {

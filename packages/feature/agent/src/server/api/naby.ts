@@ -132,6 +132,8 @@ import {
   runReflectionSweep,
   type ReflectionSweepResult,
 } from '../lib/reflection';
+import { correctSpeechTranscript, type SpeechCorrectionResult } from '../lib/speechCorrection';
+import { readSpeechSettings, writeSpeechSettings, type SpeechSettings } from '../lib/speechSettings';
 // THE TWO SETTINGS-ROW PARSERS, moved out so the model router can read the same
 // rows from the engine side without importing this route (model-auto-routing
 // §4.5). This file is still their only writer; see the re-export below for why
@@ -962,6 +964,12 @@ export type NabyAction =
   // §4.3). `excludeSessionId` skips a session that is still live. The result
   // carries both halves: ledger marks and memory proposals/promotions.
   | { action: 'reflection.run'; excludeSessionId?: string }
+  // Voice input (specs/speech-input.md §5): correct one dictated message with
+  // Haiku before it is sent. Never fails — answers the dictated text on any error.
+  | { action: 'speech.correct'; text: string; sessionId?: string; cwd?: string }
+  // Settings › 음성 (specs/speech-input.md §8). `patch` is partial; bad fields are ignored.
+  | { action: 'speech.settings.get' }
+  | { action: 'speech.settings.set'; patch: Record<string, unknown> }
   // Phase 3 (P3-M6) — package a grown agent for another environment. READ-ONLY:
   // it returns the two files' contents and a report of what was dropped, and
   // writes nothing. The user sees the report and decides whether to save.
@@ -1234,6 +1242,10 @@ export type NabyActionResult =
        *  rows proposed, candidates refused, and proposals the consolidation step
        *  auto-confirmed. */
       reflection?: ReflectionSweepResult;
+      /** `speech.correct` (specs/speech-input.md §5.7). */
+      speech?: SpeechCorrectionResult;
+      /** `speech.settings.*` (specs/speech-input.md §8). */
+      speechSettings?: SpeechSettings;
       /** `learning.get`/`set` (P3-M10): whether new memory may be captured at all.
        *  Injection is unaffected either way — see memory-hygiene §3. */
       learningEnabled?: boolean;
@@ -2445,6 +2457,34 @@ export async function runNabyAction(body: NabyAction, ctx: NabyActionContext = {
     //
     // Awaited here, unlike the engine's trigger: an on-demand caller asked for the
     // counts, so returning before the work is done would report zeros.
+    case 'speech.correct': {
+      if (typeof body.text !== 'string') return { ok: false, error: 'text is required' };
+      // A dictated message is at most two minutes of speech; anything far longer
+      // did not come from the recorder.
+      if (body.text.length > 4_000) {
+        return { ok: true, speech: { text: body.text, status: 'skipped', reason: 'too long' } };
+      }
+      const speech = await correctSpeechTranscript(
+        {
+          text: body.text,
+          ...(typeof body.sessionId === 'string' && body.sessionId ? { sessionId: body.sessionId } : {}),
+          ...(typeof body.cwd === 'string' && body.cwd ? { cwd: body.cwd } : {}),
+        },
+        { store },
+      );
+      return { ok: true, speech };
+    }
+
+    case 'speech.settings.get':
+      return { ok: true, speechSettings: readSpeechSettings(store) };
+
+    case 'speech.settings.set': {
+      if (!body.patch || typeof body.patch !== 'object' || Array.isArray(body.patch)) {
+        return { ok: false, error: 'patch must be an object' };
+      }
+      return { ok: true, speechSettings: writeSpeechSettings(store, body.patch) };
+    }
+
     case 'reflection.run': {
       // The judge gets the store for the same reason `kickReflectionSweep` hands
       // its default one the store: the sweep must bill the provider the user

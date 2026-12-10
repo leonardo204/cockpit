@@ -1,4 +1,5 @@
 'use client';
+import type { SpeechMeta } from './speech/speechCorrection';
 
 import { useState, useCallback, useRef } from 'react';
 import { applyStreamEvent, withAssistantText, type StreamEvent } from './applyStreamEvent';
@@ -111,7 +112,7 @@ interface UseChatStreamReturn {
   handleSend: (
     content: string,
     images?: ImageInfo[],
-    overrides?: { permissionMode?: 'plan' | null }
+    overrides?: { permissionMode?: 'plan' | null; speech?: SpeechMeta }
   ) => Promise<void>;
   /**
    * Stop the current turn. RESOLVES WHEN THE SERVER HAS BEEN TOLD, which is
@@ -707,7 +708,7 @@ export function useChatStream(
     async (
       content: string,
       images?: ImageInfo[],
-      overrides?: { permissionMode?: 'plan' | null }
+      overrides?: { permissionMode?: 'plan' | null; speech?: SpeechMeta }
     ) => {
       // Per-send permission override. `overrides` is an ARGUMENT (not closure state),
       // so it is always current — unlike `planMode`, which a same-tick setPlanMode(false)
@@ -731,6 +732,7 @@ export function useChatStream(
         role: 'user',
         content,
         images: messageImages,
+        ...(overrides?.speech ? { speech: overrides.speech } : {}),
       };
       setMessages((prev) => [...prev, userMessage]);
       setIsLoading(true);
@@ -787,6 +789,8 @@ export function useChatStream(
             // The Naby engine now honours it by withholding the writing tools
             // and forcing the read-only gate floor.
             ...(usePlanMode && { permissionMode: 'plan' }),
+            // A dictated message: stored on the user row (specs/speech-input.md §6).
+            ...(overrides?.speech ? { speech: overrides.speech } : {}),
           }),
         });
 

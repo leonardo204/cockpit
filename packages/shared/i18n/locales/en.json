@@ -1337,7 +1337,8 @@
     "general": "General",
     "connections": "Connections",
     "remote": "Remote access",
-    "mcpServers": "MCP server connections"
+    "mcpServers": "MCP server connections",
+    "voice": "Voice input"
   },
   "providerSetup": {
     "apiKey": "API key",
@@ -3526,5 +3527,62 @@
     "officeUnreachable": "The office PC is not responding. It may be off or asleep, or its Tailscale connection dropped.",
     "officeLastAnswered": "Last answered: {{time}}",
     "reloginOffice": "You need to sign in again on the office PC. Meanwhile you can switch to an API key provider and carry on."
+  },
+  "speech": {
+    "mic": "Voice input",
+    "stop": "Stop recording",
+    "listening": "Listening…",
+    "download": "Download",
+    "downloadPrompt": "Voice input needs a one-time download of the speech model ({{size}}). Speech is transcribed on this computer only.",
+    "downloadingCancel": "Downloading the speech model — click to cancel",
+    "noSpeech": "No speech was heard.",
+    "error": {
+      "stream": "Voice input stopped: {{message}}",
+      "micDenied": "Microphone access is off. Allow Naby in System Settings › Privacy & Security › Microphone.",
+      "noDevice": "No microphone is available.",
+      "start": "Could not start voice input: {{message}}",
+      "engine": "Could not load the speech engine. On Windows, install the Microsoft Visual C++ Redistributable (2015–2022, 14.40 or newer) and try again."
+    },
+    "notice": {
+      "correcting": "Correcting voice input…",
+      "applied": "Corrected",
+      "voice": "Voice input",
+      "fallback": "Could not correct — sent as transcribed",
+      "skipped": "Sent as transcribed, without correction",
+      "showOriginal": "Show original",
+      "hideOriginal": "Hide original"
+    },
+    "preparing": "Preparing speech recognition… you can start talking now.",
+    "cancelStarting": "Cancel",
+    "settings": {
+      "desktopOnly": "Voice input works in the desktop app only.",
+      "modelReady": "Downloaded ({{size}})",
+      "modelDownloading": "Downloading… {{pct}}%",
+      "modelMissing": "Not downloaded ({{size}})",
+      "modelDeleted": "The speech model was removed.",
+      "intro": "Speak into the mic in the message box and this computer transcribes it. Audio never leaves the computer; before sending, Haiku fixes recognition errors only.",
+      "enabled": "Voice input",
+      "enabledHint": "Shows the mic button in the message box.",
+      "model": "Speech model",
+      "deleteModel": "Remove",
+      "mic": "Microphone",
+      "micDefault": "System default",
+      "silence": "Stop after silence",
+      "silenceHint": "How long a pause ends a recording.",
+      "seconds": "{{n}} s",
+      "autoSend": "Send when the recording ends",
+      "autoSendHint": "Off: the text waits in the message box for you to check and send.",
+      "correction": "Correct with Haiku before sending",
+      "correctionHint": "Needs an Anthropic key or a Claude sign-in. Off: dictated text is sent as transcribed."
+    },
+    "glossary": {
+      "title": "Correction glossary",
+      "intro": "Names the transcription keeps getting wrong. Correction uses these spellings. Skill, MCP server and project names are included automatically.",
+      "written": "Spelling (e.g. Confluence)",
+      "heard": "Heard as, comma separated (e.g. 콘플루언스)",
+      "remove": "Remove",
+      "add": "Add",
+      "saved": "Glossary saved."
+    }
   }
 }

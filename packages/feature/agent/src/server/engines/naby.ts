@@ -294,6 +294,7 @@ import { handoffInstruction } from '../lib/sessionHandoff';
 import { JOB_REPORT_SOURCE, makeJobSink } from '../lib/backgroundJobReport';
 import { makeReviewLoopTool, REVIEW_LOOP_TOOL_NAME, REVIEW_LOOP_RULE } from '../lib/reviewLoopRun';
 import { makeCrossSessionTools, readCrossSessionEnabled, type CrossSessionDeps } from '../lib/crossSession';
+import { speechMetaFrom } from '../lib/speechCorrection';
 import {
   makeCrossProjectGuard,
   makeCrossProjectTools,
@@ -2006,6 +2007,9 @@ export function createNabySpec(deps: NabyEngineDeps = {}): EngineSpec {
         // participant never gets them (participantTurn's exclusion list), a
         // delegated run has them filtered out, and the gate refuses a subagent.
         const crossSessionTurn = isCrossSessionMeta(ctx.params.crossSession) ? ctx.params.crossSession : undefined;
+        // A dictated message (specs/speech-input.md §6). Never on a turn another
+        // session started: that prompt is not the user's speech.
+        const speechTurn = crossSessionTurn ? undefined : speechMetaFrom(ctx.params.speech);
         // memory-auto-apply R4: a turn another session started IS outside
         // content — its prompt is that session's words, or its answer.
         if (crossSessionTurn) turnExternal.seen = true;
@@ -4815,6 +4819,7 @@ export function createNabySpec(deps: NabyEngineDeps = {}): EngineSpec {
               // learner reads it as the user's words (§3.3). Later steps are the
               // harness's own continuation prompts, as on every turn.
               ...(step === 1 && crossSessionTurn ? { crossSession: crossSessionTurn } : {}),
+              ...(step === 1 && speechTurn ? { speech: speechTurn } : {}),
               // Store what the user TYPED; expanded `/command` bodies are sent to
               // the model on this turn only, not replayed on every later one.
               ...(step === 1 && typedPromptText !== undefined ? { storedUserText: typedPromptText } : {}),

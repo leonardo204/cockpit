@@ -74,6 +74,8 @@ export interface StreamEvent {
   /** On a `_human` event: the turn was started by another session
    *  (cross-session-messaging §3.3) — drawn as a notice pill, not a user bubble. */
   _crossSession?: { requestId?: string; fromSessionId?: string; fromTitle?: string; role?: string; fromProject?: string };
+  /** A dictated message (specs/speech-input.md §6). */
+  _speech?: { raw?: string; status?: string };
   message?: { model?: string; role?: string; content?: unknown };
   event?: { type?: string; delta?: { type?: string; text?: string } };
   result?: unknown;

@@ -170,3 +170,6 @@ export {
   recommendationInfosFrom,
   type RecommendationInfo,
 } from './recommendations';
+
+// Voice input settings (specs/speech-input.md §8), mounted by the Settings modal.
+export { SpeechSettingsPanel, SpeechGlossaryPanel } from './speech/SpeechSettingsPanel';

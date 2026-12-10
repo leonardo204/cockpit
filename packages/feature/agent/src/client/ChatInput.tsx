@@ -45,6 +45,11 @@ import { findSlashQuery, slashInsertion } from '../shared/slashTokens';
 import { useParticipants } from './ParticipantsContext';
 import { ParticipantAvatar } from './ParticipantAvatar';
 import { handleSet, mentionGroupOf, mentionPickPlan, orderMentionAgents, type MentionGroup } from './participants';
+import { useSpeechInput } from './speech/useSpeechInput';
+import { SpeechControls } from './speech/SpeechControls';
+import { DEFAULT_ENDPOINT, joinTranscript } from './speech/speechEndpoint';
+import { useSpeechSettings } from './speech/speechSettings';
+import { isDictatedDraft, markDictatedDraft } from './speech/dictatedDraft';
 
 // Migrated from src/components/project/ChatInput.tsx.
 
@@ -152,6 +157,12 @@ interface CommandInfo {
 }
 
 /** One hand-back into the composer. A new object (new `nonce`) per hand-back. */
+/** What the composer knows about a message beyond its text. */
+export type ComposerSendMeta = {
+  /** The draft holds dictated text: correct it before sending (specs/speech-input.md §5). */
+  speech?: boolean;
+};
+
 export interface ComposerRestore {
   nonce: number;
   content: string;
@@ -171,14 +182,14 @@ function entryIsDirectory(item: DataTransferItem): boolean {
 }
 
 interface ChatInputProps {
-  onSend: (message: string, images?: ImageInfo[]) => void;
+  onSend: (message: string, images?: ImageInfo[], meta?: ComposerSendMeta) => void;
   disabled?: boolean;
   /** A turn is in flight for this session (here or in another tab). The
    *  composer stays usable: Enter / the send button hand the message to
    *  `onQueue` instead of `onSend`, so it waits for the run to end
    *  (specs/chat-message-queue.md). Without `onQueue` the send is ignored. */
   running?: boolean;
-  onQueue?: (message: string, images?: ImageInfo[]) => void;
+  onQueue?: (message: string, images?: ImageInfo[], meta?: ComposerSendMeta) => void;
   /** Text (and images) handed BACK to the composer — a queued card's edit
    *  button, or a queue returned after a stop or an error. Appended after the
    *  current draft with a blank line; applied once per `nonce`. */
@@ -709,7 +720,11 @@ export const ChatInput = memo(function ChatInput({ onSend, disabled, running, on
     // by resolveCommandPrompt — send the raw text so the displayed message stays
     // readable and a single resolver handles builtins + sequential multi-command.
     const message = appendAttachedFiles(trimmed, files);
-    (running ? onQueue! : onSend)(message, images.length > 0 ? images : undefined);
+    // Dictated text in the draft → the chat corrects it before sending. The
+    // body is corrected, not the attached-file lines (they were never spoken).
+    const meta: ComposerSendMeta | undefined = dictatedRef.current ? { speech: true } : undefined;
+    dictatedRef.current = false;
+    (running ? onQueue! : onSend)(message, images.length > 0 ? images : undefined, meta);
     // R13: sent or queued, the session's shared draft goes.
     markDraftSent();
     setInput('');
@@ -720,6 +735,103 @@ export const ChatInput = memo(function ChatInput({ onSend, disabled, running, on
       textareaRef.current.style.height = 'auto';
     }
   }, [input, images, files, disabled, running, onQueue, onSend, markDraftSent]);
+
+  // -- Voice input (specs/speech-input.md §4) --------------------------------
+  //
+  // While recording, the transcript is drawn OVER the textarea (committed solid,
+  // tentative faded) and the draft itself is left alone; when the recording ends
+  // the final text is appended to whatever the draft held when it began. Send
+  // during a recording means "stop, then send what was said" — the send runs on
+  // the render after the final text lands, so it reads the joined draft.
+  const speechBaseRef = useRef('');
+  const draftSessionIdRef = useRef(draftSessionId);
+  draftSessionIdRef.current = draftSessionId;
+  // Does the draft hold dictated text? Set when a recording lands, cleared when
+  // the draft is sent or emptied.
+  const dictatedRef = useRef(false);
+  const hadTextRef = useRef(false);
+  useEffect(() => {
+    const hasText = !!input.trim();
+    const hadText = hadTextRef.current;
+    hadTextRef.current = hasText;
+    if (!hasText) {
+      dictatedRef.current = false;
+      // Only when the draft WENT empty (sent, cleared). The composer also starts
+      // empty for a moment before the saved draft arrives; clearing then would
+      // forget the mark the relaunch is supposed to restore.
+      if (hadText) markDictatedDraft(draftSessionId, false);
+    } else if (!dictatedRef.current && isDictatedDraft(draftSessionId)) {
+      // A dictated draft restored after a relaunch (device-handoff R11).
+      dictatedRef.current = true;
+    }
+  }, [input, draftSessionId]);
+  const sendAfterSpeechRef = useRef(false);
+  const pendingSpeechSendRef = useRef(false);
+  const onSpeechFinal = useCallback(
+    (text: string) => {
+      const next = joinTranscript(speechBaseRef.current, text);
+      if (text.trim()) {
+        dictatedRef.current = true;
+        markDictatedDraft(draftSessionIdRef.current, true);
+      }
+      setInput(next);
+      setCaret(next.length);
+      // Settings › 음성 › 바로 전송: the end of a recording is the send.
+      if (autoSendSpeechRef.current && text.trim()) sendAfterSpeechRef.current = true;
+      if (sendAfterSpeechRef.current) {
+        sendAfterSpeechRef.current = false;
+        pendingSpeechSendRef.current = true;
+      }
+      requestAnimationFrame(() => {
+        const ta = textareaRef.current;
+        if (ta) {
+          ta.focus();
+          ta.setSelectionRange(next.length, next.length);
+        }
+      });
+    },
+    [],
+  );
+  const { settings: speechSettings } = useSpeechSettings();
+  const speechEndpoint = useMemo(
+    () => ({ ...DEFAULT_ENDPOINT, silenceMs: speechSettings.silenceMs }),
+    [speechSettings.silenceMs],
+  );
+  const autoSendSpeechRef = useRef(speechSettings.autoSend);
+  autoSendSpeechRef.current = speechSettings.autoSend;
+  const speech = useSpeechInput({
+    onFinal: onSpeechFinal,
+    endpoint: speechEndpoint,
+    deviceId: speechSettings.micDeviceId,
+  });
+  const speechLive = speech.phase === 'starting' || speech.phase === 'recording' || speech.phase === 'finishing';
+  const speechRef = useRef(speech);
+  speechRef.current = speech;
+  // Keep the newest transcribed words in view once they outgrow the box.
+  const speechLiveRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = speechLiveRef.current;
+    if (el && el.scrollHeight > el.clientHeight) el.scrollTop = el.scrollHeight;
+  }, [speech.committed, speech.tentative]);
+  useEffect(() => {
+    // The draft at the moment recording begins is what the transcript joins.
+    if (speech.phase === 'starting') speechBaseRef.current = inputRef.current;
+  }, [speech.phase]);
+  useEffect(() => {
+    if (!pendingSpeechSendRef.current) return;
+    pendingSpeechSendRef.current = false;
+    handleSend();
+  }, [input, handleSend]);
+  const handleSendClick = useCallback(() => {
+    // Still loading the engine: nothing has been transcribed yet to send.
+    if (speechRef.current.phase === 'starting' || speechRef.current.phase === 'finishing') return;
+    if (speechRef.current.phase === 'recording') {
+      sendAfterSpeechRef.current = true;
+      void speechRef.current.stop('manual');
+      return;
+    }
+    handleSend();
+  }, [handleSend]);
 
   const handleSelectCommand = useCallback((command: PaletteEntry) => {
     // P3-M12a: THE BLOCK THAT USED TO BE HERE IS GONE. Until M12 a non-butterfly
@@ -792,6 +904,25 @@ export const ChatInput = memo(function ChatInput({ onSend, disabled, running, on
   const handleKeyDown = useCallback((e: KeyboardEvent<HTMLTextAreaElement>) => {
     // Check if IME composition is in progress (e.g., Chinese pinyin input)
     if (e.nativeEvent.isComposing) {
+      return;
+    }
+
+    // Recording: Enter stops and sends, Escape discards the recording. Escape is
+    // stopped here so Chat.tsx's window-level listener does not also abort a
+    // running turn. Every other key is inert — the textarea is read-only.
+    if (speechRef.current.phase !== 'idle') {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        if (speechRef.current.phase === 'recording') {
+          sendAfterSpeechRef.current = true;
+          void speechRef.current.stop('manual');
+        }
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        e.nativeEvent.stopImmediatePropagation?.();
+        speechRef.current.cancel();
+      }
       return;
     }
 
@@ -1287,9 +1418,11 @@ export const ChatInput = memo(function ChatInput({ onSend, disabled, running, on
         {/* The composer card (shell-look-and-feel section 5): a raised card
             whose border turns brand on focus, like the prototype's input box. */}
         <div className="flex flex-col rounded-xl border-[1.5px] border-border bg-card shadow-card transition-colors focus-within:border-brand">
+          <div className="relative">
           <textarea
             ref={textareaRef}
             value={input}
+            readOnly={speechLive}
             onChange={(e) => {
               setInput(e.target.value);
               setCaret(e.target.selectionStart ?? e.target.value.length);
@@ -1313,8 +1446,34 @@ export const ChatInput = memo(function ChatInput({ onSend, disabled, running, on
                 : t(compactPlaceholder ? 'chat.placeholderCompact' : 'chat.placeholder')
             }
             rows={3}
-            className="w-full resize-none px-4 pt-3 pb-1 bg-transparent border-0 focus:outline-none text-foreground placeholder-slate-9"
+            className={`w-full resize-none px-4 pt-3 pb-1 bg-transparent border-0 focus:outline-none placeholder-slate-9 ${
+              speechLive ? 'text-transparent caret-transparent placeholder-transparent' : 'text-foreground'
+            }`}
           />
+          {speechLive && (
+            // The live transcript, laid over the (now transparent) textarea with
+            // the same padding. TOP-aligned, like typed text fills the box; once it
+            // outgrows the box it scrolls so the newest words stay in view.
+            <div
+              ref={speechLiveRef}
+              className="pointer-events-none absolute inset-0 overflow-y-auto px-4 pt-3 pb-1 text-foreground [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+              data-testid="speech-live"
+            >
+              <p className="whitespace-pre-wrap break-words">
+                {speechBaseRef.current.trim() && <span>{speechBaseRef.current.trimEnd()} </span>}
+                <span>{speech.committed}</span>
+                <span className="opacity-50">{speech.tentative}</span>
+                {!speech.committed && !speech.tentative && (
+                  <span className="text-muted-foreground">
+                    {speech.phase === 'starting'
+                      ? t('speech.preparing', { defaultValue: 'Preparing speech recognition… you can start talking now.' })
+                      : t('speech.listening', { defaultValue: 'Listening…' })}
+                  </span>
+                )}
+              </p>
+            </div>
+          )}
+          </div>
 
           {/* Action toolbar */}
           <div className="flex items-center gap-1 px-2 pb-2">
@@ -1388,13 +1547,20 @@ export const ChatInput = memo(function ChatInput({ onSend, disabled, running, on
               </div>
             )}
 
+            {/* Voice input: mic / waveform + stop. Holds the right-alignment so
+                the send button stays last whether or not it renders. */}
+            <div className="ml-auto flex items-center">
+              <SpeechControls speech={speech} disabled={disabled} enabled={speechSettings.enabled} />
+            </div>
+
             {/* Send. The same `handleSend` Enter calls — a pointer path to it,
-                not a second way of sending. Round, on the brand gradient. */}
+                not a second way of sending. Round, on the brand gradient.
+                While recording it stops and sends what was said. */}
             <button
               type="button"
-              onClick={handleSend}
-              disabled={disabled || (!input.trim() && images.length === 0)}
-              className="ml-auto flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-brand-gradient text-primary-foreground shadow-card transition-all hover:opacity-90 active:scale-95 disabled:opacity-40 disabled:shadow-none"
+              onClick={handleSendClick}
+              disabled={disabled || (!speechLive && !input.trim() && images.length === 0)}
+              className="ml-1 flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-brand-gradient text-primary-foreground shadow-card transition-all hover:opacity-90 active:scale-95 disabled:opacity-40 disabled:shadow-none"
               title={t('mobile.send')}
               aria-label={t('mobile.send')}
               data-testid="composer-send"

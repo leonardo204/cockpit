@@ -42,6 +42,13 @@ export interface DispatchParams {
     /** The other session's project, when it is another one (cross-project-context R10). */
     fromProject?: string;
   };
+  /**
+   * A DICTATED message (specs/speech-input.md §6): `prompt` is the corrected
+   * text, `raw` the recogniser's. Stored on the user row so the transcript can
+   * offer "show original" after a reload; put on the live `_human` event as
+   * `_speech` so another viewer of the session draws the same notice.
+   */
+  speech?: { raw: string; status: string };
 }
 
 /** Dispatch result. The run is detached (fire-and-forget); on success the caller gets the

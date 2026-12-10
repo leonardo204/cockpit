@@ -77,7 +77,7 @@ describe('ChatInput — a send during a run is queued, not blocked', () => {
   const src = read('ChatInput.tsx');
 
   it('routes to onQueue while running, onSend otherwise', () => {
-    expect(src).toContain('(running ? onQueue! : onSend)(message, images.length > 0 ? images : undefined);');
+    expect(src).toContain('(running ? onQueue! : onSend)(message, images.length > 0 ? images : undefined, meta);');
     expect(src).toContain('}, [input, images, files, disabled, running, onQueue, onSend, markDraftSent]);');
   });
 

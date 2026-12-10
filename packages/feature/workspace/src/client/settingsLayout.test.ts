@@ -216,6 +216,7 @@ describe('every settings block is a section', () => {
     // the two renders, but the source carries both.
     connections: 2, // MCP servers / telegram
     remote: 3, // remote access / browser support | browser notifications (moved 2026-12-08)
+    voice: 2, // voice input + correction glossary (speech-input §8, 2026-12-10)
     agents: 2, // standing instructions (2026-11-12) + the naby agent list
     memory: 1, // the memory tab (decisions inbox, switches, browser)
     // org-harness-sync M2 (2026-10-07): NOT a move — the org harness card is new

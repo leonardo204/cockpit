@@ -127,7 +127,12 @@ export async function dispatchChat(
       cwd || '',
       promptText,
       runId,
-      body.crossSession ? { _crossSession: body.crossSession } : undefined,
+      body.crossSession || body.speech
+        ? {
+            ...(body.crossSession ? { _crossSession: body.crossSession } : {}),
+            ...(body.speech ? { _speech: body.speech } : {}),
+          }
+        : undefined,
     )
   ) {
     // No turn is coming from THIS call. Releasing is safe even when the loser of

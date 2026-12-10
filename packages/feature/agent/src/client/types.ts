@@ -1,3 +1,4 @@
+import type { SpeechMeta } from './speech/speechCorrection';
 // Agent / Chat feature types
 //
 // Single source of truth for chat-specific types. Image types
@@ -113,6 +114,9 @@ export interface ChatMessage {
    *  and then settles is noise. Absent on turns recorded before this existed —
    *  the view draws nothing at all then, separator included. */
   durationMs?: number;
+  /** A DICTATED user message (specs/speech-input.md §5.7): the recogniser's text
+   *  and how the Haiku correction went. `content` is the corrected text. */
+  speech?: SpeechMeta;
   /** WHEN THE TURN ENDED (ISO). Deliberately NOT `timestamp`, which is when the
    *  bubble was CREATED: on a four-minute turn the two are four minutes apart,
    *  and "when did the answer arrive" is the question being asked. Set from the

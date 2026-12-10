@@ -165,7 +165,12 @@ export function useLiveStream(
           }
           break;
         }
-        return [...prev, { id, role: 'user', content: text } as ChatMessage];
+        const sp = ev._speech;
+        const speech =
+          sp && typeof sp.raw === 'string' && typeof sp.status === 'string'
+            ? { speech: { raw: sp.raw, status: sp.status } as ChatMessage['speech'] }
+            : {};
+        return [...prev, { id, role: 'user', content: text, ...speech } as ChatMessage];
       });
       return;
     }

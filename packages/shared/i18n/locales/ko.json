@@ -1337,7 +1337,8 @@
     "general": "일반",
     "connections": "연결",
     "remote": "원격 접속",
-    "mcpServers": "MCP 서버 연결"
+    "mcpServers": "MCP 서버 연결",
+    "voice": "음성 입력"
   },
   "providerSetup": {
     "apiKey": "API 키",
@@ -3526,5 +3527,62 @@
     "officeUnreachable": "사무실 PC가 응답하지 않습니다. PC가 꺼졌거나 잠들었거나, Tailscale 연결이 끊겼습니다.",
     "officeLastAnswered": "마지막 응답: {{time}}",
     "reloginOffice": "사무실 PC에서 다시 로그인해야 합니다. 그동안 API 키 프로바이더로 바꿔 이어 갈 수 있습니다."
+  },
+  "speech": {
+    "mic": "음성 입력",
+    "stop": "녹음 멈추기",
+    "listening": "듣고 있습니다…",
+    "download": "내려받기",
+    "downloadPrompt": "음성 입력을 쓰려면 음성 인식 모델({{size}})을 한 번 내려받아야 합니다. 음성은 이 컴퓨터 안에서만 받아씁니다.",
+    "downloadingCancel": "음성 인식 모델을 내려받는 중입니다. 누르면 취소합니다.",
+    "noSpeech": "말소리가 들리지 않았습니다.",
+    "error": {
+      "stream": "음성 입력이 멈췄습니다: {{message}}",
+      "micDenied": "마이크 사용이 꺼져 있습니다. 시스템 설정 › 개인정보 보호 및 보안 › 마이크에서 Naby를 허용하세요.",
+      "noDevice": "사용할 수 있는 마이크가 없습니다.",
+      "start": "음성 입력을 시작하지 못했습니다: {{message}}",
+      "engine": "음성 엔진을 불러오지 못했습니다. Windows라면 Microsoft Visual C++ 재배포 패키지(2015–2022, 14.40 이상)를 설치한 뒤 다시 시도해 주세요."
+    },
+    "notice": {
+      "correcting": "음성 입력을 교정하는 중입니다…",
+      "applied": "교정됨",
+      "voice": "음성 입력",
+      "fallback": "교정하지 못해 받아쓴 문장 그대로 보냈습니다",
+      "skipped": "교정 없이 받아쓴 문장 그대로 보냈습니다",
+      "showOriginal": "원문 보기",
+      "hideOriginal": "원문 닫기"
+    },
+    "preparing": "음성 인식을 준비하는 중입니다… 지금 말씀하셔도 받아 적습니다.",
+    "cancelStarting": "취소",
+    "settings": {
+      "desktopOnly": "음성 입력은 데스크톱 앱에서만 쓸 수 있습니다.",
+      "modelReady": "받음 ({{size}})",
+      "modelDownloading": "내려받는 중… {{pct}}%",
+      "modelMissing": "받지 않음 ({{size}})",
+      "modelDeleted": "음성 인식 모델을 지웠습니다.",
+      "intro": "입력창의 마이크로 말하면 이 컴퓨터에서 받아씁니다. 음성은 밖으로 나가지 않고, 보내기 전에 Haiku가 인식 오류만 고칩니다.",
+      "enabled": "음성 입력 사용",
+      "enabledHint": "입력창에 마이크 버튼을 보여 줍니다.",
+      "model": "음성 인식 모델",
+      "deleteModel": "지우기",
+      "mic": "마이크",
+      "micDefault": "시스템 기본",
+      "silence": "무음 후 자동 종료",
+      "silenceHint": "이만큼 말이 없으면 녹음을 끝냅니다.",
+      "seconds": "{{n}}초",
+      "autoSend": "녹음이 끝나면 바로 보내기",
+      "autoSendHint": "끄면 받아쓴 글이 입력창에 남고, 확인한 뒤 직접 보냅니다.",
+      "correction": "보내기 전에 Haiku로 교정",
+      "correctionHint": "Anthropic 키나 Claude 로그인이 필요합니다. 끄면 받아쓴 그대로 보냅니다."
+    },
+    "glossary": {
+      "title": "교정 용어 사전",
+      "intro": "받아쓰기가 자주 틀리는 이름을 적어 두면 교정할 때 이 표기를 씁니다. 스킬, MCP 서버, 프로젝트 이름은 자동으로 들어갑니다.",
+      "written": "바른 표기 (예: Confluence)",
+      "heard": "들리는 소리, 쉼표로 구분 (예: 콘플루언스)",
+      "remove": "빼기",
+      "add": "추가",
+      "saved": "용어 사전을 저장했습니다."
+    }
   }
 }
