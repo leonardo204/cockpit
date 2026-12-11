@@ -28,7 +28,13 @@ import {
 // re-reads the script (mtime-only touches don't bust Turbopack's cache).
 let bootSource = "";
 try {
-  bootSource = readFileSync(join(process.cwd(), "public", "boot.js"), "utf8");
+  // COCKPIT_ROOT first: both server entry points set it to the shell dir. The
+  // desktop app's cwd is the naby root in dev and `/` when packaged, so a
+  // cwd-only lookup silently dropped this script there (no mobile redirect).
+  bootSource = readFileSync(
+    join(process.env.COCKPIT_ROOT || process.cwd(), "public", "boot.js"),
+    "utf8",
+  );
 } catch {
   // Degrade gracefully: if the file can't be read (e.g. server launched from an
   // unexpected cwd), the app still renders — theme/redirect just won't pre-run —
@@ -113,9 +119,14 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
+  // Mobile (specs/mobile-ui.md §5 R1, R2): draw under the notch and home bar so
+  // the safe-area insets apply, and let the on-screen keyboard resize the
+  // layout so the composer sits right above it. Desktop browsers ignore both.
+  viewportFit: "cover",
+  interactiveWidget: "resizes-content",
   themeColor: [
     { media: "(prefers-color-scheme: light)", color: "#ffffff" },
-    { media: "(prefers-color-scheme: dark)", color: "#17181f" },
+    { media: "(prefers-color-scheme: dark)", color: "#1d1e26" }, // = dark --card
   ],
 };
 

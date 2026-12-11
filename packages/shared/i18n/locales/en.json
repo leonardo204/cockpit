@@ -55,7 +55,8 @@
     "connectionFailed": "Connection failed",
     "global": "Global",
     "project": "Project",
-    "current": "Current"
+    "current": "Current",
+    "back": "Back"
   },
   "htmlApps": {
     "addTooltip": "Add to HTML panel",
@@ -186,7 +187,36 @@
     "enableNotifications": "Enable notifications",
     "disableNotifications": "Disable notifications",
     "notifyError": "Could not enable notifications",
-    "telegramOffHint": "To get notified while you are away, turn on Telegram in naby settings on the office PC"
+    "telegramOffHint": "To get notified while you are away, turn on Telegram in naby settings on the office PC",
+    "pickConversation": "Pick a conversation from the list.",
+    "newChat": {
+      "title": "New conversation",
+      "recent": "Recent",
+      "others": "Other projects",
+      "search": "Search projects",
+      "loadFailed": "Could not load the project list.",
+      "noMatch": "No project matches.",
+      "empty": "No projects yet. Open a project folder in naby on the office PC first."
+    },
+    "attach": {
+      "open": "Attach",
+      "camera": "Take a photo",
+      "photos": "Choose photos",
+      "files": "Choose files",
+      "remove": "Remove",
+      "uploading": "Attaching…",
+      "failed": "Could not attach {{name}}."
+    },
+    "projects": {
+      "title": "Projects",
+      "noSessions": "No conversations yet.",
+      "more": "Show more",
+      "newChatIn": "New conversation in this project",
+      "expand": "Expand",
+      "collapse": "Collapse",
+      "loadFailed": "Couldn't load the conversations.",
+      "untitled": "Untitled conversation"
+    }
   },
   "sessions": {
     "recentSessions": "Recent Sessions",
@@ -2971,7 +3001,8 @@
     "pinnedBadge": "Pinned",
     "hereTitle": "In this conversation",
     "pinHint": "Pinned participants join every new conversation.",
-    "pinFailed": "Could not change the pin: {{error}}"
+    "pinFailed": "Could not change the pin: {{error}}",
+    "title": "Participants"
   },
   "participantImport": {
     "title": "Import a participant",

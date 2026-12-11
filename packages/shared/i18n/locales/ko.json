@@ -55,7 +55,8 @@
     "connectionFailed": "연결 실패",
     "global": "전역",
     "project": "프로젝트",
-    "current": "현재"
+    "current": "현재",
+    "back": "뒤로"
   },
   "htmlApps": {
     "addTooltip": "HTML 패널에 추가",
@@ -186,7 +187,36 @@
     "enableNotifications": "알림 켜기",
     "disableNotifications": "알림 끄기",
     "notifyError": "알림을 켤 수 없습니다",
-    "telegramOffHint": "자리에 없을 때 알림을 받으려면 사무실 PC 나비의 설정에서 텔레그램을 켜세요"
+    "telegramOffHint": "자리에 없을 때 알림을 받으려면 사무실 PC 나비의 설정에서 텔레그램을 켜세요",
+    "pickConversation": "목록에서 대화를 고르세요.",
+    "newChat": {
+      "title": "새 대화",
+      "recent": "최근",
+      "others": "그 밖의 프로젝트",
+      "search": "프로젝트 찾기",
+      "loadFailed": "프로젝트 목록을 불러오지 못했습니다.",
+      "noMatch": "맞는 프로젝트가 없습니다.",
+      "empty": "아직 프로젝트가 없습니다. 사무실 PC의 나비에서 프로젝트 폴더를 먼저 여세요."
+    },
+    "attach": {
+      "open": "첨부",
+      "camera": "사진 찍기",
+      "photos": "사진 고르기",
+      "files": "파일 고르기",
+      "remove": "빼기",
+      "uploading": "첨부하는 중…",
+      "failed": "{{name}}을(를) 첨부하지 못했습니다."
+    },
+    "projects": {
+      "title": "프로젝트",
+      "noSessions": "아직 대화가 없습니다.",
+      "more": "더 보기",
+      "newChatIn": "이 프로젝트에서 새 대화",
+      "expand": "펼치기",
+      "collapse": "접기",
+      "loadFailed": "대화 목록을 불러오지 못했습니다.",
+      "untitled": "제목 없는 대화"
+    }
   },
   "sessions": {
     "recentSessions": "최근 세션",
@@ -2971,7 +3001,8 @@
     "pinnedBadge": "고정",
     "hereTitle": "이 대화에 참여 중",
     "pinHint": "고정한 참가자는 새 대화마다 자동으로 참여해요.",
-    "pinFailed": "고정을 바꾸지 못했어요: {{error}}"
+    "pinFailed": "고정을 바꾸지 못했어요: {{error}}",
+    "title": "참가자"
   },
   "participantImport": {
     "title": "참가자 가져오기",

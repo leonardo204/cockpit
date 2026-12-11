@@ -8,6 +8,7 @@
 // fails the production build.
 import type { ComponentProps } from 'react';
 import { MobileApp } from '@cockpit/feature-agent';
+import { SettingsModal } from '@cockpit/feature-workspace';
 
 interface MobileClientProps {
   initialCwd?: string;
@@ -17,6 +18,12 @@ interface MobileClientProps {
   initialSessions?: ComponentProps<typeof MobileApp>['initialSessions'];
 }
 
+// The phone's settings are the desktop's, full screen (specs/mobile-ui.md §8).
+// Injected here because feature-agent may not import feature-workspace.
+const renderSettings: NonNullable<ComponentProps<typeof MobileApp>['renderSettings']> = ({ onClose, mode, rail, cwd, sessionId }) => (
+  <SettingsModal isOpen onClose={onClose} mobile={mode} mobileRail={rail} {...(cwd ? { cwd } : {})} {...(sessionId ? { sessionId } : {})} />
+);
+
 export default function MobileClient(props: MobileClientProps) {
-  return <MobileApp {...props} />;
+  return <MobileApp {...props} renderSettings={renderSettings} />;
 }

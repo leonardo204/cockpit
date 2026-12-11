@@ -3,7 +3,7 @@ import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync, existsSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { appendAttachedFiles, splitAttachedFiles } from '../../shared/attachedFiles';
-import { attachedReadRoots, isInTempFolder, stageAttachedFiles } from './attachedFilesServer';
+import { attachedReadRoots, isInTempFolder, saveUploadedFile, stageAttachedFiles, uploadedFileName } from './attachedFilesServer';
 
 describe('attached files on the server (specs/chat-file-attachments.md §3.4–§3.5)', () => {
   let base: string;
@@ -65,5 +65,29 @@ describe('attached files on the server (specs/chat-file-attachments.md §3.4–�
     const m1 = appendAttachedFiles('one', [{ path: doc }, { path: join(keep, 'gone.txt') }]);
     const m2 = appendAttachedFiles('two', [{ path: keep, folder: true }, { path: 'rel/x' }]);
     expect(attachedReadRoots(['plain', m1, m2])).toEqual([doc, keep]);
+  });
+});
+
+describe('uploaded files (remote-access R25, mobile-ui C3)', () => {
+  it('keeps only a safe last path segment', () => {
+    expect(uploadedFileName('../../etc/passwd')).toBe('passwd');
+    expect(uploadedFileName(encodeURIComponent('보고서 v2.pdf'))).toBe('보고서 v2.pdf');
+    expect(uploadedFileName('a<b>:c?.txt')).toBe('a_b__c_.txt');
+    expect(uploadedFileName('..')).toBe('file');
+    expect(uploadedFileName(null)).toBe('file');
+  });
+
+  it('writes the bytes under <home>/attachments and refuses oversized ones', () => {
+    const home = mkdtempSync(join(tmpdir(), 'naby-upload-'));
+    try {
+      const r = saveUploadedFile(new TextEncoder().encode('hello'), 'note.txt', { home });
+      expect(r.size).toBe(5);
+      expect(r.path.startsWith(join(home, 'attachments'))).toBe(true);
+      expect(r.path.endsWith('note.txt')).toBe(true);
+      expect(readFileSync(r.path, 'utf8')).toBe('hello');
+      expect(() => saveUploadedFile(new Uint8Array(10), 'big.bin', { home, maxBytes: 5 })).toThrow();
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
   });
 });

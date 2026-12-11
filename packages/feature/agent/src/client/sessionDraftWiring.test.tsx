@@ -23,7 +23,7 @@ describe('MobileChatInput with a shared draft', () => {
   it('renders an empty composer before the draft arrives', () => {
     const html = renderToStaticMarkup(
       <I18nextProvider i18n={i18n}>
-        <MobileChatInput onSend={noop} onStop={noop} isRunning={false} disabled={false} draftSessionId="s1" />
+        <MobileChatInput onSend={noop} draftSessionId="s1" />
       </I18nextProvider>,
     );
     expect(html).toContain('<textarea');
@@ -41,7 +41,8 @@ describe('MobileChatInput with a shared draft', () => {
   });
 
   it('is given the session it shows', () => {
-    expect(read('mobile/MobileChat.tsx')).toContain('draftSessionId={initialSessionId}');
+    // '' is a new conversation (specs/mobile-ui.md §6): no draft until it exists.
+    expect(read('mobile/MobileChat.tsx')).toContain('draftSessionId={initialSessionId || undefined}');
   });
 });
 

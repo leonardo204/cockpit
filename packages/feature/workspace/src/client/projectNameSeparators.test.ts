@@ -19,7 +19,7 @@ const FILES = [
   'agent/src/client/RecentSessionsModal.tsx',
   'agent/src/client/PinnedSessionsPanel.tsx',
   'agent/src/client/mobile/MobileChat.tsx',
-  'agent/src/client/mobile/MobileSessionList.tsx',
+  'agent/src/client/mobile/mobileProjects.ts',
 ];
 
 describe('project names from cwds', () => {

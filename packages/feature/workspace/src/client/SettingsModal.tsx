@@ -64,7 +64,8 @@ import { ProjectFolderSettingsPanel } from './ProjectFolderSettingsPanel';
 // the full-width rule between them (`divide-y`). Cards were tried first and made
 // the multi-panel sections (Agents, Harness, About) boxes-inside-boxes.
 import { SettingsSection } from './SettingsSection';
-import { SpeechSettingsPanel, SpeechGlossaryPanel } from '@cockpit/feature-agent';
+import { SpeechSettingsPanel, SpeechGlossaryPanel, MobileSideRail } from '@cockpit/feature-agent';
+import { ChevronLeft, X } from 'lucide-react';
 import { clearSettingsFocus, requestSettingsFocus } from './settingsFocus';
 
 interface SettingsModalProps {
@@ -80,6 +81,15 @@ interface SettingsModalProps {
    *  section). Unknown ids are ignored. `focus` names a `data-settings-anchor`
    *  in that section to scroll to and focus once it has rendered. */
   requestedSection?: { section: string; nonce: number; focus?: string };
+  /**
+   * The phone's settings screen (specs/mobile-ui.md §8). 'one' = one pane: a
+   * list of sections first, each opening full screen with a back arrow. 'two'
+   * = the desktop's nav + content, full screen. Absent = the desktop modal.
+   */
+  mobile?: 'one' | 'two';
+  /** Folded foldable (one pane): Close / Back move from the header to a side
+   *  rail on the trailing edge (specs/mobile-ui.md §4.4). */
+  mobileRail?: boolean;
 }
 
 type SettingsSectionId =
@@ -149,7 +159,7 @@ const NAV_SECTIONS: { id: SettingsSectionId; labelKey: string; icon: ReactNode }
   { id: 'about', labelKey: 'settings.about', icon: 'ℹ️' },
 ];
 
-export function SettingsModal({ isOpen, onClose, sessionId, cwd, requestedSection }: SettingsModalProps) {
+export function SettingsModal({ isOpen, onClose, sessionId, cwd, requestedSection, mobile, mobileRail = false }: SettingsModalProps) {
   const { t, i18n } = useTranslation();
   const { theme, setTheme } = useTheme();
   const [appVersion, setAppVersion] = useState<string>('');
@@ -177,12 +187,24 @@ export function SettingsModal({ isOpen, onClose, sessionId, cwd, requestedSectio
   // out); this state is per-mount rather than persisted, so a rename simply
   // starts at the first tab instead of restoring an id nothing renders.
   const [section, setSection] = useState<SettingsSectionId>('general');
+  // One-pane phone: the section list until a section is picked.
+  const [mobileListOpen, setMobileListOpen] = useState(true);
+  useEffect(() => {
+    if (!isOpen) setMobileListOpen(true);
+  }, [isOpen]);
+  const pickSection = (id: SettingsSectionId) => {
+    setSection(id);
+    setMobileListOpen(false);
+  };
 
   // A caller asked for a section (the chat status bar, the org harness update
   // popup → Harness). Keyed on the nonce so asking twice lands twice.
   useEffect(() => {
     const id = requestedSection?.section;
-    if (id && NAV_SECTIONS.some((s) => s.id === id)) setSection(id as SettingsSectionId);
+    if (id && NAV_SECTIONS.some((s) => s.id === id)) {
+      setSection(id as SettingsSectionId);
+      setMobileListOpen(false);
+    }
   }, [requestedSection?.section, requestedSection?.nonce]);
 
   // ...and, when asked, the entry to bring into view (the status bar's Skill Hub
@@ -250,13 +272,26 @@ export function SettingsModal({ isOpen, onClose, sessionId, cwd, requestedSectio
     { value: 'dark' as const, label: t('settings.themeDark'), icon: '🌙' },
   ];
 
+  // THE PHONE (specs/mobile-ui.md §8). Full screen, safe-area aware. One pane:
+  // the section list, then a section with a back arrow to the list. Two panes:
+  // the desktop layout below, full screen.
+  const showMobileList = mobile === 'one' && mobileListOpen;
+  const railOn = mobile === 'one' && mobileRail;
+  const mobileBack = mobile === 'one' && !mobileListOpen;
+  const sectionLabel = (() => {
+    const nav = NAV_SECTIONS.find((s) => s.id === section);
+    return nav ? t(nav.labelKey) : t('settings.title');
+  })();
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center">
+    <div className={mobile ? 'fixed inset-0 z-50 flex bg-card' : 'fixed inset-0 z-50 flex items-center justify-center'}>
       {/* Backdrop */}
+      {!mobile && (
       <div
         className="absolute inset-0 bg-black/50"
         onClick={onClose}
       />
+      )}
 
       {/* Panel — a wide, near-full-screen surface split into a left section nav
           and a right content pane, so the (now many) sections no longer stack
@@ -269,26 +304,76 @@ export function SettingsModal({ isOpen, onClose, sessionId, cwd, requestedSectio
           it becomes a wall of text; the `min-w` floor keeps a 48px-wide nav plus
           a usable content pane at ~880px, and yields to the viewport (minus the
           mx-4 gutters) on windows narrower than that rather than overflowing. */}
-      <div className="relative bg-card rounded-xl shadow-float w-[min(86vw,1600px)] min-w-[min(880px,calc(100vw-2rem))] h-[85vh] mx-4 flex flex-col overflow-hidden">
+      <div
+        className={
+          mobile
+            ? `relative flex h-[100dvh] min-w-0 flex-1 flex-col overflow-hidden bg-card pl-[env(safe-area-inset-left)] ${railOn ? 'pt-[env(safe-area-inset-top)]' : 'pr-[env(safe-area-inset-right)]'}`
+            : 'relative bg-card rounded-xl shadow-float w-[min(86vw,1600px)] min-w-[min(880px,calc(100vw-2rem))] h-[85vh] mx-4 flex flex-col overflow-hidden'
+        }
+        data-settings-layout={mobile ? `mobile-${mobile}` : 'modal'}
+      >
+        {railOn && (
+          <div className="shrink-0 border-b border-border px-4 py-2.5 text-sm font-semibold text-foreground" data-testid="settings-rail-title">
+            {mobileBack ? sectionLabel : t('settings.title')}
+          </div>
+        )}
         {/* Header */}
-        <div className="flex items-center justify-between px-4 py-3 border-b border-border shrink-0">
-          <h2 className="text-sm font-medium text-foreground">{t('settings.title')}</h2>
+        {!railOn && (
+        <div className={`flex items-center justify-between px-4 py-3 border-b border-border shrink-0 ${mobile ? 'bg-card pt-[max(0.75rem,env(safe-area-inset-top))]' : ''}`}>
+          <div className="flex min-w-0 items-center gap-1">
+            {mobileBack && (
+              <button
+                type="button"
+                onClick={() => setMobileListOpen(true)}
+                aria-label={t('common.back', { defaultValue: 'Back' })}
+                className="-ml-2 flex h-11 w-11 items-center justify-center rounded-lg text-muted-foreground active:bg-accent"
+                data-testid="settings-mobile-back"
+              >
+                <svg className="h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden>
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
+                </svg>
+              </button>
+            )}
+            <h2 className="truncate text-sm font-medium text-foreground">{mobileBack ? sectionLabel : t('settings.title')}</h2>
+          </div>
           <button
             onClick={onClose}
             aria-label={t('common.close')}
-            className="p-1 text-muted-foreground hover:text-foreground hover:bg-accent rounded transition-colors"
+            className={`text-muted-foreground hover:text-foreground hover:bg-accent rounded transition-colors ${mobile ? 'flex h-11 w-11 items-center justify-center' : 'p-1'}`}
           >
             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
             </svg>
           </button>
         </div>
+        )}
 
         {/* Body: nav + content. Stacks on narrow windows (nav becomes a
             horizontal strip), splits side-by-side from `sm` up. */}
-        <div className="flex flex-col sm:flex-row flex-1 min-h-0">
+        {showMobileList ? (
+          // The one-pane phone's first screen: every section as a tall row.
+          <ul className="min-h-0 flex-1 overflow-y-auto py-1 pb-[env(safe-area-inset-bottom)]" data-testid="settings-mobile-list">
+            {NAV_SECTIONS.map((s) => (
+              <li key={s.id}>
+                <button
+                  type="button"
+                  onClick={() => pickSection(s.id)}
+                  className="flex min-h-[52px] w-full items-center gap-3 px-4 text-left text-sm text-foreground active:bg-accent"
+                >
+                  <span aria-hidden className="w-6 text-center">{s.icon}</span>
+                  <span className="flex-1">{t(s.labelKey)}</span>
+                  <svg className="h-4 w-4 text-muted-foreground" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden>
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+                  </svg>
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : (
+        <div className={mobile === 'two' ? 'flex flex-row flex-1 min-h-0' : 'flex flex-col sm:flex-row flex-1 min-h-0'}>
           {/* Left section nav */}
-          <nav className="shrink-0 sm:w-48 bg-sidebar border-b sm:border-b-0 sm:border-r border-border overflow-x-auto sm:overflow-y-auto">
+          {mobile !== 'one' && (
+          <nav className={mobile === 'two' ? 'shrink-0 w-44 bg-sidebar border-r border-border overflow-y-auto [&>ul]:flex-col' : 'shrink-0 sm:w-48 bg-sidebar border-b sm:border-b-0 sm:border-r border-border overflow-x-auto sm:overflow-y-auto'}>
             <ul className="flex sm:flex-col p-2 gap-1">
               {NAV_SECTIONS.map((s) => (
                 <li key={s.id} className="shrink-0">
@@ -322,6 +407,7 @@ export function SettingsModal({ isOpen, onClose, sessionId, cwd, requestedSectio
               ))}
             </ul>
           </nav>
+          )}
 
           {/* Right content — only the selected section renders. Scrolls on its
               own so a tall section (AI provider / harness) never clips its
@@ -567,7 +653,18 @@ export function SettingsModal({ isOpen, onClose, sessionId, cwd, requestedSectio
             ) : null}
           </div>
         </div>
+        )}
       </div>
+      {railOn && (
+        // Back (inside a section) or Close (on the list) at the top of the rail.
+        <MobileSideRail
+          top={[
+            mobileBack
+              ? { key: 'back', icon: ChevronLeft, label: t('common.back', { defaultValue: 'Back' }), onClick: () => setMobileListOpen(true), testId: 'settings-mobile-back' }
+              : { key: 'close', icon: X, label: t('common.close'), onClick: onClose, testId: 'settings-rail-close' },
+          ]}
+        />
+      )}
     </div>
   );
 }

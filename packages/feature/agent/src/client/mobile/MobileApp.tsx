@@ -1,9 +1,12 @@
 'use client';
 
-import { useState, useCallback, useEffect, useRef } from 'react';
+import { useState, useCallback, useEffect, useRef, type ReactNode } from 'react';
 import { ServerDisconnectedBanner, useScreenPresence } from '@cockpit/shared-ui';
 import { MobileSessionList, type OpenableSession } from './MobileSessionList';
 import { MobileChat } from './MobileChat';
+import { MobileProjectPicker } from './MobileProjectPicker';
+import { usePaneMode, useSideRail } from './mobileLayout';
+import { useTranslation } from 'react-i18next';
 import type { GlobalSession } from '../GlobalSessionMonitor';
 
 // Root of the mobile experience (/m). Two screens — recent-session list and a
@@ -21,12 +24,18 @@ interface MobileAppProps {
   initialSessionId?: string;
   // SSR-provided session-list snapshot (see MobileSessionList.initialSessions).
   initialSessions?: GlobalSession[];
+  /** The settings screen (specs/mobile-ui.md §8). Injected by the route: the
+   *  settings live in the workspace package, which this package may not import. */
+  renderSettings?: (p: { onClose: () => void; mode: 'one' | 'two'; rail: boolean; cwd?: string; sessionId?: string }) => ReactNode;
 }
 
 interface OpenSession {
   cwd: string;
+  /** '' for a new conversation: the first message creates the session. */
   sessionId: string;
   title?: string;
+  /** Distinguishes two new conversations in the same project (the chat's key). */
+  fresh?: number;
 }
 
 // Marker stamped on the history entry pushed when a chat opens, so popstate
@@ -35,10 +44,11 @@ const CHAT_MARKER = 'cockpitMobileChat';
 // Fraction of page width a drag must pass to commit the page switch on release.
 const COMMIT_FRACTION = 0.25;
 
-export function MobileApp({ initialCwd, initialSessionId, initialSessions }: MobileAppProps) {
+export function MobileApp({ initialCwd, initialSessionId, initialSessions, renderSettings }: MobileAppProps) {
   // The phone reports its presence like every other screen (device-handoff R3):
   // while it is being looked at, the office PC does not raise a banner.
   useScreenPresence('mobile');
+  const { t } = useTranslation();
   // The session loaded into the chat page. Both pages stay mounted, so swiping
   // back to the list never re-fetches the chat's history. Replaced only when a
   // different session is opened (key change → genuine remount).
@@ -58,6 +68,15 @@ export function MobileApp({ initialCwd, initialSessionId, initialSessions }: Mob
 
   const pushedRef = useRef(false);
   const containerRef = useRef<HTMLDivElement>(null);
+  // ONE PANE OR TWO (specs/mobile-ui.md §4), live: a foldable switches the moment
+  // it is folded or unfolded. Both modes render the SAME tree — list pane, chat
+  // pane — and only their classes change, so the open chat (its scroll, draft,
+  // recording) is never remounted by a fold.
+  const twoPane = usePaneMode() === 'two';
+  // Folded foldable (outer screen): bars move to a side rail (§4.3).
+  const sideRail = useSideRail() && !twoPane;
+  const twoPaneRef = useRef(twoPane);
+  twoPaneRef.current = twoPane;
   // Mirror reactive values into refs so the imperative (non-passive) touch
   // listeners always read fresh state without re-binding on every change.
   const showChatRef = useRef(showChat);
@@ -87,13 +106,35 @@ export function MobileApp({ initialCwd, initialSessionId, initialSessions }: Mob
     }
   }, []);
 
-  const handleOpen = useCallback((session: OpenableSession) => {
-    const next = { cwd: session.cwd, sessionId: session.sessionId, title: session.title };
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  // "New conversation": the project picker covers the list pane.
+  const [pickingProject, setPickingProject] = useState(false);
+  const freshRef = useRef(0);
+
+  const handleOpen = useCallback((session: OpenableSession & { fresh?: number }) => {
+    setPickingProject(false);
+    const next: OpenSession = {
+      cwd: session.cwd,
+      sessionId: session.sessionId,
+      title: session.title,
+      ...(session.fresh !== undefined ? { fresh: session.fresh } : {}),
+    };
     setActive(next);
     setShowChat(true);
+    // Two panes: the list stays on screen, so opening a chat is not a page the
+    // system Back button should undo. One pane: it is.
+    if (twoPaneRef.current) return;
     window.history.pushState({ [CHAT_MARKER]: next }, '');
     pushedRef.current = true;
   }, []);
+
+  // Folding back to one pane with a chat open: that chat becomes the page on
+  // screen, so give the system Back button an entry to return to the list.
+  useEffect(() => {
+    if (twoPane || !activeRef.current || !showChatRef.current || pushedRef.current) return;
+    window.history.pushState({ [CHAT_MARKER]: activeRef.current }, '');
+    pushedRef.current = true;
+  }, [twoPane]);
 
   // Escape hatch: remember the choice so boot.js stops auto-redirecting, then
   // navigate to the desktop workspace.
@@ -161,6 +202,8 @@ export function MobileApp({ initialCwd, initialSessionId, initialSessions }: Mob
       dir = '?';
     };
     const onMove = (e: TouchEvent) => {
+      // Two panes: nothing to swipe between.
+      if (twoPaneRef.current) return;
       if (dir === 'v' || e.touches.length !== 1) return;
       const dx = e.touches[0].clientX - startX;
       const dy = e.touches[0].clientY - startY;
@@ -187,7 +230,7 @@ export function MobileApp({ initialCwd, initialSessionId, initialSessions }: Mob
       setDragOffset(off);
     };
     const onEnd = (e: TouchEvent) => {
-      if (dir !== 'h') { dir = '?'; return; }
+      if (twoPaneRef.current || dir !== 'h') { dir = '?'; return; }
       setDragging(false);
       setDragOffset(0);
       const W = pageWidthRef.current || el.clientWidth;
@@ -240,40 +283,89 @@ export function MobileApp({ initialCwd, initialSessionId, initialSessions }: Mob
     <div
       ref={containerRef}
       className="relative h-[100dvh] w-full overflow-clip"
-      style={{ overscrollBehaviorX: 'none', touchAction: 'pan-y' }}
+      style={{
+        overscrollBehaviorX: 'none',
+        touchAction: 'pan-y',
+        // Landscape: keep clear of the notch and the rounded corners (§5 R1).
+        paddingLeft: 'env(safe-area-inset-left)',
+        paddingRight: 'env(safe-area-inset-right)',
+      }}
     >
       {/* browser-access R12 — browsers only; outside the sliding pane so its
           transform does not capture the fixed position. */}
       <ServerDisconnectedBanner />
       <div
         className="flex h-full"
-        style={{
-          width: '200%',
-          transform: pageWidth
-            ? `translateX(${tx}px)`
-            : showChat
-              ? 'translateX(-50%)'
-              : 'translateX(0)',
-          transition: dragging ? 'none' : 'transform 220ms ease-out',
-          willChange: 'transform',
-        }}
+        style={
+          twoPane
+            ? { width: '100%' }
+            : {
+                width: '200%',
+                transform: pageWidth
+                  ? `translateX(${tx}px)`
+                  : showChat
+                    ? 'translateX(-50%)'
+                    : 'translateX(0)',
+                transition: dragging ? 'none' : 'transform 220ms ease-out',
+                willChange: 'transform',
+              }
+        }
+        data-pane-mode={twoPane ? 'two' : 'one'}
       >
-        <div className="h-full w-1/2 overflow-hidden">
-          <MobileSessionList onOpen={handleOpen} onUseDesktop={handleUseDesktop} initialSessions={initialSessions} />
+        <div
+          className={
+            twoPane
+              ? 'h-full w-[min(320px,40%)] shrink-0 overflow-hidden border-r border-border'
+              : 'h-full w-1/2 overflow-hidden'
+          }
+        >
+          {pickingProject ? (
+            <MobileProjectPicker
+              rail={sideRail}
+              onClose={() => setPickingProject(false)}
+              onPick={(cwd) => handleOpen({ cwd, sessionId: '', fresh: (freshRef.current += 1) })}
+            />
+          ) : (
+            <MobileSessionList
+              onOpen={handleOpen}
+              onUseDesktop={handleUseDesktop}
+              onNewChat={() => setPickingProject(true)}
+              onNewChatIn={(cwd) => handleOpen({ cwd, sessionId: '', fresh: (freshRef.current += 1) })}
+              rail={sideRail}
+              {...(renderSettings ? { onOpenSettings: () => setSettingsOpen(true) } : {})}
+              initialSessions={initialSessions}
+              {...(twoPane && active ? { activeSessionId: active.sessionId } : {})}
+            />
+          )}
         </div>
-        <div className="h-full w-1/2 overflow-hidden">
-          {active && (
+        <div className={twoPane ? 'h-full min-w-0 flex-1 overflow-hidden' : 'h-full w-1/2 overflow-hidden'}>
+          {active ? (
             <MobileChat
-              key={`${active.cwd}-${active.sessionId}`}
+              key={`${active.cwd}-${active.sessionId || `new-${active.fresh ?? 0}`}`}
               cwd={active.cwd}
               initialSessionId={active.sessionId}
               initialTitle={active.title}
               onBack={exitChat}
-              isActive={showChat}
+              showBack={!twoPane}
+              rail={sideRail}
+              isActive={twoPane || showChat}
             />
+          ) : (
+            twoPane && (
+              <div className="flex h-full items-center justify-center px-8 text-center text-sm text-muted-foreground" data-testid="mobile-empty-chat">
+                {t('mobile.pickConversation', { defaultValue: 'Pick a conversation from the list.' })}
+              </div>
+            )
           )}
         </div>
       </div>
+      {settingsOpen && renderSettings?.({
+        onClose: () => setSettingsOpen(false),
+        mode: twoPane ? 'two' : 'one',
+        rail: sideRail,
+        ...(active?.cwd ? { cwd: active.cwd } : {}),
+        ...(active?.sessionId ? { sessionId: active.sessionId } : {}),
+      })}
     </div>
   );
 }

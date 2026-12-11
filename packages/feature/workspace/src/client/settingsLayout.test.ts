@@ -628,7 +628,9 @@ describe('warnings are accents, not boxes', () => {
 });
 
 describe('modal width scales with the window', () => {
-  const panelClass = /className="relative bg-card rounded-xl shadow-float ([^"]+)"/.exec(MODAL)?.[1];
+  // The desktop branch of the panel's class (the phone has its own full-screen
+  // one, specs/mobile-ui.md §8), so either quote style.
+  const panelClass = /["']relative bg-card rounded-xl shadow-float ([^"']+)["']/.exec(MODAL)?.[1];
 
   it('is proportional with a hard minimum, not a fixed max', () => {
     expect(panelClass, 'modal panel className not found — did the markup change?').toBeDefined();

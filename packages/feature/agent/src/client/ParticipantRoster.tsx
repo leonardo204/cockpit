@@ -55,6 +55,8 @@ import {
 export type SpeakingId = string | 'naby' | null;
 
 export interface ParticipantRosterViewProps {
+  /** Mobile header: let the chips scroll sideways inside a narrow bar. */
+  scroll?: boolean;
   hubLabel: string;
   inSession: readonly ParticipantInfo[];
   addable: readonly ParticipantInfo[];
@@ -306,6 +308,7 @@ export const ParticipantRosterView = memo(function ParticipantRosterView({
   onRecommendationClick = noopId,
   onAcceptRecommendation = noopId,
   onDismissRecommendation = noopId,
+  scroll = false,
 }: ParticipantRosterViewProps) {
   const { t } = useTranslation();
   const { shown, folded } = rosterLayout(inSession, speakingId === 'naby' ? null : speakingId);
@@ -320,8 +323,15 @@ export const ParticipantRosterView = memo(function ParticipantRosterView({
     max: maxPerSession,
   });
   return (
-    <div className="relative flex items-center" data-testid="participant-roster">
-      <div className="flex items-center gap-1 rounded-full bg-muted p-0.5" title={count}>
+    <div className={`relative flex items-center${scroll ? ' min-w-0' : ''}`} data-testid="participant-roster">
+      <div className={`flex items-center gap-1 rounded-full bg-muted p-0.5${scroll ? ' min-w-0' : ''}`} title={count}>
+        {/* Mobile header: the chips scroll sideways when they outgrow the bar.
+            Recommendation chips and + stay outside, so their popovers are not
+            clipped by the scroll box. Desktop: `contents`, layout unchanged. */}
+        <div
+          className={scroll ? 'scrollbar-hide flex min-w-0 items-center gap-1 overflow-x-auto overscroll-x-contain rounded-full' : 'contents'}
+          data-testid={scroll ? 'roster-scroll' : undefined}
+        >
         {/* naby: fixed first, no remove (R2.1). */}
         <span
           className={`flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border bg-card pl-0.5 pr-2 text-xs font-bold text-foreground ${
@@ -390,6 +400,7 @@ export const ParticipantRosterView = memo(function ParticipantRosterView({
             +{folded.length}
           </span>
         ) : null}
+        </div>
         {recLayout.shown.map((rec) => (
           <RecommendationChip
             key={rec.id}
@@ -533,7 +544,7 @@ export function openRecommendationInSettings(id: string): void {
  *  naby's chip and the `+` show even when nobody else is registered or here
  *  (MAC-M3b; the zero-participant chat used to hide it, which read as "naby is
  *  missing"). */
-export function ParticipantRoster({ speakingId }: { speakingId: SpeakingId }) {
+export function ParticipantRoster({ speakingId, scroll = false }: { speakingId: SpeakingId; scroll?: boolean }) {
   const { t } = useTranslation();
   const ctx = useParticipants();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -662,8 +673,9 @@ export function ParticipantRoster({ speakingId }: { speakingId: SpeakingId }) {
   }, []);
 
   return (
-    <div ref={rootRef}>
+    <div ref={rootRef} className={scroll ? 'min-w-0' : undefined}>
       <ParticipantRosterView
+        scroll={scroll}
         hubLabel={t('chat.personaName', { defaultValue: 'naby' })}
         inSession={ctx.inSession}
         addable={addableParticipants(ctx.registered, ctx.inSession)}

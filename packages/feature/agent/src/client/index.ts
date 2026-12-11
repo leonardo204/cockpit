@@ -37,6 +37,7 @@ export { ToolCallModal } from './ToolCallModal';
 
 // Mobile (/m) — recent-sessions list + single chat, no desktop 3-panel layout
 export { MobileApp } from './mobile/MobileApp';
+export { MobileSideRail, type RailItem } from './mobile/MobileSideRail';
 
 // Workspace sidebar contributions (chat-domain panels mounted by app's Workspace)
 export { PinnedSessionsPanel } from './PinnedSessionsPanel';

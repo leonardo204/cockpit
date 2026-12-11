@@ -85,6 +85,42 @@
  * the list is as long as this file lets it be.
  */
 export const RELEASE_NOTES_MARKDOWN = `
+## 1.51.0 — 2026-12-11
+
+### en
+
+A screen made for the phone. Open naby from your phone over remote access and you get a layout built for touch, including the foldable iPhone, folded and unfolded.
+
+**New**
+
+- **Projects first.** The phone's home list is your projects, most recently used first. Tap one to see its conversations beneath it; running and finished ones are marked. The + on a project starts a new conversation there.
+- **New conversation from the phone.** Pick a project (search included) and start typing; the conversation is created with your first message.
+- **The chat does what the desktop does.** Participants (add with @), model choice, a stop button while naby works, messages queued while it is busy, and attachments: take a photo, pick photos or any file.
+- **Settings on the phone.** A section list first, then the section full screen.
+- **Foldable iPhone.** Unfolded, the list and the conversation sit side by side. Folded, the outer screen's controls move to a column on the right, next to the camera, as Apple recommends. Folding and unfolding keeps your place.
+
+**Fixed**
+
+- **The phone got the desktop screen.** When this app served the page, the script that sends phones to the mobile screen was never included. Phones now land on the mobile screen.
+- **Participants could not be scrolled** in a conversation's top bar on a narrow screen.
+
+### ko
+
+휴대폰에 맞춘 화면이 생겼어요. 원격 접속으로 폰에서 나비를 열면 터치에 맞춘 화면이 나오고, 폴더블 아이폰은 접었을 때와 펼쳤을 때 모두 맞춰 보여 줘요.
+
+**새로 생긴 것**
+
+- **프로젝트 중심 목록.** 폰의 첫 화면은 프로젝트 목록이고, 최근에 쓴 순서로 보여요. 프로젝트를 누르면 그 아래에 대화가 펼쳐지고, 실행 중인 대화와 끝난 대화에 표시가 붙어요. 프로젝트 줄의 +를 누르면 그 프로젝트에서 바로 새 대화를 열어요.
+- **폰에서 새 대화.** 프로젝트를 고르고(검색도 돼요) 바로 입력하면 돼요. 대화는 첫 메시지를 보낼 때 만들어져요.
+- **데스크톱과 같은 대화 기능.** 참가자(@로 부르기), 모델 고르기, 나비가 일하는 동안 멈춤 버튼, 일하는 중에 보낸 메시지 대기열, 첨부(사진 찍기, 사진 고르기, 파일 고르기)를 쓸 수 있어요.
+- **폰에서 설정.** 섹션 목록이 먼저 나오고, 섹션을 누르면 전체 화면으로 열려요.
+- **폴더블 아이폰.** 펼치면 목록과 대화가 나란히 보여요. 접으면 바깥 화면의 버튼이 Apple 권장대로 카메라 옆 오른쪽 세로 줄로 옮겨 가요. 접고 펴도 보던 화면이 그대로 남아요.
+
+**고친 것**
+
+- **폰에 데스크톱 화면이 나오던 문제.** 이 앱이 페이지를 내줄 때, 폰을 모바일 화면으로 보내는 스크립트가 빠져 있었어요. 이제 폰은 모바일 화면으로 열려요.
+- **좁은 화면에서 대화 머리줄의 참가자를 옆으로 넘겨 볼 수 없던 문제.**
+
 ## 1.50.0 — 2026-12-10
 
 ### en

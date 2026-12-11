@@ -26,7 +26,12 @@
       !onMobileRoute &&
       !forceDesktop &&
       window.matchMedia &&
-      window.matchMedia('(max-width: 767px)').matches
+      // Narrow, OR a touch-first device short of desktop width — an unfolded
+      // foldable phone, an iPad mini (specs/mobile-ui.md §3). A mouse-driven
+      // narrow desktop window keeps the 768px rule alone. Mirrored in
+      // client/mobile/mobileLayout.ts; mobileLayout.test.ts pins the numbers.
+      (window.matchMedia('(max-width: 767px)').matches ||
+        window.matchMedia('(pointer: coarse) and (max-width: 1099px)').matches)
     ) {
       window.location.replace('/m' + window.location.search);
       return; // stop further boot work; the page is navigating away

@@ -1,7 +1,9 @@
 'use client';
 
 import { useState, useCallback, useRef, useEffect } from 'react';
-import { ChevronLeft } from 'lucide-react';
+import { ChevronLeft, Square, Users } from 'lucide-react';
+import { MobileSideRail } from './MobileSideRail';
+import { useTranslation } from 'react-i18next';
 import { Effect } from 'effect';
 import { BrowserRuntime } from '@cockpit/effect-runtime';
 import { AppError } from '@cockpit/effect-core';
@@ -10,7 +12,7 @@ import { useChatStream } from '../useChatStream';
 import { useLiveStream } from '../useLiveStream';
 import { MessageList, type MessageListHandle } from '../MessageList';
 import { MobileChatInput } from './MobileChatInput';
-import { requestSpeechCorrection } from '../speech/speechCorrection';
+import { requestSpeechCorrection, type SpeechMeta } from '../speech/speechCorrection';
 import { SpeechPendingBubble } from '../speech/SpeechNotice';
 import { ToolApprovalPrompt } from '../ToolApprovalPrompt';
 import { useMobileMarkRead } from './mobileRead';
@@ -21,7 +23,11 @@ import {
 } from '../actingAgent';
 import { GENERIC_ENGINE_NAME } from '../engineName';
 import i18n from '@cockpit/shared-i18n';
-import type { ChatMessage, ChatEngine } from '../types';
+import type { ChatMessage, ChatEngine, ImageInfo, ModelRoute } from '../types';
+import { ModelSwitcher } from '../ModelSwitcher';
+import { ParticipantRoster, type SpeakingId } from '../ParticipantRoster';
+import { ParticipantsProvider, useParticipantsState } from '../ParticipantsContext';
+import { useMobileQueue } from './useMobileQueue';
 import { projectNameFromCwd } from '@cockpit/shared-utils';
 
 // Per-session engine, persisted by the desktop tab system. Naby is single-engine
@@ -47,9 +53,16 @@ interface MobileChatProps {
   // when false so swipe-back/forward never re-fetches history; forwarded to
   // MessageList, which re-scrolls to bottom when it becomes active again.
   isActive?: boolean;
+  /** False in the two-pane layout, where the list is already on screen
+   *  (specs/mobile-ui.md §4.2). */
+  showBack?: boolean;
+  /** Folded foldable: back and participants move to a side rail, the title
+   *  shrinks to one line (specs/mobile-ui.md §4.3). */
+  rail?: boolean;
 }
 
-export function MobileChat({ cwd, initialSessionId, initialTitle, onBack, isActive = true }: MobileChatProps) {
+export function MobileChat({ cwd, initialSessionId, initialTitle, onBack, isActive = true, showBack = true, rail = false }: MobileChatProps) {
+  const { t } = useTranslation();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [title, setTitle] = useState<string>(initialTitle ?? '');
@@ -99,6 +112,36 @@ export function MobileChat({ cwd, initialSessionId, initialTitle, onBack, isActi
   const liveRunningRef = useRef(false);
   useEffect(() => { liveRunningRef.current = liveRunning; }, [liveRunning]);
 
+  // THE MODEL CHIP (specs/mobile-ui.md §7 C2): the desktop's <ModelSwitcher/>
+  // with its catalog and rules. It needs the active engine identity, which the
+  // desktop gets from <EngineSwitcher/>; the phone reads the same /api/naby.
+  const [activeEngine, setActiveEngine] = useState<{ engineId: string | null; selectedProvider: string | null } | null>(null);
+  useEffect(() => {
+    let alive = true;
+    void (async () => {
+      try {
+        const res = await fetch('/api/naby');
+        if (!res.ok) return;
+        const d = (await res.json()) as { engine?: { id?: string }; settings?: { selectedProvider?: string } };
+        if (alive) setActiveEngine({ engineId: d.engine?.id ?? null, selectedProvider: d.settings?.selectedProvider ?? null });
+      } catch {
+        /* the chip falls back to the curated catalog */
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, []);
+  const selectedModelRef = useRef('');
+  const handleModelChange = useCallback((model: string) => {
+    selectedModelRef.current = model;
+  }, []);
+  const getModel = useCallback(() => selectedModelRef.current, []);
+  const [liveRoute, setLiveRoute] = useState<ModelRoute | null>(null);
+  // The queue's run-outcome hook, filled in once the queue exists below.
+  const runErrorRef = useRef<(message: string | null) => void>(() => {});
+  const onRunError = useCallback((message: string | null) => runErrorRef.current(message), []);
+
   // History first — it yields the authoritative engine (echoed by /api/session-by-path).
   const {
     isLoadingHistory,
@@ -142,6 +185,9 @@ export function MobileChat({ cwd, initialSessionId, initialTitle, onBack, isActi
     // incremental load can double-render the turn on mobile.
     onRunComplete: () => reconcileFromDiskRef.current?.(),
     onActingAgent: setActingAgent,
+    onModelRoute: setLiveRoute,
+    onRunError,
+    getModel,
   });
 
   // Live viewer: tail the active run whenever we're viewing this session and not
@@ -169,6 +215,33 @@ export function MobileChat({ cwd, initialSessionId, initialTitle, onBack, isActi
 
   const isRunning = isLoading || liveRunning;
 
+  // Participants (C1): the desktop's roster and state, one conversation's worth.
+  const participantsState = useParticipantsState(liveSessionId ?? null, {
+    cwd,
+    onSessionMinted: setSessionId,
+    awaitingSession: !!initialSessionId && !liveSessionId,
+  });
+  const { refresh: refreshParticipants } = participantsState;
+  const wasRunningRef = useRef(false);
+  useEffect(() => {
+    const was = wasRunningRef.current;
+    wasRunningRef.current = isRunning;
+    // A turn ended: naby may have recommended someone (multi-agent-chat §8.13).
+    if (was && !isRunning) refreshParticipants();
+  }, [isRunning, refreshParticipants]);
+  const speakingId: SpeakingId = !isRunning
+    ? null
+    : actingAgent?.participant && actingAgent.id
+      ? actingAgent.id
+      : actingAgent?.persona
+        ? 'naby'
+        : null;
+
+  // The "send next" queue (C4) and the one stop path (C5).
+  const sendNow = useCallback((content: string, images?: ImageInfo[]) => void handleSend(content, images), [handleSend]);
+  const queue = useMobileQueue({ running: isRunning, send: sendNow, stop: handleStop });
+  runErrorRef.current = queue.onRunError;
+
   // Reading here clears the shared "new reply" mark on every screen
   // (device-handoff R20, R22): on open and when a watched run ends.
   useMobileMarkRead(cwd, { isActive, running: isRunning, sessionId: liveSessionId });
@@ -176,37 +249,103 @@ export function MobileChat({ cwd, initialSessionId, initialTitle, onBack, isActi
   // A dictated message is corrected by Haiku first (specs/speech-input.md §5),
   // with the same pending bubble and notice as the desktop chat.
   const [speechPending, setSpeechPending] = useState<string | null>(null);
-  const onSend = useCallback(async (content: string, meta?: { speech?: boolean }) => {
-    if (!meta?.speech) {
-      handleSend(content);
+  const isRunningRef = useRef(isRunning);
+  isRunningRef.current = isRunning;
+  const onSend = useCallback(async (content: string, images?: ImageInfo[], meta?: { speech?: boolean }) => {
+    let text = content;
+    let speech: SpeechMeta | undefined;
+    if (meta?.speech) {
+      setSpeechPending(content);
+      try {
+        const r = await requestSpeechCorrection(content, { sessionId: liveSessionId, cwd });
+        text = r.text;
+        speech = { raw: content, status: r.status };
+      } finally {
+        setSpeechPending(null);
+      }
+    }
+    // A turn is running: wait for it (C4). The queue carries text only, so the
+    // "corrected · show original" notice is not kept for a queued message.
+    if (isRunningRef.current) {
+      queue.enqueue(text, images);
       return;
     }
-    setSpeechPending(content);
-    try {
-      const r = await requestSpeechCorrection(content, { sessionId: liveSessionId, cwd });
-      handleSend(r.text, undefined, { speech: { raw: content, status: r.status } });
-    } finally {
-      setSpeechPending(null);
-    }
-  }, [handleSend, liveSessionId, cwd]);
+    handleSend(text, images, speech ? { speech } : undefined);
+  }, [handleSend, liveSessionId, cwd, queue]);
 
-  return (
-    <div className="flex h-[100dvh] flex-col bg-card">
-      {/* Back bar */}
-      <div className="flex flex-shrink-0 items-center gap-1 border-b border-border bg-card px-2 py-2 pt-[max(0.5rem,env(safe-area-inset-top))]">
+  const strip = (
+    <>
+      <ModelSwitcher
+        activeEngine={activeEngine}
+        onModelChange={handleModelChange}
+        liveRoute={liveRoute}
+        sessionId={liveSessionId ?? null}
+        menuPlacement="above"
+      />
+      <span className="flex-1" />
+      {isRunning && (
         <button
           type="button"
-          onClick={onBack}
-          aria-label="Back"
-          className="flex h-9 w-9 items-center justify-center rounded-lg text-muted-foreground active:bg-accent"
+          onClick={() => void queue.stop()}
+          className="flex h-9 flex-shrink-0 items-center gap-1.5 rounded-full border border-destructive/50 px-3 text-xs font-medium text-destructive active:bg-destructive/10"
+          data-testid="mobile-stop"
         >
-          <ChevronLeft className="h-6 w-6" />
+          <Square className="h-3.5 w-3.5" fill="currentColor" aria-hidden />
+          {t('mobile.stop')}
         </button>
+      )}
+    </>
+  );
+
+  // Rail mode: the roster opens beside the rail instead of living in a top bar.
+  const [rosterOpen, setRosterOpen] = useState(false);
+  useEffect(() => {
+    if (!rail) setRosterOpen(false);
+  }, [rail]);
+
+  return (
+    <ParticipantsProvider value={participantsState}>
+    <div className={`flex h-[100dvh] bg-card ${rail ? 'flex-row' : 'flex-col'}`}>
+    <div className={rail ? 'relative flex min-w-0 flex-1 flex-col pt-[env(safe-area-inset-top)]' : 'contents'}>
+      {rail && (
+        // One line instead of a two-line bar: the height goes to the conversation.
+        <div className="flex flex-shrink-0 items-baseline gap-2 border-b border-border px-4 py-2" data-testid="mobile-chat-title">
+          <span className="min-w-0 truncate text-sm font-medium">{title || '…'}</span>
+          <span className="flex-shrink-0 truncate text-xs text-muted-foreground">{projectNameFromCwd(cwd)}</span>
+        </div>
+      )}
+      {rail && rosterOpen && (
+        <div className="absolute right-2 top-[52px] z-40 rounded-xl border border-border bg-popover p-2 shadow-lg" data-testid="mobile-roster-panel">
+          <ParticipantRoster speakingId={speakingId} />
+        </div>
+      )}
+      {/* Back bar */}
+      {!rail && (
+      <div className="flex flex-shrink-0 items-center gap-1 border-b border-border bg-card px-2 py-2 pt-[max(0.5rem,env(safe-area-inset-top))]">
+        {showBack ? (
+          <button
+            type="button"
+            onClick={onBack}
+            aria-label="Back"
+            className="flex h-11 w-11 items-center justify-center rounded-lg text-muted-foreground active:bg-accent"
+          >
+            <ChevronLeft className="h-6 w-6" />
+          </button>
+        ) : (
+          <span className="w-2" aria-hidden />
+        )}
         <div className="min-w-0 flex-1">
           <div className="truncate text-sm font-medium">{title || '…'}</div>
           <div className="truncate text-xs text-muted-foreground">{projectNameFromCwd(cwd)}</div>
         </div>
+        {/* Participants (C1): who is in this conversation, add / remove. */}
+        {/* Shrinks with the title (both min-w-0) and scrolls inside when the
+            chips outgrow it; the title keeps at least a third of the bar. */}
+        <div className="flex min-w-0 max-w-[66%] shrink items-center pr-1" data-testid="mobile-roster-bar">
+          <ParticipantRoster speakingId={speakingId} scroll />
+        </div>
       </div>
+      )}
 
       {/* Messages */}
       {isLoadingHistory ? (
@@ -239,11 +378,23 @@ export function MobileChat({ cwd, initialSessionId, initialTitle, onBack, isActi
       {/* Composer */}
       <MobileChatInput
         onSend={onSend}
-        onStop={handleStop}
-        isRunning={isRunning}
-        disabled={isRunning}
-        draftSessionId={initialSessionId}
+        draftSessionId={initialSessionId || undefined}
+        queued={queue.items}
+        onEditQueued={queue.edit}
+        onDeleteQueued={queue.remove}
+        handBack={queue.handBack}
+        strip={strip}
       />
     </div>
+    {rail && (
+      <MobileSideRail
+        top={[
+          ...(showBack ? [{ key: 'back', icon: ChevronLeft, label: t('common.back', { defaultValue: 'Back' }), onClick: onBack, testId: 'rail-back' }] : []),
+          { key: 'participants', icon: Users, label: t('participants.title', { defaultValue: 'Participants' }), onClick: () => setRosterOpen((o) => !o), active: rosterOpen, testId: 'rail-participants' },
+        ]}
+      />
+    )}
+    </div>
+    </ParticipantsProvider>
   );
 }

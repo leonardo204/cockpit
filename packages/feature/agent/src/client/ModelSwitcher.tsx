@@ -84,6 +84,9 @@ type ModelSwitcherProps = {
    * memory (and as the new-chat default) and pinned the moment an id arrives.
    */
   sessionId?: string | null;
+  /** Where the menu opens. 'above' for a chip at the bottom of the screen (the
+   *  phone's composer strip, specs/mobile-ui.md §7 C2). Default 'below'. */
+  menuPlacement?: 'below' | 'above';
 };
 
 /** What the /api/naby GET adds for this switcher: the persisted pick per scope. */
@@ -105,7 +108,7 @@ async function pinSessionModel(scope: string, sessionId: string, model: string):
   }
 }
 
-export function ModelSwitcher({ activeEngine, onModelChange, onUserSelect, liveRoute, sessionId = null }: ModelSwitcherProps) {
+export function ModelSwitcher({ activeEngine, onModelChange, onUserSelect, liveRoute, sessionId = null, menuPlacement = 'below' }: ModelSwitcherProps) {
   const { t } = useTranslation();
   const scope = modelScopeFor(activeEngine?.engineId ?? null, activeEngine?.selectedProvider ?? null);
   // The live Claude catalog. Null until the first answer; the curated fallback
@@ -407,7 +410,10 @@ export function ModelSwitcher({ activeEngine, onModelChange, onUserSelect, liveR
         <div
           role="menu"
           data-testid="model-switcher-menu"
-          className="absolute top-full left-0 mt-1 z-50 w-64 rounded-md border border-border bg-popover text-popover-foreground shadow-lg p-2 flex flex-col gap-1"
+          className="absolute top-full left-0 mt-1 z-50 w-64 max-w-[calc(100vw-1.5rem)] rounded-md border border-border bg-popover text-popover-foreground shadow-lg p-2 flex flex-col gap-1"
+          // Opening upward overrides the placement only (the class list stays
+          // one literal the clipping test reads).
+          style={menuPlacement === 'above' ? { top: 'auto', bottom: '100%', marginTop: 0, marginBottom: '0.25rem' } : undefined}
         >
           <div className="flex items-center justify-between gap-2 px-1 py-0.5">
             <span className="text-[0.786rem] uppercase tracking-wide text-muted-foreground">
