@@ -85,6 +85,24 @@
  * the list is as long as this file lets it be.
  */
 export const RELEASE_NOTES_MARKDOWN = `
+## 1.51.1 — 2026-12-11
+
+### en
+
+More room on the folded foldable iPhone.
+
+**Improved**
+
+- **The project list uses the whole width when folded.** The column of buttons on the right is gone from the list; new conversation, theme, settings and desktop now sit in the Projects title row. Each project's + is no longer covered.
+
+### ko
+
+접은 폴더블 아이폰에서 목록이 넓어졌어요.
+
+**나아진 것**
+
+- **접은 화면의 프로젝트 목록이 폭을 다 써요.** 목록 오른쪽의 버튼 세로 줄을 없애고, 새 대화·테마·설정·데스크톱 버튼을 "프로젝트" 제목 줄로 옮겼어요. 프로젝트 줄의 +도 이제 가려지지 않아요.
+
 ## 1.51.0 — 2026-12-11
 
 ### en

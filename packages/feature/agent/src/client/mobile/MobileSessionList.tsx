@@ -3,7 +3,6 @@
 import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ChevronRight, Folder, Monitor, Pin, Plus, Settings, Sun, Moon } from 'lucide-react';
-import { MobileSideRail, type RailItem } from './MobileSideRail';
 import { useWebSocket, useTheme } from '@cockpit/shared-ui';
 import { usePinnedSessions } from '../usePinnedSessions';
 import { MobileTelegramHint, useTelegramOn } from './MobileTelegramHint';
@@ -39,7 +38,7 @@ interface MobileSessionListProps {
   onNewChatIn?: (cwd: string) => void;
   /** Open settings (specs/mobile-ui.md §8). */
   onOpenSettings?: () => void;
-  /** Folded foldable: bars in a side rail instead of the top (§4.3). */
+  /** Folded foldable: a compact title row holding the actions; no side rail (§4.5). */
   rail?: boolean;
 }
 
@@ -128,22 +127,34 @@ export function MobileSessionList({ onOpen, onUseDesktop, initialSessions, activ
   const untitled = t('mobile.projects.untitled');
   const title = t('mobile.projects.title', { defaultValue: 'Projects' });
 
-  // The rail (§4.3): one destination now, so only the prominent action on top;
-  // settings / theme / desktop at the bottom.
-  const railTop: RailItem[] = onNewChat
-    ? [{ key: 'new', icon: Plus, label: t('mobile.newChat.title', { defaultValue: 'New conversation' }), onClick: onNewChat, testId: 'mobile-new-chat' }]
-    : [];
-  const railBottom: RailItem[] = [
-    ...(onOpenSettings ? [{ key: 'settings', icon: Settings, label: t('settings.title'), onClick: onOpenSettings, testId: 'mobile-open-settings' }] : []),
-    { key: 'theme', icon: resolvedTheme === 'dark' ? Sun : Moon, label: t('mobile.toggleTheme', { defaultValue: 'Toggle theme' }), onClick: () => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark') },
-    { key: 'desktop', icon: Monitor, label: t('mobile.useDesktop'), onClick: onUseDesktop },
-  ];
+  // Folded foldable (§4.5): no side rail on the list — the rail cost a column
+  // of width and its bottom icons sat over each row's +. New chat, theme,
+  // settings and desktop share the title row instead, which costs no height.
+  const iconBtn = 'flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg text-muted-foreground active:bg-accent';
+  const toggleTheme = () => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark');
 
   return (
-    <div className={`flex h-[100dvh] bg-card ${rail ? 'flex-row' : 'flex-col'}`}>
-      <div className={rail ? 'flex min-w-0 flex-1 flex-col pt-[env(safe-area-inset-top)]' : 'contents'}>
+    <div className="flex h-[100dvh] flex-col bg-card">
       {rail && (
-        <div className="flex-shrink-0 px-4 pb-1 pt-3 text-sm font-semibold">{title}</div>
+        <div className="flex flex-shrink-0 items-center gap-1 bg-card pl-4 pr-2 pb-1 pt-[max(0.5rem,env(safe-area-inset-top))]" data-testid="mobile-list-titlebar">
+          <span className="min-w-0 flex-1 truncate text-sm font-semibold">{title}</span>
+          {onNewChat && (
+            <button type="button" onClick={onNewChat} aria-label={t('mobile.newChat.title', { defaultValue: 'New conversation' })} title={t('mobile.newChat.title', { defaultValue: 'New conversation' })} className={iconBtn} data-testid="mobile-new-chat">
+              <Plus className="h-5 w-5" />
+            </button>
+          )}
+          <button type="button" onClick={toggleTheme} aria-label={t('mobile.toggleTheme', { defaultValue: 'Toggle theme' })} title={t('mobile.toggleTheme', { defaultValue: 'Toggle theme' })} className={iconBtn}>
+            {resolvedTheme === 'dark' ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
+          </button>
+          {onOpenSettings && (
+            <button type="button" onClick={onOpenSettings} aria-label={t('settings.title')} title={t('settings.title')} className={iconBtn} data-testid="mobile-open-settings">
+              <Settings className="h-5 w-5" />
+            </button>
+          )}
+          <button type="button" onClick={onUseDesktop} aria-label={t('mobile.useDesktop')} title={t('mobile.useDesktop')} className={iconBtn}>
+            <Monitor className="h-5 w-5" />
+          </button>
+        </div>
       )}
       {/* Header: the one tab (Projects) + theme / settings / desktop */}
       {!rail && (
@@ -155,7 +166,7 @@ export function MobileSessionList({ onOpen, onUseDesktop, initialSessions, activ
         </div>
         <button
           type="button"
-          onClick={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')}
+          onClick={toggleTheme}
           aria-label={t('mobile.toggleTheme', { defaultValue: 'Toggle theme' })}
           className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg text-muted-foreground active:bg-accent"
         >
@@ -316,8 +327,6 @@ export function MobileSessionList({ onOpen, onUseDesktop, initialSessions, activ
           })
         )}
       </div>
-      </div>
-      {rail && <MobileSideRail top={railTop} bottom={railBottom} />}
     </div>
   );
 }

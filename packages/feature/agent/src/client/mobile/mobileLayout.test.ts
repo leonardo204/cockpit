@@ -133,3 +133,18 @@ describe('chat header participants scroll sideways', () => {
     expect(src).toMatch(/scroll \? 'scrollbar-hide flex min-w-0 items-center gap-1 overflow-x-auto[^']*' : 'contents'/);
   });
 });
+
+// iPhone Duo folded: the list's rail took a column of width and its bottom
+// icons sat over each project row's +. The list has no rail; its actions share
+// the title row.
+describe('folded list keeps its actions in the title row', () => {
+  const src = readFileSync(join(__dirname, 'MobileSessionList.tsx'), 'utf8');
+  it('does not render the side rail', () => {
+    expect(src).not.toMatch(/<MobileSideRail\b/);
+  });
+  it('the title row carries new chat, theme, settings and desktop', () => {
+    const bar = src.slice(src.indexOf('data-testid="mobile-list-titlebar"'));
+    const row = bar.slice(0, bar.indexOf('</div>'));
+    for (const needle of ['mobile-new-chat', 'toggleTheme', 'mobile-open-settings', 'onUseDesktop']) expect(row).toContain(needle);
+  });
+});
