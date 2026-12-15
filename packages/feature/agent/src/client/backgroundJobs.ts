@@ -1,5 +1,5 @@
 import type { ToolCallInfo } from './types';
-import { type SubagentTask, isBackgroundTask } from './subagentGroups';
+import { type SubagentTask, isBackgroundTask, isForegroundShell } from './subagentGroups';
 
 /**
  * A JOB THAT KEEPS RUNNING AFTER THE TOOL CALL RETURNS.
@@ -104,14 +104,23 @@ export function isBackgroundLaunch(call: ToolCallInfo | undefined): boolean {
 }
 
 /**
- * A call naby's gate REFUSED never started anything. The gate runs as the
- * backend's PreToolUse hook, so a refusal comes back as the call's result in
- * the backend's fixed form `PreToolUse:<tool> hook error: <reason>`. Without
- * this a refused background launch was drawn as a job whose outcome "was not
- * recorded" — there was no job.
+ * A call naby's gate REFUSED never started anything. Without this a refused
+ * background launch was drawn as a job whose outcome "was not recorded" — there
+ * was no job.
+ *
+ * TWO SPELLINGS OF ONE REFUSAL. The gate runs as the backend's PreToolUse hook,
+ * so the backend may report it in its own fixed form
+ * `PreToolUse:<tool> hook error: <reason>`. naby itself records a gate denial as
+ * `Not run: <reason>` (runtime `session.ts`, the shell's engine adapter, the
+ * ai-sdk engine) — and that is the form the transcript actually carries for the
+ * refused `Bash run_in_background`, so reading only the first left the phantom
+ * "not recorded" row sitting above the real `naby_start_job` it was retried as.
  */
 export function wasRefused(call: ToolCallInfo | undefined): boolean {
-  return typeof call?.result === 'string' && /^PreToolUse:\S+ hook error:/.test(call.result);
+  return (
+    typeof call?.result === 'string' &&
+    (/^PreToolUse:\S+ hook error:/.test(call.result) || call.result.startsWith('Not run: '))
+  );
 }
 
 /** The naby tool that starts a job naby itself owns and can report on. */
@@ -200,7 +209,9 @@ function descriptionOf(call: ToolCallInfo | undefined): string | undefined {
  * Runs BEFORE the subagent grouping and hands it what is left, so exactly one
  * block claims each record and each call.
  *
- * WHICH RECORDS ARE JOBS. Those the backend labelled `local_bash`, plus those
+ * WHICH RECORDS ARE JOBS. Those the backend labelled `local_bash` and did not
+ * mark as foreground (`is_backgrounded: false` — a command the model waited on;
+ * newer CLIs register those as shell tasks too), plus those
  * whose spawning call is itself a background launch — the second case is what
  * covers a run whose opening edge (the only one carrying the kind) was capped or
  * missed. A record with no kind and no such call is left alone: an unlabelled
@@ -273,7 +284,11 @@ export function partitionBackgroundJobs(
       task.agentType === undefined &&
       task.toolCallId !== undefined &&
       isBackgroundLaunch(callById.get(task.toolCallId));
-    if (isBackgroundTask(task) || claimedByCall) jobTasks.push(task);
+    // A foreground shell command is an ordinary tool call, not a job: its call
+    // stays in the turn's batch and its record goes on (the subagent grouping
+    // drops every shell record), so it is never drawn as a "Background job".
+    if (isForegroundShell(task)) otherTasks.push(task);
+    else if (isBackgroundTask(task) || claimedByCall) jobTasks.push(task);
     else otherTasks.push(task);
   }
 

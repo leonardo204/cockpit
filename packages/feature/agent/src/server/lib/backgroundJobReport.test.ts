@@ -54,6 +54,7 @@ vi.mock('../sessionRunHub', async (importOriginal) => {
 
 import {
   buildJobReportPrompt,
+  REPORT_LANGUAGE_LINE,
   makeJobSink,
   reportFinishedJob,
   JOB_REPORT_SOURCE,
@@ -98,6 +99,12 @@ describe('the prompt the report turn is given', () => {
     expect(prompt).toContain('finished successfully');
     // 900s of wall clock, said in a form a person reads.
     expect(prompt).toContain('15m 0s');
+  });
+
+  it('tells the model to answer in the user’s language, not the notice’s', () => {
+    // The notice is the turn's latest user-role message, so the model mirrored
+    // it: a Korean user got an English report. The line has to say so outright.
+    expect(buildJobReportPrompt(finished())).toContain(REPORT_LANGUAGE_LINE);
   });
 
   it('tells the model to FETCH the output rather than carrying it', () => {

@@ -48,6 +48,11 @@ export interface SubagentTask {
   taskType?: string;
   /** The `Task` call that spawned it, when reported. */
   toolCallId?: string;
+  /** `false` while the spawning call is still waiting on the run (a foreground
+   *  shell command), `true` once it is in the background. Absent when the
+   *  backend never said — older CLIs, which only registered background shells.
+   *  Moves false → true (Ctrl+B / auto-background), never back. */
+  backgrounded?: boolean;
   status: Exclude<SubagentStatus, 'unknown'>;
   /** When the runtime saw this run START (epoch ms), when it reported a time.
    *  The elapsed clock a background job shows is measured from here. */
@@ -90,6 +95,22 @@ export const BACKGROUND_TASK_TYPE = 'local_bash';
  *  caller joins it to its spawning call instead (see backgroundJobs.ts). */
 export function isBackgroundTask(task: Pick<SubagentTask, 'taskType'>): boolean {
   return task.taskType === BACKGROUND_TASK_TYPE;
+}
+
+/**
+ * A shell task whose spawning call is still WAITING on it — an ordinary command,
+ * not a background job.
+ *
+ * WHY THIS EXISTS. Newer CLIs register every shell command as a `local_bash`
+ * task, foreground ones included (so Ctrl+B can move them), and mark which with
+ * `is_backgrounded`. Reading the kind alone drew every `git commit` the model
+ * waited on as a "Background job" row, and a one-line fix looked like a dozen
+ * jobs had been launched. Only an explicit `false` counts: a record that never
+ * said keeps the old reading, because older CLIs only registered background
+ * shells.
+ */
+export function isForegroundShell(task: Pick<SubagentTask, 'taskType' | 'backgrounded'>): boolean {
+  return isBackgroundTask(task) && task.backgrounded === false;
 }
 
 /** One block in the transcript: a subagent, its work, and how it ended. */
@@ -188,6 +209,8 @@ export interface SubagentTaskEvent {
   taskType?: string;
   toolCallId?: string;
   status?: 'completed' | 'failed' | 'stopped';
+  /** Foreground (`false`) or background (`true`), when the backend said. */
+  backgrounded?: boolean;
   /** When the RUNTIME saw this edge (epoch ms), as it reported it. Never a
    *  client clock: the viewer replays a run's whole event buffer on reconnect,
    *  and stamping arrival would restart every elapsed count from zero. */
@@ -219,6 +242,7 @@ export function applySubagentTaskEvent(
         ...(ev.agentType ? { agentType: ev.agentType } : {}),
         ...(ev.taskType ? { taskType: ev.taskType } : {}),
         ...(ev.toolCallId ? { toolCallId: ev.toolCallId } : {}),
+        ...(ev.backgrounded !== undefined ? { backgrounded: ev.backgrounded } : {}),
         // A run first SEEN on a later edge (its opening one was capped, or the
         // viewer subscribed mid-run) still gets a start time — the earliest
         // moment anything is known about it. An ending edge sets both, so a
@@ -235,9 +259,14 @@ export function applySubagentTaskEvent(
   // finished block that flips back to "running" is a real possibility, and a
   // spinner that never stops is exactly the failure mode this is here to avoid.
   const nextStatus = prev.status !== 'running' && ev.phase !== 'ended' ? prev.status : status;
+  // Backgrounding is one-way: a replayed or late `started` edge saying `false`
+  // must not pull a job that was moved to the background back into a plain row.
+  const nextBackgrounded =
+    prev.backgrounded === true ? true : (ev.backgrounded ?? prev.backgrounded);
   const next: SubagentTask = {
     ...prev,
     status: nextStatus,
+    ...(nextBackgrounded !== undefined ? { backgrounded: nextBackgrounded } : {}),
     ...(ev.agentType ? { agentType: ev.agentType } : {}),
     ...(ev.taskType ? { taskType: ev.taskType } : {}),
     ...(ev.toolCallId ? { toolCallId: ev.toolCallId } : {}),
@@ -256,6 +285,7 @@ export function applySubagentTaskEvent(
     next.agentType === prev.agentType &&
     next.taskType === prev.taskType &&
     next.toolCallId === prev.toolCallId &&
+    next.backgrounded === prev.backgrounded &&
     next.startedAt === prev.startedAt &&
     next.endedAt === prev.endedAt
   ) {

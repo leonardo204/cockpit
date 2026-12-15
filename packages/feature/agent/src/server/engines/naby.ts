@@ -3870,6 +3870,13 @@ export function createNabySpec(deps: NabyEngineDeps = {}): EngineSpec {
                             ? { harness_task_tool_use_id: ev.task.toolCallId }
                             : {}),
                           ...(ev.task.status ? { harness_task_status: ev.task.status } : {}),
+                          // FOREGROUND OR BACKGROUND, for a shell task. Newer
+                          // CLIs report every shell command as `local_bash`,
+                          // the ones the model waited on included; this is
+                          // what keeps those out of the background-job blocks.
+                          ...(ev.task.backgrounded !== undefined
+                            ? { harness_task_backgrounded: ev.task.backgrounded }
+                            : {}),
                           // WHEN the runtime saw this edge. The client's elapsed
                           // clock reads it rather than stamping arrival: a
                           // reconnect replays the run's whole event buffer, and a

@@ -107,6 +107,9 @@ export interface StreamEvent {
   harness_task_type?: string;
   harness_task_tool_use_id?: string;
   harness_task_status?: 'completed' | 'failed' | 'stopped';
+  /** Whether the run is in the background (`true`) or its spawning call is still
+   *  waiting on it (`false`). Absent when the backend did not say. */
+  harness_task_backgrounded?: boolean;
   /** When the RUNTIME observed this edge (epoch ms) — the elapsed clock's origin. */
   harness_task_at?: number;
   /** `system/speaker` (multi-agent-chat §8.4): who speaks next in a round, and
@@ -329,6 +332,9 @@ export function applyStreamEvent(
         ...(ev.harness_task_type ? { taskType: ev.harness_task_type } : {}),
         ...(ev.harness_task_tool_use_id ? { toolCallId: ev.harness_task_tool_use_id } : {}),
         ...(ev.harness_task_status ? { status: ev.harness_task_status } : {}),
+        ...(typeof ev.harness_task_backgrounded === 'boolean'
+          ? { backgrounded: ev.harness_task_backgrounded }
+          : {}),
         ...(typeof ev.harness_task_at === 'number' ? { at: ev.harness_task_at } : {}),
       });
       if (nextTasks === target.subagents) return messages;

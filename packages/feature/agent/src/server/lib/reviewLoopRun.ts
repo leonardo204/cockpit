@@ -39,7 +39,7 @@ import {
 } from '../../../../../../../dist/naby-runtime.mjs';
 import { runNestedTurn, type NestedRunDeps } from './delegation';
 import { reserveRun, releaseRun } from '../sessionRunHub';
-import { JOB_REPORT_SOURCE } from './backgroundJobReport';
+import { JOB_REPORT_SOURCE, REPORT_LANGUAGE_LINE } from './backgroundJobReport';
 
 /** A loop that runs longer than this is stopped and reports what it has. */
 export const REVIEW_LOOP_MAX_MS = 3 * 60 * 60 * 1000;
@@ -87,6 +87,7 @@ export function buildReviewLoopReportPrompt(id: string, path: string, result: Re
     'the DECISIONS they need to make (these came back after a fix — present each with its options, do not',
     'fix them yourself), and what is still open. Do not start another review or fix round unless they ask.',
     'The user did not send this message; you are reporting back on work you started.',
+    REPORT_LANGUAGE_LINE,
   ].join('\n');
 }
 

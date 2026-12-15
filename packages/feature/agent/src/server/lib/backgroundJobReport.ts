@@ -106,11 +106,25 @@ function humanDuration(ms: number): string {
 }
 
 /**
+ * THE LANGUAGE OF A REPORT IS THE USER'S, NOT THE NOTICE'S.
+ *
+ * These notices are English because this server has no locale. They used to
+ * trust the persona to mirror the user's language anyway — and it does not:
+ * the notice IS the latest user-role message of the turn, so the model mirrors
+ * it, and a Korean user got "The background job … finished normally." Saying
+ * so outright is the only fix that does not need a locale. One sentence, shared
+ * by every notice that wakes naby to report (jobs, review loops), so they cannot
+ * drift apart.
+ */
+export const REPORT_LANGUAGE_LINE =
+  'Write your reply in the language the user has been writing in in this conversation, ' +
+  'not in the language of this notice.';
+
+/**
  * What the follow-up turn is asked to do.
  *
- * ENGLISH, like `DEFAULT_KICKOFF_TEXT`, because this server has no locale — the
- * persona mirrors the user's language when it answers, so an English instruction
- * still produces a Korean report for a Korean user.
+ * ENGLISH, like `DEFAULT_KICKOFF_TEXT`, because this server has no locale — and
+ * therefore it says which language to answer in (`REPORT_LANGUAGE_LINE`).
  *
  * IT NAMES THE JOB AND NOTHING MORE. No stdout, no tail, no exit banner: the
  * model fetches what it needs, which keeps a 40MB test log out of a context
@@ -167,6 +181,7 @@ export function buildJobReportPrompt(job: JobRecord): string {
     'actually happened, and — if it failed — what you would do next. Keep it short, and',
     'do not start new work unless they asked for it. The user did not send this message;',
     'they are being told because you promised to report back.',
+    REPORT_LANGUAGE_LINE,
   ].join('\n');
 }
 

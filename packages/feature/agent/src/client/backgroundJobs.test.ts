@@ -60,6 +60,16 @@ describe('isBackgroundLaunch — the flag, not the tool name', () => {
     expect(partitionBackgroundJobs([refused], [], { turnEnded: true }).jobs).toEqual([]);
     expect(isBackgroundLaunch(launch('t4', 'sleep 1', { result: 'Command running in background with ID: b1' }))).toBe(true);
   });
+
+  it('naby’s own spelling of the refusal (`Not run: …`) is a refusal too', () => {
+    // What the transcript actually carries for a refused `Bash run_in_background`;
+    // missed, it drew a "not recorded" job above the naby_start_job it was retried as.
+    const refused = launch('t5', 'sleep 20; echo done', {
+      result: 'Not run: Backgrounding through Bash is not available: … Start it with naby_start_job instead',
+    });
+    expect(isBackgroundLaunch(refused)).toBe(false);
+    expect(partitionBackgroundJobs([refused], [], { turnEnded: true }).jobs).toEqual([]);
+  });
 });
 
 describe('formatJobCommand — one line, whatever was run', () => {
@@ -347,5 +357,82 @@ describe('applySubagentTaskEvent — a job’s edges, folded', () => {
     tasks = applySubagentTaskEvent(tasks, { id: 'b1', phase: 'ended', status: 'stopped', at: 9_000 });
     expect(tasks[0]!.status).toBe('stopped');
     expect(tasks[0]!.endedAt).toBe(9_000);
+  });
+});
+
+// THE ONE-LINE FIX THAT LOOKED LIKE A DOZEN JOBS.
+//
+// Newer CLIs register EVERY shell command as a `local_bash` task — the ones the
+// model waits on too, so Ctrl+B can move them — and mark which with
+// `is_backgrounded`. Read by kind alone, a `check && git commit` the model ran
+// in the foreground became a "Background job" row, and a user who asked for one
+// small fix saw a column of them.
+describe('partitionBackgroundJobs — a foreground shell command is not a job', () => {
+  const plain = (id: string, command: string) => call(id, 'Bash', { command });
+
+  it('a shell task marked foreground leaves its call in the batch and draws no block', () => {
+    const c = plain('bash-1', 'bash tools/check.sh && git commit -qam fix');
+    const out = partitionBackgroundJobs(
+      [c],
+      [job('b1', { toolCallId: 'bash-1', backgrounded: false, status: 'completed' })]
+    );
+    expect(out.jobs).toEqual([]);
+    expect(out.calls).toEqual([c]);
+    // …and it does not turn into a phantom subagent block either.
+    expect(groupSubagentCalls(out.calls, out.tasks).groups).toEqual([]);
+  });
+
+  it('many foreground commands in one turn are still zero jobs', () => {
+    const calls = Array.from({ length: 12 }, (_, i) => plain(`bash-${i}`, `step ${i}`));
+    const tasks = calls.map((c, i) =>
+      job(`b${i}`, { toolCallId: c.id, backgrounded: false, status: 'completed' })
+    );
+    const out = partitionBackgroundJobs(calls, tasks);
+    expect(out.jobs).toEqual([]);
+    expect(out.calls).toHaveLength(12);
+  });
+
+  it('a task marked background is still a job', () => {
+    const out = partitionBackgroundJobs(
+      [plain('bash-1', 'npm run deploy')],
+      [job('b1', { toolCallId: 'bash-1', backgrounded: true })]
+    );
+    expect(out.jobs.map((j) => j.id)).toEqual(['b1']);
+    expect(out.calls).toEqual([]);
+  });
+
+  it('a task that never said keeps the old reading (older CLIs)', () => {
+    const out = partitionBackgroundJobs(
+      [launch('bash-1', 'npm run deploy')],
+      [job('b1', { toolCallId: 'bash-1' })]
+    );
+    expect(out.jobs.map((j) => j.id)).toEqual(['b1']);
+  });
+
+  it('a foreground command moved to the background becomes a job, and stays one', () => {
+    let tasks = applySubagentTaskEvent(undefined, {
+      id: 'b1',
+      phase: 'started',
+      taskType: 'local_bash',
+      toolCallId: 'bash-1',
+      backgrounded: false,
+      at: 1_000,
+    });
+    const c = plain('bash-1', 'npm run build');
+    expect(partitionBackgroundJobs([c], tasks).jobs).toEqual([]);
+
+    tasks = applySubagentTaskEvent(tasks, { id: 'b1', phase: 'progress', backgrounded: true, at: 5_000 });
+    expect(partitionBackgroundJobs([c], tasks).jobs.map((j) => j.id)).toEqual(['b1']);
+
+    // A reconnect replays the opening edge; it must not pull the job back.
+    tasks = applySubagentTaskEvent(tasks, {
+      id: 'b1',
+      phase: 'started',
+      taskType: 'local_bash',
+      backgrounded: false,
+      at: 1_000,
+    });
+    expect(tasks[0]!.backgrounded).toBe(true);
+    expect(tasks[0]!.startedAt).toBe(1_000);
   });
 });

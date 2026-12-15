@@ -85,6 +85,30 @@
  * the list is as long as this file lets it be.
  */
 export const RELEASE_NOTES_MARKDOWN = `
+## 1.51.2 — 2026-12-15
+
+### en
+
+Fewer "background job" rows, and background reports in your language.
+
+**Fixed**
+
+- **Ordinary commands no longer show as background jobs.** Commands naby waited on, such as a check or a commit, were each drawn as a separate "Background job" row, so a small fix looked like a dozen jobs had been started. Only work that really runs in the background gets a row now.
+- **No phantom row when a background start is turned down.** A start naby refused, and then retried the right way, no longer leaves a row saying its outcome was not recorded.
+- **Background jobs start on the first try.** naby now sees its background-job tools from the start, instead of trying another way first, being refused and then searching for them.
+- **Reports come back in your language.** When a background job or a review loop finishes, naby reports in the language you have been using, not in English.
+
+### ko
+
+"백그라운드 작업" 줄이 줄고, 작업이 끝났다는 보고도 쓰던 언어로 와요.
+
+**고친 것**
+
+- **평범한 명령이 백그라운드 작업으로 보이지 않아요.** 검사나 커밋처럼 나비가 끝나기를 기다린 명령도 하나하나 "백그라운드 작업" 줄로 보여서, 작은 수정 하나에도 작업이 열 개 넘게 뜬 것처럼 보였어요. 이제 정말 뒤에서 도는 작업만 줄로 보여요.
+- **거절된 시작이 빈 줄로 남지 않아요.** 나비가 거절한 백그라운드 시작을 올바른 방법으로 다시 시작했을 때, "상태가 기록되지 않았습니다" 줄이 따로 남던 문제를 고쳤어요.
+- **백그라운드 작업이 한 번에 시작돼요.** 나비가 백그라운드 작업 도구를 처음부터 보도록 바꿨어요. 다른 방법을 먼저 시도했다가 거절당하고 도구를 찾던 단계가 없어졌어요.
+- **끝났다는 보고가 쓰던 언어로 와요.** 백그라운드 작업이나 검토 루프가 끝나면, 영어가 아니라 대화에서 쓰던 언어로 알려 줘요.
+
 ## 1.51.1 — 2026-12-11
 
 ### en

@@ -297,6 +297,25 @@ describe('applyStreamEvent — subagent attribution + lifecycle absorption', () 
     ]);
   });
 
+  it('a shell task carries whether it is foreground or background', () => {
+    // Newer CLIs report foreground commands as `local_bash` too; the flag is
+    // what keeps them out of the background-job blocks.
+    const out = reduce(seed(), [
+      {
+        type: 'system',
+        subtype: 'harness',
+        harness_subtype: 'system/task_started',
+        harness_task_id: 'b1',
+        harness_task_phase: 'started',
+        harness_task_type: 'local_bash',
+        harness_task_tool_use_id: 'bash-1',
+        harness_task_backgrounded: false,
+        harness_task_at: 1_000,
+      },
+    ]);
+    expect(out[0].subagents?.[0]?.backgrounded).toBe(false);
+  });
+
   it('the elapsed clock survives a reconnect replay (server time, not arrival)', () => {
     const events: StreamEvent[] = [
       {
