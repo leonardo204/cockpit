@@ -60,7 +60,7 @@
 import { semanticScores, semanticSearch } from '../lib/memoryEmbeddings';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { dirname, relative as relativePath, resolve as resolvePath } from 'node:path';
 import {
   activeClaudeAccountId,
   AiSdkEngine,
@@ -192,7 +192,19 @@ import {
   CROSS_PROJECT_TOOL_NAMES,
   // cross-project-context R26: the group awareness paragraph.
   groupAwarenessParagraph,
+  // process-factory-principles §5-§7: guards, criteria, the independent check.
+  PATH_WRITING_TOOLS,
+  VERIFY_TOOL_NAME,
+  CHECK_MODEL_SETTING,
+  buildGuardTools,
+  buildCriteriaTool,
+  readCriteria,
+  readGuards,
+  readCheckMinFiles,
+  shouldAutoCheck,
+  verifySchema,
 } from '../../../../../../../dist/naby-runtime.mjs';
+import { runningIndependentCheck, startIndependentCheck } from '../lib/independentCheck';
 
 // Re-exported so the session-browsing routes (Phase C-2) can type the store
 // data they map without each re-deriving the deep dist/ path. The store is the
@@ -2139,6 +2151,66 @@ export function createNabySpec(deps: NabyEngineDeps = {}): EngineSpec {
           executors[reviewLoop.schema.name] = reviewLoop.executor;
         }
 
+        // ---- process principles (specs/process-factory-principles.md) -------
+        //
+        // §5 guards: naby proposes, the user approves on the tool card (the gate
+        // makes add/remove ask every time), `realPolicy` enforces.
+        // §6 criteria: recorded before the work, read by the report and §7.
+        // §7 the independent check: `naby_verify` here, and automatically at the
+        // end of a run that wrote enough files (below the run loop).
+        //
+        // `runWrites` is filled by the gate (allowed file writes, subagents
+        // included); `verifyRequested` stops the automatic check from doubling a
+        // check naby already asked for in this run.
+        const runWrites = new Set<string>();
+        let verifyRequested = false;
+        const independentCheckDeps = () => {
+          const m = effectiveAgentModel(modelForEngine);
+          const checkModel = store.getSetting(CHECK_MODEL_SETTING)?.trim() || m;
+          return {
+            sessionId,
+            cwd: projectCwd ?? '',
+            nested: { store, engine, model: { providerId, ...(checkModel ? { model: checkModel } : {}) } },
+            gate: (call: ToolCall) => gate(call),
+            toolSchemas: workspace?.toolSchemas ?? [],
+            executors: workspace?.executors ?? {},
+          };
+        };
+        if (nabyOwnsTurn && !crossSessionTurn) {
+          const guardTools = buildGuardTools(store, (kind, fields) =>
+            logActivity(kind, { sessionId, ...(growthSubject ? { agentId: growthSubject.id } : {}), ...fields }),
+          );
+          toolSchemas.push(...guardTools.toolSchemas);
+          Object.assign(executors, guardTools.executors);
+          const criteriaTool = buildCriteriaTool(store, sessionId, (fields) =>
+            logActivity('criteria_set', { sessionId, ...(growthSubject ? { agentId: growthSubject.id } : {}), ...fields }),
+          );
+          toolSchemas.push(criteriaTool.schema);
+          executors[criteriaTool.schema.name] = criteriaTool.executor;
+        }
+        if (reviewLoopOffered && projectCwd) {
+          toolSchemas.push(verifySchema);
+          executors[VERIFY_TOOL_NAME] = async (raw) => {
+            const focus = typeof (raw as { focus?: unknown })?.focus === 'string' ? (raw as { focus: string }).focus.trim() : '';
+            const already = runningIndependentCheck(sessionId);
+            if (already) return { content: `Independent check ${already.id} is already running; wait for its report.`, isError: true };
+            const id = startIndependentCheck(independentCheckDeps(), {
+              request: turnText,
+              criteria: readCriteria(store, sessionId)?.criteria ?? [],
+              files: [...runWrites],
+              ...(focus ? { focus } : {}),
+              trigger: 'tool',
+            });
+            if (!id) return { content: 'An independent check is already running; wait for its report.', isError: true };
+            verifyRequested = true;
+            return {
+              content:
+                `Started independent check ${id} in the background (${runWrites.size} file(s) written so far in this run). ` +
+                'You will get a report turn when it ends. Tell the user it is running; do not call the change verified meanwhile.',
+            };
+          };
+        }
+
         // ---- the org harness HOOKS for this turn (org-harness-sync §3.5, M3) --
         //
         // Over the package folder pinned above, so every hook of this turn — the
@@ -3048,6 +3120,8 @@ export function createNabySpec(deps: NabyEngineDeps = {}): EngineSpec {
               requestApproval: approvalMerger.policyAsk,
               writeProtectedRoots: [orgHarnessProtectedRoot(orgTurn.home)],
               ...(projectCwd ? { cwd: projectCwd } : {}),
+              // The user's approved checks (process-factory-principles §5).
+              guards: () => readGuards(store),
               // A foreground sleep/poll is refused only where naby_start_job is
               // there to take it: a project is open (the job tools need one) and
               // plan mode is off (the floor denies starting a job there).
@@ -3070,6 +3144,8 @@ export function createNabySpec(deps: NabyEngineDeps = {}): EngineSpec {
               requestApproval: approvalMerger.policyAsk,
               writeProtectedRoots: [orgHarnessProtectedRoot(orgTurn.home)],
               ...(projectCwd ? { cwd: projectCwd } : {}),
+              // Participants are held to the user's checks too (§5.2).
+              guards: () => readGuards(store),
             }),
             (call) => hookOpinions.get(call.toolCallId),
           ),
@@ -3327,6 +3403,16 @@ export function createNabySpec(deps: NabyEngineDeps = {}): EngineSpec {
             decision.behavior === 'deny' ? decision.refusal : undefined,
           );
           if (entry) deps.onGateDecision?.(entry);
+          // process-factory-principles §7.2: the files this run was allowed to
+          // write, subagents included — what the automatic check counts.
+          if (decision.behavior === 'allow') {
+            const keys = PATH_WRITING_TOOLS[normalizeToolName(call.toolName)];
+            const input = (call.input ?? {}) as Record<string, unknown>;
+            for (const k of keys ?? []) {
+              const v = input[k];
+              if (typeof v === 'string' && v) runWrites.add(projectCwd ? relativePath(projectCwd, resolvePath(projectCwd, v)) : v);
+            }
+          }
           return decision;
         };
 
@@ -4959,6 +5045,34 @@ export function createNabySpec(deps: NabyEngineDeps = {}): EngineSpec {
           // process runs, so the folder outlives this line exactly as long as
           // something still reads from it.
           orgTurn.release();
+        }
+
+        // ---- the automatic independent check (process-factory-principles §7.2)
+        //
+        // After the run, never inside it: the user already has their answer, and
+        // the check reports back in its own turn. Not from a report turn (its
+        // source is `background-job`), so check → fix → check cannot loop.
+        if (
+          projectCwd &&
+          nabyOwnsTurn &&
+          shouldAutoCheck({
+            source: turnSource,
+            filesWritten: runWrites.size,
+            minFiles: readCheckMinFiles(store),
+            hasProject: true,
+            canMutate: allowChanges && !planMode,
+            ok: !errorMessage,
+            aborted: ctx.signal.aborted,
+            alreadyRequested: verifyRequested || !!runningIndependentCheck(sessionId),
+          })
+        ) {
+          const id = startIndependentCheck(independentCheckDeps(), {
+            request: turnText,
+            criteria: readCriteria(store, sessionId)?.criteria ?? [],
+            files: [...runWrites],
+            trigger: 'auto',
+          });
+          if (id) console.log(`[engine:naby] independent check ${id} started (${runWrites.size} file(s) written)`);
         }
 
         // The stream can end without a result — an abort mid-iteration, or a

@@ -125,7 +125,10 @@ describe('the router runs after the signals are bound and before the init event'
       .filter((l) => !/^:\s*modelForEngine\s*\?\?/.test(l));
     // Both are inside getters read at call time: the `naby_delegate` sink's
     // model and the `naby_review_loop` tool's `nested` (asserted below).
+    // The third is the independent check's `independentCheckDeps = () => { … }`
+    // (process-factory-principles §7), called when the check starts.
     expect(reads, `unexpected eager read(s) of modelForEngine:\n${reads.join('\n')}`).toEqual([
+      'const m = effectiveAgentModel(modelForEngine);',
       'const m = effectiveAgentModel(modelForEngine);',
       'const m = effectiveAgentModel(modelForEngine);',
     ]);
@@ -242,7 +245,12 @@ describe('no stored `auto` reaches a provider (§4.5)', () => {
     // THE REVIEW LOOP ADDED ONE: its nested reviewers and fixers run on the
     // turn's model, read lazily inside `nested: () => { ... }`.
     expect(SRC).toMatch(/nested: \(\) => \{\n\s+const m = effectiveAgentModel\(modelForEngine\);/);
-    expect(SRC.match(/effectiveAgentModel\(/g)).toHaveLength(11);
+    //
+    // THE INDEPENDENT CHECK ADDED ONE (process-factory-principles §7): its
+    // checker runs on the turn's model, read lazily inside
+    // `independentCheckDeps = () => { ... }`, which runs only when a check starts.
+    expect(SRC).toMatch(/const independentCheckDeps = \(\) => \{\n\s+const m = effectiveAgentModel\(modelForEngine\);/);
+    expect(SRC.match(/effectiveAgentModel\(/g)).toHaveLength(12);
   });
 });
 

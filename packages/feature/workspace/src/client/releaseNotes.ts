@@ -85,6 +85,38 @@
  * the list is as long as this file lets it be.
  */
 export const RELEASE_NOTES_MARKDOWN = `
+## 1.53.0 — 2026-12-15
+
+### en
+
+naby checks big changes with a second pair of eyes, turns repeated corrections into rules, and reports on how it works.
+
+**New**
+
+- **An independent check for big changes.** When a run changes five or more files, a separate read-only checker re-runs the project's checks in the background and judges the change against its completion criteria. The result comes back as a report; if something failed, naby fixes what is within your request once. Settings: \`independentCheck.minFiles\` (0 turns it off) and \`independentCheck.model\`.
+- **Completion criteria first.** Before work that changes several files or ships something, naby records 3 to 6 criteria you can see, and its final report goes through them one by one.
+- **Repeated corrections become checks.** When you correct the same mechanical mistake again, naby can propose a check. You approve it on the usual approval card, and from then on the gate refuses matching tool calls for naby, its subagents and participants. Adding or removing a check always asks you.
+- **A process report.** Ask naby for a process report to see preparation time, waiting, re-asks and checks from the activity log, with the places worth fixing.
+
+**Updated**
+
+- Claude Agent SDK 0.3.346 (Claude Code 2.1.346). In the model list, "Default" now means Opus 5.5.
+
+### ko
+
+큰 변경은 다른 눈으로 한 번 더 확인하고, 반복된 교정은 규칙으로 바꾸고, 일하는 방식을 보고해요.
+
+**새로 생긴 것**
+
+- **큰 변경은 독립 검사를 거쳐요.** 한 번의 실행에서 파일을 5개 이상 바꾸면, 읽기만 하는 검사자가 백그라운드에서 프로젝트 검사를 다시 돌리고 완료 기준별로 판정해요. 결과는 보고로 오고, 실패한 부분 중 요청 범위 안의 것은 나비가 한 번 고쳐요. 설정: \`independentCheck.minFiles\`(0이면 꺼짐), \`independentCheck.model\`.
+- **완료 기준을 먼저 적어요.** 여러 파일을 바꾸거나 무언가를 내보내는 일은 시작하기 전에 기준 3~6개를 기록해 보여 주고, 마지막 보고를 그 기준별로 해요.
+- **같은 교정이 반복되면 규칙이 돼요.** 같은 실수를 다시 지적하면 나비가 검사 규칙을 제안해요. 평소 쓰던 승인 카드에서 승인하면, 그때부터 게이트가 나비, 서브에이전트, 참가자의 해당 도구 호출을 막아요. 규칙을 더하거나 뺄 때는 항상 물어봐요.
+- **공정 보고를 볼 수 있어요.** "공정 보고 보여줘"라고 하면 활동 로그에서 준비 시간, 대기, 다시 요청한 횟수, 검사 결과를 모아 보여 주고 고칠 곳을 짚어 줘요.
+
+**업데이트**
+
+- Claude Agent SDK 0.3.346(Claude Code 2.1.346). 모델 목록의 "기본값"이 이제 Opus 5.5예요.
+
 ## 1.52.0 — 2026-12-15
 
 ### en

@@ -95,7 +95,9 @@ describe('the delegation policy block in the dev-claude system prompt', () => {
     // `naby_delegate` description) and this block (dev-claude, via the prompt).
     // Written out in full in both so a reader can see they agree. The third is
     // `naby_review_loop`, whose fixers edit only on a turn that may change files.
-    expect([...SRC.matchAll(/canMutate: allowChanges && !planMode/g)]).toHaveLength(3);
+    // The fourth is the automatic independent check (process-factory-principles
+    // §7.2), which starts only after a run that was allowed to change files.
+    expect([...SRC.matchAll(/canMutate: allowChanges && !planMode/g)]).toHaveLength(4);
     // Both are bound before either is read.
     const allowChanges = only(SRC, 'const allowChanges =');
     const planMode = only(SRC, 'const planMode = ctx.params.permissionMode');
