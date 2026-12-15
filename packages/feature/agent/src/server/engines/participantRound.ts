@@ -189,6 +189,12 @@ export type RoundInput = {
   /** naby's routing decision: one tool-less call with `system`. Writes no
    *  message; the caller records its usage. */
   routeCall: (system: string) => Promise<RouteCallResult>;
+  /** The round's FIRST routing call, started by the caller before the turn's
+   *  other preparation (hooks, memory) so the two overlap. Used only when its
+   *  `system` is byte-for-byte the one this round builds for its first route
+   *  (`firstRouteSystem`); otherwise `routeCall` runs as before and this result
+   *  is ignored. Either way the decision is made on exactly the same prompt. */
+  prefetchedRoute?: { system: string; result: Promise<RouteCallResult> };
   /** Ask the USER whether to add `agent` (R3.9). */
   propose: (agent: RoundAgent, reason: string) => Promise<ProposalOutcome>;
   /** An approved proposal has just put `agentId` in the roster. The caller
@@ -334,6 +340,78 @@ const MAX_IDLE_TRANSITIONS = 40;
  * does. A throw from a speech dependency propagates (the caller's turn error
  * path handles it, as it does for an ordinary turn).
  */
+/** The roster as the store holds it at the start of a round: active and
+ *  declined agent ids. An unreadable roster reads as empty. */
+function readRoster(store: RoundStore, sessionId: string): { active: Set<string>; declined: Set<string> } {
+  const active = new Set<string>();
+  const declined = new Set<string>();
+  try {
+    for (const row of store.listSessionParticipants(sessionId)) {
+      if (row.status === 'active') active.add(row.agentId);
+      else if (row.status === 'declined') declined.add(row.agentId);
+    }
+  } catch {
+    /* an unreadable roster reads as empty — naby then answers alone */
+  }
+  return { active, declined };
+}
+
+/**
+ * The routing prompt of a round's FIRST decision, built exactly as `route()`
+ * builds it (same roster read, empty ledger, no proposal spent, no hint, no
+ * follow-up). `undefined` when that decision needs no call (nobody to choose).
+ *
+ * The caller uses it to start the first routing call early, in parallel with
+ * the rest of the turn's preparation; the round consumes that result only if
+ * its own prompt turns out identical (`RoundInput.prefetchedRoute`).
+ */
+export function firstRouteSystem(
+  input: Pick<RoundInput, 'store' | 'sessionId' | 'userText' | 'registered' | 'settings' | 'recent'>,
+): string | undefined {
+  const { active, declined } = readRoster(input.store, input.sessionId);
+  const here = input.registered.filter((a) => active.has(a.id));
+  const out =
+    input.settings.proposalsEnabled && active.size < input.settings.maxPerSession
+      ? input.registered.filter((a) => !active.has(a.id) && !declined.has(a.id))
+      : [];
+  if (here.length === 0 && out.length === 0) return undefined;
+  return buildRouteSystem({
+    userText: input.userText,
+    recent: input.recent(),
+    here,
+    out,
+    progress: new RoundLedger(input.userText).summaryLines(),
+    proposalsEnabled: input.settings.proposalsEnabled,
+    declined: input.registered.filter((a) => declined.has(a.id)).map((a) => a.name),
+  });
+}
+
+/** The one place a routing prompt is assembled, for `route()` and
+ *  `firstRouteSystem` alike — so "the same inputs" means "the same prompt". */
+function buildRouteSystem(p: {
+  userText: string;
+  recent: { speaker: string; text: string }[];
+  here: RoundAgent[];
+  out: RoundAgent[];
+  progress: string[];
+  loopHint?: string;
+  proposalsEnabled: boolean;
+  declined: string[];
+  followup?: { speaker: string; asked: boolean };
+}): string {
+  return routePrompt({
+    userText: p.userText,
+    recent: p.recent,
+    inSession: p.here.map((a) => ({ name: a.name, description: a.description })),
+    registeredOutside: p.out.map((a) => ({ name: a.name, description: a.description })),
+    ...(p.progress.length > 0 ? { progress: p.progress } : {}),
+    ...(p.loopHint ? { loopHint: p.loopHint } : {}),
+    proposalsEnabled: p.proposalsEnabled,
+    declined: p.declined,
+    ...(p.followup ? { followup: p.followup } : {}),
+  });
+}
+
 export async function runParticipantRound(input: RoundInput): Promise<RoundResult> {
   const { hub, settings, signal } = input;
   const byLower = new Map<string, RoundAgent>();
@@ -342,16 +420,7 @@ export async function runParticipantRound(input: RoundInput): Promise<RoundResul
 
   // The session roster as it stands at the start of the round, kept current as
   // the round adds to it. naby is never in it (always present).
-  const active = new Set<string>();
-  const declined = new Set<string>();
-  try {
-    for (const row of input.store.listSessionParticipants(input.sessionId)) {
-      if (row.status === 'active') active.add(row.agentId);
-      else if (row.status === 'declined') declined.add(row.agentId);
-    }
-  } catch {
-    /* an unreadable roster reads as empty — naby then answers alone */
-  }
+  const { active, declined } = readRoster(input.store, input.sessionId);
   const inSession = () => input.registered.filter((a) => active.has(a.id));
   // Nobody is offered for a proposal once the session is FULL (R2.4): a "yes"
   // could not be honoured, and offering one only to refuse it afterwards would
@@ -468,6 +537,8 @@ export async function runParticipantRound(input: RoundInput): Promise<RoundResul
   /** ROUTE / ROUTE_FOLLOWUP: naby's structured decision. */
   /** The last routing call's token use, attached to the event its decision emits. */
   let lastRouteTokens: RouteTokens = { input: 0, output: 0 };
+  /** The prefetched first call is offered to the first route only. */
+  let prefetchSpent = false;
   const route = async (followup?: { after: RoundAgent; asked: boolean }): Promise<ParticipantRouteDecision> => {
     lastRouteTokens = { input: 0, output: 0 };
     const here = inSession();
@@ -478,21 +549,25 @@ export async function runParticipantRound(input: RoundInput): Promise<RoundResul
         ? { action: 'end', reason: 'no-participants' }
         : { action: 'answer', reason: 'no-participants' };
     }
-    const progress = ledger.summaryLines();
-    const system = routePrompt({
+    const hint = loopHint ? roundLoopHintBlock(loopHint) : undefined;
+    const system = buildRouteSystem({
       userText: input.userText,
       recent: input.recent(),
-      inSession: here.map((a) => ({ name: a.name, description: a.description })),
-      registeredOutside: out.map((a) => ({ name: a.name, description: a.description })),
-      ...(progress.length > 0 ? { progress } : {}),
-      ...(loopHint ? { loopHint: roundLoopHintBlock(loopHint) } : {}),
+      here,
+      out,
+      progress: ledger.summaryLines(),
+      ...(hint ? { loopHint: hint } : {}),
       proposalsEnabled: settings.proposalsEnabled && proposals < 1,
       declined: input.registered.filter((a) => declined.has(a.id)).map((a) => a.name),
       ...(followup ? { followup: { speaker: followup.after.name, asked: followup.asked } } : {}),
     });
+    // The prefetched first call stands in only for the identical prompt, once.
+    const prefetched =
+      !followup && !prefetchSpent && input.prefetchedRoute?.system === system ? input.prefetchedRoute : undefined;
+    if (!followup) prefetchSpent = true;
     let raw: RouteCallResult;
     try {
-      raw = await input.routeCall(system);
+      raw = await (prefetched ? prefetched.result : input.routeCall(system));
     } catch (e) {
       raw = { text: '' };
       input.log('participant_route', {
@@ -527,6 +602,7 @@ export async function runParticipantRound(input: RoundInput): Promise<RoundResul
       offered: out.map((a) => a.name),
       inputTokens: raw.inputTokens ?? 0,
       outputTokens: raw.outputTokens ?? 0,
+      ...(prefetched ? { prefetched: true } : {}),
     });
     return decision;
   };

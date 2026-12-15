@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   capInstruction,
+  firstRouteSystem,
   runParticipantRound,
   userMentionBrief,
   wrapupInstruction,
@@ -1000,5 +1001,63 @@ describe('participantRound — naby has the last word (R3.11)', () => {
     const r = await runParticipantRound(h.input);
     expect(h.calls.naby.map((n) => n.reason)).toEqual(['followup']);
     expect(r).toMatchObject({ speeches: 2, endedBy: 'answer' });
+  });
+});
+
+describe('participantRound — the first routing call, prefetched (2026-12-15)', () => {
+  it('firstRouteSystem is exactly the prompt the round builds for its first decision', async () => {
+    const h = harness({ rows: [active(TRANSLATOR)], routes: ['{"action":"answer","reason":"x"}'] });
+    const early = firstRouteSystem(h.input);
+    await runParticipantRound(h.input);
+    expect(early).toBeDefined();
+    expect(h.calls.route[0]).toBe(early);
+  });
+
+  it('an identical prefetched prompt is used instead of a second call, and the log says so', async () => {
+    const h = harness({ rows: [active(TRANSLATOR)] });
+    const system = firstRouteSystem(h.input)!;
+    const r = await runParticipantRound({
+      ...h.input,
+      prefetchedRoute: { system, result: Promise.resolve({ text: '{"action":"answer","reason":"early"}', inputTokens: 7, outputTokens: 1 }) },
+    });
+    expect(h.calls.route).toHaveLength(0);
+    expect(r.endedBy).toBe('answer');
+    expect(h.logged('participant_route')[0]!.fields).toMatchObject({ action: 'answer', reason: 'early', prefetched: true });
+  });
+
+  it('a prefetched prompt that differs is ignored: the round makes its own call', async () => {
+    const h = harness({ rows: [active(TRANSLATOR)], routes: ['{"action":"answer","reason":"fresh"}'] });
+    await runParticipantRound({
+      ...h.input,
+      prefetchedRoute: { system: 'stale prompt', result: Promise.resolve({ text: '{"action":"end","reason":"stale"}' }) },
+    });
+    expect(h.calls.route).toHaveLength(1);
+    expect(h.logged('participant_route')[0]!.fields).toMatchObject({ reason: 'fresh' });
+    expect(h.logged('participant_route')[0]!.fields.prefetched).toBeUndefined();
+  });
+
+  it('the prefetch stands in for the first decision only, never a follow-up', async () => {
+    const h = harness({
+      rows: [active(TRANSLATOR)],
+      speech: { 번역가: 'Done. @naby please check.' },
+      routes: ['{"action":"answer","reason":"follow"}'],
+    });
+    const system = firstRouteSystem(h.input)!;
+    await runParticipantRound({
+      ...h.input,
+      prefetchedRoute: {
+        system,
+        result: Promise.resolve({ text: '{"action":"delegate","target":"번역가","reason":"tr","brief":"translate"}' }),
+      },
+    });
+    expect(h.calls.participant).toHaveLength(1);
+    // The follow-up after the participant went through routeCall, not the prefetch.
+    expect(h.calls.route).toHaveLength(1);
+    expect(h.calls.route[0]).not.toBe(system);
+  });
+
+  it('no candidates means no prompt (and so nothing to prefetch)', () => {
+    const h = harness({ rows: [], settings: { proposalsEnabled: false } });
+    expect(firstRouteSystem(h.input)).toBeUndefined();
   });
 });

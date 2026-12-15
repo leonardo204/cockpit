@@ -306,11 +306,25 @@ import { projectDisplayNames } from '../lib/projectDisplayName';
 import { isRunActive as hubIsRunActive } from '../sessionRunHub';
 import { namedHarnessRows } from '../../shared/slashTokens';
 import {
+  firstRouteSystem,
   runParticipantRound,
   type ParticipantSpeakInput,
   type ProposalOutcome,
   type RoundAgent,
+  type RouteCallResult,
 } from './participantRound';
+
+/** One routing model call as it came back, before its usage is recorded. */
+type RawRouteCall = {
+  text: string;
+  partial: string;
+  served: string;
+  ok: boolean;
+  startedAt: number;
+  usage?: Usage;
+  costUsd?: number;
+  error?: string;
+};
 import { readParticipantSettings, recordApprovedTool, seatPinnedParticipants } from '../lib/participants';
 import { agyRunnerFor } from '../lib/agyConnection';
 import {
@@ -2187,6 +2201,90 @@ export function createNabySpec(deps: NabyEngineDeps = {}): EngineSpec {
         // Leaving the `@name` in would send the model a handle it has no reason to
         // understand, and stripping the whole line would throw the request away.
         const turnText = addressedAgent ? addressed!.taskText : ctx.prompt ?? '';
+        // ---- one routing model call, raw (multi-agent-chat §8.2) ------------
+        //
+        // Tool-less, writes nothing; `runRound`'s `accountRoute` records its
+        // usage. Never rejects: a failure comes back as `ok:false` + `error`.
+        const invokeRoute = async (
+          routeEngine: Engine,
+          routeModel: string | undefined,
+          system: string,
+        ): Promise<RawRouteCall> => {
+          const r: RawRouteCall = { text: '', partial: '', served: routeModel ?? '', ok: false, startedAt: Date.now() };
+          try {
+            for await (const ev of routeEngine.run({
+              model: { providerId, ...(routeModel ? { model: routeModel } : {}) },
+              messages: [{ role: 'user', content: 'Decide who responds now. Reply with the JSON object only.' }],
+              system,
+              toolSchemas: [],
+              executors: {},
+              // Tool-less by construction; a backend that offers built-ins anyway
+              // is refused here, so a routing call can never act.
+              gate: async () => ({ behavior: 'deny' as const, reason: 'the routing call has no tools' }),
+              ...(projectCwd ? { cwd: projectCwd } : {}),
+              signal: ctx.signal,
+            })) {
+              if (ctx.signal.aborted) break;
+              if (ev.kind === 'init' && ev.model) r.served = ev.model;
+              else if (ev.kind === 'text' && ev.role === 'assistant' && !ev.agentToolCallId) {
+                if (ev.partial) r.partial += ev.text;
+                else r.text += ev.text;
+              } else if (ev.kind === 'result') {
+                r.ok = ev.ok;
+                r.usage = ev.usage;
+                r.costUsd = ev.costUsd;
+              }
+            }
+          } catch (e) {
+            r.error = e instanceof Error ? e.message : String(e);
+          }
+          return r;
+        };
+        // ---- THE ROUND'S FIRST ROUTING CALL STARTS NOW (2026-12-15) ---------
+        //
+        // A routing call took a median 2.9s and ran only after the turn's
+        // preparation (hooks, memory, semantic scores) — strictly in series, on
+        // every message of a session with participants. It is started here
+        // instead, on the prompt the round will build for its first decision
+        // (`firstRouteSystem`), so the two overlap. The round uses this result
+        // ONLY if its own first prompt is byte-identical; otherwise it calls
+        // again. The decision is therefore never made on different inputs.
+        //
+        // Subscription only: there the routing model and engine are fixed
+        // (ROUTE_TIER, a fresh tool-less SDK engine) and cannot change between
+        // here and the round. Elsewhere the route model follows the session's
+        // model, which later steps may still re-pick, so the call stays where it
+        // was. A user mention needs no routing call, so nothing is started.
+        const routePrefetch: { system: string; raw: Promise<RawRouteCall> } | undefined = (() => {
+          const onSubscription = engineId === 'dev-claude';
+          if (!roundMode || participantMentions.length > 0 || !onSubscription) return undefined;
+          try {
+            const hubName = growthSubject ? toRoundAgent(growthSubject, '나비').name : 'naby';
+            const system = firstRouteSystem({
+              store,
+              sessionId,
+              userText: turnText,
+              registered: registeredParticipants.map((a) => toRoundAgent(a)),
+              settings: participantSettings,
+              recent: () => {
+                try {
+                  return recentForRoute(store.getMessages(sessionId), hubName);
+                } catch {
+                  return [];
+                }
+              },
+            });
+            if (!system) return undefined;
+            const routeEngine = new ClaudeAgentSdkEngine({
+              toolless: true,
+              ...(claudeAccountId ? { accountId: claudeAccountId } : {}),
+            });
+            return { system, raw: invokeRoute(routeEngine, modelValueForTier(store, ROUTE_TIER), system) };
+          } catch (e) {
+            console.log(`[engine:naby] routing prefetch skipped: ${e instanceof Error ? e.message : String(e)}`);
+            return undefined;
+          }
+        })();
         // memory-pages §9a R59: the turn's words against the stored memory
         // embeddings, once per turn (every step reuses it). Undefined when
         // semantic search is off or not ready — the ranking is lexical then.
@@ -2950,6 +3048,10 @@ export function createNabySpec(deps: NabyEngineDeps = {}): EngineSpec {
               requestApproval: approvalMerger.policyAsk,
               writeProtectedRoots: [orgHarnessProtectedRoot(orgTurn.home)],
               ...(projectCwd ? { cwd: projectCwd } : {}),
+              // A foreground sleep/poll is refused only where naby_start_job is
+              // there to take it: a project is open (the job tools need one) and
+              // plan mode is off (the floor denies starting a job there).
+              refuseLongWaits: !!projectCwd && !planMode,
             }),
             (call) => hookOpinions.get(call.toolCallId),
           ),
@@ -4281,37 +4383,11 @@ export function createNabySpec(deps: NabyEngineDeps = {}): EngineSpec {
               ? new ClaudeAgentSdkEngine({ toolless: true, ...(claudeAccountId ? { accountId: claudeAccountId } : {}) })
               : engine;
 
-            const routeCall = async (system: string) => {
-              let text = '';
-              let partial = '';
-              let callUsage: Usage | undefined;
-              let callCost: number | undefined;
-              let served = routeModel ?? '';
-              let ok = false;
-              const startedRoute = Date.now();
-              for await (const ev of routeEngine.run({
-                model: { providerId, ...(routeModel ? { model: routeModel } : {}) },
-                messages: [{ role: 'user', content: 'Decide who responds now. Reply with the JSON object only.' }],
-                system,
-                toolSchemas: [],
-                executors: {},
-                // Tool-less by construction; a backend that offers built-ins anyway
-                // is refused here, so a routing call can never act.
-                gate: async () => ({ behavior: 'deny' as const, reason: 'the routing call has no tools' }),
-                ...(projectCwd ? { cwd: projectCwd } : {}),
-                signal: ctx.signal,
-              })) {
-                if (ctx.signal.aborted) break;
-                if (ev.kind === 'init' && ev.model) served = ev.model;
-                else if (ev.kind === 'text' && ev.role === 'assistant' && !ev.agentToolCallId) {
-                  if (ev.partial) partial += ev.text;
-                  else text += ev.text;
-                } else if (ev.kind === 'result') {
-                  ok = ev.ok;
-                  callUsage = ev.usage;
-                  callCost = ev.costUsd;
-                }
-              }
+            // The model call itself is `invokeRoute` (defined where the turn
+            // starts, so the first call can be prefetched); this adds the
+            // accounting, which needs the round's totals.
+            const accountRoute = (r: RawRouteCall): RouteCallResult => {
+              const { text, partial, usage: callUsage, costUsd: callCost, served, ok, startedAt: startedRoute } = r;
               const inputTokens = callUsage?.inputTokens ?? 0;
               const outputTokens = callUsage?.outputTokens ?? 0;
               const cachedInputTokens = callUsage?.cachedInputTokens ?? 0;
@@ -4353,9 +4429,18 @@ export function createNabySpec(deps: NabyEngineDeps = {}): EngineSpec {
                 accUsage.cachedInputTokens += cachedInputTokens;
                 accCostUsd += callCost ?? 0;
               }
-              if (!ok && !text && !partial) throw new Error('routing call failed');
+              if (!ok && !text && !partial) throw new Error(r.error ?? 'routing call failed');
               return { text: text || partial, inputTokens, outputTokens };
             };
+            const routeCall = async (system: string) => accountRoute(await invokeRoute(routeEngine, routeModel, system));
+            // The prefetched first call (see `routePrefetch`) is accounted whether
+            // or not the round ends up using it: its tokens were spent either way.
+            const prefetchedRoute = routePrefetch
+              ? { system: routePrefetch.system, result: routePrefetch.raw.then(accountRoute) }
+              : undefined;
+            // Unused (a different prompt by now), its failure must not surface as
+            // an unhandled rejection; a used one is awaited by the round.
+            prefetchedRoute?.result.catch(() => undefined);
 
             const propose = (agent: RoundAgent, reason: string): Promise<ProposalOutcome> => {
               const approvalId = `${sessionId}:participant.add:${agent.id}:${randomUUID()}`;
@@ -4765,6 +4850,7 @@ export function createNabySpec(deps: NabyEngineDeps = {}): EngineSpec {
                 return { text: stepText, ok: speechOk, toolCalls: stepTools.length, tools: [...stepTools] };
               },
               routeCall,
+              ...(prefetchedRoute ? { prefetchedRoute } : {}),
               propose,
               // §8.13 R9.5: a proposal that brought a participant in settles a
               // pending recommendation of the same participant.

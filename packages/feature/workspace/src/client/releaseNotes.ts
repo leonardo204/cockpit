@@ -85,6 +85,34 @@
  * the list is as long as this file lets it be.
  */
 export const RELEASE_NOTES_MARKDOWN = `
+## 1.52.0 — 2026-12-15
+
+### en
+
+A download for Intel Macs, and less waiting on simple work.
+
+**New**
+
+- **naby runs on Intel Macs.** Each release now has an Intel build next to the Apple Silicon one, signed and notarised the same way, and auto-update gives each Mac its own. On Intel, voice input runs on the CPU only, so transcription is slower than on Apple Silicon.
+
+**Improved**
+
+- **Long waits no longer hold up the conversation.** When naby has to wait for a deploy, a rollout or a long test, it now runs the wait as a background job and reports when it ends, instead of sitting on a timer in the foreground while you cannot talk to it. The check itself still happens.
+- **Faster replies in conversations with participants.** The decision about who answers now starts as soon as your message arrives, alongside naby's other preparation, instead of after it. The decision is made on exactly the same information as before.
+
+### ko
+
+인텔 맥에서도 설치할 수 있고, 간단한 일에 기다리는 시간이 줄었어요.
+
+**새로 생긴 것**
+
+- **인텔 맥에서도 나비를 쓸 수 있어요.** 릴리스마다 애플 실리콘용과 함께 인텔용 설치 파일이 올라가요. 서명과 공증도 똑같이 거쳤고, 자동 업데이트는 맥마다 맞는 쪽을 받아요. 인텔 맥에서는 음성 입력이 CPU로만 돌아서, 받아쓰기가 애플 실리콘보다 느려요.
+
+**나아진 것**
+
+- **오래 기다리는 동안에도 대화가 막히지 않아요.** 배포, 반영, 긴 테스트를 기다려야 할 때 나비가 화면 앞에서 타이머를 돌리며 붙잡혀 있지 않고, 기다리는 일을 백그라운드 작업으로 돌린 뒤 끝나면 알려 줘요. 확인은 그대로 해요.
+- **참가자가 있는 대화에서 답이 더 빨리 시작돼요.** 누가 답할지 정하는 판단을 메시지가 도착하자마자 다른 준비와 함께 시작해요. 판단에 쓰는 정보는 전과 똑같아요.
+
 ## 1.51.2 — 2026-12-15
 
 ### en
