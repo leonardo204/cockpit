@@ -28,6 +28,7 @@
 import { defaultSessionName, projectNameFromCwd } from '@cockpit/shared-utils';
 import { logActivity } from '../../../../../../../dist/naby-runtime.mjs';
 import type { SessionRef, Store } from '../../../../../../../dist/naby-runtime.mjs';
+import { conversationsOnly } from './conversationsOnly';
 import { formatFinalReport, truncate } from './telegramEscalation';
 import { projectDisplayName, projectDisplayNames } from './projectDisplayName';
 import { startProgressReporter, type ProgressIo } from './telegramProgress';
@@ -641,7 +642,7 @@ function linkSession(deps: ChatDeps, session: SessionRef, now: number): void {
 
 function listSessions(store: Store): SessionRef[] {
   try {
-    return store.listSessions().slice(0, LIST_SIZE);
+    return conversationsOnly(store.listSessions()).slice(0, LIST_SIZE);
   } catch (e) {
     console.warn('[telegram] could not list sessions:', e);
     return [];

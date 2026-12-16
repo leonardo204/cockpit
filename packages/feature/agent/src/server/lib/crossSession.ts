@@ -53,6 +53,7 @@ import type {
   ToolOutput,
   ToolSchema,
 } from '../../../../../../../dist/naby-runtime.mjs';
+import { conversationsOnly } from './conversationsOnly';
 import { extractRunAnswer } from './telegramChat';
 import {
   crossProjectAccess,
@@ -253,8 +254,7 @@ function sessionsOf(
   cwd: string,
   selfId: string,
 ): CrossSessionListEntry[] {
-  return store
-    .listSessionsByProject(cwd)
+  return conversationsOnly(store.listSessionsByProject(cwd))
     .filter((s) => s.sessionId !== selfId)
     .map((s) => {
       let last: string | undefined;
@@ -798,7 +798,7 @@ export function makeCrossSessionTools(deps: CrossSessionToolDeps): {
       const after = openedSessionInFlight(deps.store, ref.cwd);
       const opened = after ? deps.store.getSession(after.targetSessionId) : undefined;
       if (after && opened) return { kind: 'reuse', session: opened, after };
-      const tabs = deps.store.listSessionsByProject(ref.cwd).filter((t) => t.sessionId !== deps.sessionId);
+      const tabs = conversationsOnly(deps.store.listSessionsByProject(ref.cwd)).filter((t) => t.sessionId !== deps.sessionId);
       if (tabs.length === 1) return { kind: 'tab', session: tabs[0]! };
       if (tabs.length > 1) return { kind: 'many', tabs };
       return { kind: 'new' };

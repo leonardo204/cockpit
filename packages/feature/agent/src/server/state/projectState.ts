@@ -32,6 +32,7 @@
  * and not a second removal path — both shapes end in the same deletion loop.
  */
 import type { SessionRef, Store } from '../../../../../../../dist/naby-runtime.mjs';
+import { conversationsOnly } from '../lib/conversationsOnly';
 // The plan-mode setting key is OWNED by the handoff flow's module, which also
 // writes one when a session is continued in a new tab. Imported rather than
 // re-derived: a second copy of the key is how a continued session gets its plan
@@ -200,7 +201,7 @@ export function readProjectState(
   cwd: string,
   screen: string = APP_SCREEN_KEY
 ): ProjectState {
-  const sessions = store.listSessionsByProject(cwd).map((s: SessionRef) => s.sessionId);
+  const sessions = conversationsOnly(store.listSessionsByProject(cwd)).map((s: SessionRef) => s.sessionId);
   const inSet = new Set(sessions);
 
   // This screen's own choice first. A browser screen that has none yet (or whose

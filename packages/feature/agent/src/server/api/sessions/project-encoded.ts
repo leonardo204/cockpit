@@ -18,6 +18,7 @@
  */
 import { Effect } from 'effect';
 import { dynamicHandler } from '@cockpit/effect-runtime/server';
+import { conversationsOnly } from '../../lib/conversationsOnly';
 import { AppError, ValidationError } from '@cockpit/effect-core';
 import { getStore } from '../../engines/naby';
 import { buildSessionInfo, resolveCwdFromEncoded, type NabySessionInfo } from './nabyBrowse';
@@ -42,8 +43,7 @@ export const GET = dynamicHandler<
         // old "directory absent" empty result.
         if (!cwd) return [];
         // listSessionsByProject is already MRU-ordered; map each ref to a card.
-        return getStore()
-          .listSessionsByProject(cwd)
+        return conversationsOnly(getStore().listSessionsByProject(cwd))
           .map((ref) => buildSessionInfo(ref));
       },
       catch: (cause) =>

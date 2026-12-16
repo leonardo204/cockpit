@@ -128,7 +128,7 @@ async function runCheck(deps: IndependentCheckDeps, input: IndependentCheckInput
     if (deps.runChecker) reply = await deps.runChecker(task, gate, signal);
     else {
       const out = await runNestedTurn(
-        { ...deps.nested, gate, signal, toolSchemas: deps.toolSchemas, executors: deps.executors, cwd: deps.cwd },
+        { ...deps.nested, gate, signal, toolSchemas: deps.toolSchemas, executors: deps.executors, cwd: deps.cwd, parentSessionId: deps.sessionId },
         {
           spec: {
             name: 'independent-check',

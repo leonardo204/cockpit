@@ -1698,6 +1698,7 @@ export function createNabySpec(deps: NabyEngineDeps = {}): EngineSpec {
                   {
                     store,
                     engine,
+                    parentSessionId: sessionId,
                     // A CLOSURE OVER THE `let`, read when a delegation actually
                     // happens — which is inside the turn, long after the router
                     // has assigned. So an `auto` turn delegates on the model it

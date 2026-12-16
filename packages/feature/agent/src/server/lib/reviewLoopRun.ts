@@ -155,6 +155,7 @@ async function runInBackground(
         toolSchemas: deps.toolSchemas,
         executors: deps.executors,
         cwd: deps.cwd,
+        parentSessionId: deps.sessionId,
       },
       { spec: { name, systemPrompt: 'You are a focused reviewer or fixer in an automated review loop. Follow the task exactly and end with the requested JSON block.' }, task },
     );

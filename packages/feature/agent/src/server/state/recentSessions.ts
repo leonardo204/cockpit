@@ -21,6 +21,7 @@
  */
 import { getStore, storeDbPath } from '../engines/naby';
 import type { RuntimeMessage, SessionRef } from '../../../../../../../dist/naby-runtime.mjs';
+import { conversationsOnly } from '../lib/conversationsOnly';
 import {
   engineFromProvider,
   sessionDisplayTitle,
@@ -100,8 +101,7 @@ export interface RecentSessionsStore {
 export function countHiddenByWatermark(store: RecentSessionsStore = getStore()): number {
   const clearedBefore = parseClearedBefore(store.getSetting(CLEARED_BEFORE_KEY));
   if (clearedBefore <= 0) return 0;
-  return store
-    .listSessions()
+  return conversationsOnly(store.listSessions())
     .filter((ref) => !isRecentVisible({ lastActive: ref.lastUsedAt, cwd: ref.cwd }, clearedBefore))
     .length;
 }
@@ -118,8 +118,7 @@ export function buildRecentSessions(
   // and projectless sessions ARE included. A session with no cwd is still a
   // recent session — it is listed and opened by sessionId. Hidden-by-watermark
   // rows keep their session and transcript; a new turn un-hides them.
-  const visible = store
-    .listSessions()
+  const visible = conversationsOnly(store.listSessions())
     .filter((ref) => isRecentVisible({ lastActive: ref.lastUsedAt, cwd: ref.cwd }, clearedBefore));
 
   const selected = opts?.limit === undefined ? visible : visible.slice(0, opts.limit);

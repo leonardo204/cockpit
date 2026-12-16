@@ -19,6 +19,7 @@ import { basename } from 'node:path';
 import { Effect } from 'effect';
 import { encodePath } from '@cockpit/shared-utils';
 import { handler } from '@cockpit/effect-runtime/server';
+import { conversationsOnly } from '../../lib/conversationsOnly';
 import { AppError } from '@cockpit/effect-core';
 import { getStore } from '../../engines/naby';
 
@@ -42,7 +43,7 @@ export const GET = handler(() =>
         encodedPath: encodePath(p.cwd),
         // Count of sessions LINKED to this project in the store — no directory
         // scan, no .jsonl counting.
-        sessionCount: store.listSessionsByProject(p.cwd).length,
+        sessionCount: conversationsOnly(store.listSessionsByProject(p.cwd)).length,
       }));
       // Preserve the old alphabetical-by-basename ordering the browser expects.
       projects.sort((a, b) => a.name.localeCompare(b.name));

@@ -316,6 +316,7 @@ async function runTask(deps: BackgroundTaskDeps, task: TaskState, brief: string,
             toolSchemas: deps.toolSchemas,
             executors: deps.executors,
             cwd: task.cwd,
+            parentSessionId: task.sessionId,
             onEvent,
           },
           {

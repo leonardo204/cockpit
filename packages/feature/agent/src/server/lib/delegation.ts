@@ -144,6 +144,10 @@ export interface NestedRunDeps {
   executors: Readonly<Record<string, Executor>>;
   signal: AbortSignal;
   cwd?: string;
+  /** The conversation this run works for. Recorded on the child session so the
+   *  session lists can leave it out (`isChildSession`); absent still marks the
+   *  session as a child, with the parent unknown. */
+  parentSessionId?: string;
   /** Called with the child session id so the caller can log or surface it. */
   onSession?: (sessionId: string, spec: SubagentSpec) => void;
   /** Every event of the nested run, as it happens — what the parent needs to
@@ -176,6 +180,10 @@ export async function runNestedTurn(
         deps.model.providerId,
         delegatedSessionTitle(spec.name, task),
         deps.cwd,
+        // Always a child: a nested run is machinery, never a conversation of its
+        // own, so it must not appear in the session lists (field case 2026-12-17:
+        // each background task added a "[delegated] @background-task" row).
+        { parentSessionId: deps.parentSessionId ?? '' },
       ).sessionId;
     } catch (e) {
       return { ok: false, text: '', error: `could not open a session: ${e instanceof Error ? e.message : String(e)}` };
