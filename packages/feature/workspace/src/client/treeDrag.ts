@@ -89,3 +89,41 @@ export function dropOps(
 ): readonly PasteOp[] {
   return pasteOps({ mode: copy ? 'copy' : 'cut', items: rels }, destDir);
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// A tree drag that came back as OS files
+// ─────────────────────────────────────────────────────────────────────────────
+
+const norm = (p: string) => p.replace(/\\/g, '/').replace(/\/+$/, '');
+
+/**
+ * The absolute path of a tree row, in the platform's own separator (taken from
+ * `cwd`), for handing to the OS drag.
+ */
+export function absPathOf(cwd: string, rel: string): string {
+  const sep = cwd.includes('\\') && !cwd.includes('/') ? '\\' : '/';
+  const root = cwd.replace(/[\\/]+$/, '');
+  return rel ? `${root}${sep}${rel.split('/').join(sep)}` : root;
+}
+
+/**
+ * If every dropped path lies inside `cwd`, their cwd-relative paths; else null.
+ *
+ * In the desktop app a row drag is an OS drag (so it can reach Finder), and
+ * when it is dropped back on the tree it arrives as OS files. Files that are
+ * already in the project are a MOVE inside it, exactly like the in-app drag —
+ * copying them in would collide with themselves. Anything from outside keeps
+ * the copy-in path.
+ */
+export function relsInsideCwd(cwd: string, paths: readonly (string | null)[]): string[] | null {
+  if (paths.length === 0) return null;
+  const root = norm(cwd);
+  const out: string[] = [];
+  for (const p of paths) {
+    if (!p) return null;
+    const n = norm(p);
+    if (!n.startsWith(`${root}/`)) return null;
+    out.push(n.slice(root.length + 1));
+  }
+  return out;
+}

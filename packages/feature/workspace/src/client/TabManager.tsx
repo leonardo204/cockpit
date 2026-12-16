@@ -522,9 +522,11 @@ export function TabManager({ initialCwd, initialSessionId }: TabManagerProps) {
    * handler is a second thing that can be the wrong project.
    */
   const handleOpenDiff = useCallback(
-    (target: { path?: string; staged?: boolean; commit?: string }) => {
+    // `target.cwd` is set when the git panel is showing a repository NESTED in
+    // the project; the diff must run in that repository, not the project's.
+    (target: { path?: string; staged?: boolean; commit?: string; cwd?: string }) => {
       if (!initialCwd) return;
-      openDiffTab({ cwd: initialCwd, ...target });
+      openDiffTab({ ...target, cwd: target.cwd ?? initialCwd });
     },
     [initialCwd, openDiffTab],
   );

@@ -81,7 +81,7 @@ import {
   DEFAULT_USER_ID,
   DANGEROUS_BUILTINS,
   OBSERVATION_BUILTINS,
-  loadMcpToolset,
+  loadMcpToolsetPooled,
   logActivity,
   makeGate,
   createApprovalMerger,
@@ -205,6 +205,7 @@ import {
   verifySchema,
 } from '../../../../../../../dist/naby-runtime.mjs';
 import { runningIndependentCheck, startIndependentCheck } from '../lib/independentCheck';
+import { buildBackgroundTaskTools } from '../lib/backgroundTask';
 
 // Re-exported so the session-browsing routes (Phase C-2) can type the store
 // data they map without each re-deriving the deep dist/ path. The store is the
@@ -1879,7 +1880,11 @@ export function createNabySpec(deps: NabyEngineDeps = {}): EngineSpec {
           // `oauth` hands a browser-OAuth entry (Atlassian, org-harness-sync §3.8)
           // the runtime's token store: the ONE store both engines' MCP traffic
           // reads, since the Agent SDK engine re-exports these same executors.
-          mcp = await loadMcpToolset(store.listMcpEntries().filter(isMcpEntryActive), {
+          // POOLED AND LAZY (2026-12-16): connections are kept between turns,
+          // and a server whose tool list is already known connects on its first
+          // CALL rather than before the turn — one slow server used to delay
+          // every message by its handshake (mcp-pool.ts).
+          mcp = await loadMcpToolsetPooled(store.listMcpEntries().filter(isMcpEntryActive), {
             oauth: { store },
           });
           for (const failure of mcp.failures) {
@@ -2187,6 +2192,24 @@ export function createNabySpec(deps: NabyEngineDeps = {}): EngineSpec {
           );
           toolSchemas.push(criteriaTool.schema);
           executors[criteriaTool.schema.name] = criteriaTool.executor;
+        }
+        // ---- BACKGROUND TASKS (lib/backgroundTask.ts) — Claude Code's background
+        // agents in naby's shape: a long delegation runs as its own nested turn,
+        // this turn ends, and a report turn picks the work up when it is done.
+        if (nabyOwnsTurn && !crossSessionTurn) {
+          const taskTools = buildBackgroundTaskTools(() => {
+            const m = effectiveAgentModel(modelForEngine);
+            return {
+              sessionId,
+              cwd: projectCwd ?? '',
+              nested: { store, engine, model: { providerId, ...(m ? { model: m } : {}) } },
+              gate: (call: ToolCall) => gate(call),
+              toolSchemas: workspace?.toolSchemas ?? [],
+              executors: workspace?.executors ?? {},
+            };
+          }, sessionId);
+          toolSchemas.push(...taskTools.toolSchemas);
+          Object.assign(executors, taskTools.executors);
         }
         if (reviewLoopOffered && projectCwd) {
           toolSchemas.push(verifySchema);
@@ -2790,7 +2813,7 @@ export function createNabySpec(deps: NabyEngineDeps = {}): EngineSpec {
             nativeSubagents
               ? delegationPolicyFor(
                   turnSubagents.map((s) => s.name),
-                  { canMutate: allowChanges && !planMode },
+                  { canMutate: allowChanges && !planMode, backgroundTasks: nabyOwnsTurn && !crossSessionTurn },
                 )
               : undefined,
             // ---- REVIEW-AND-FIX GOES TO THE LOOP (review-loop-run.ts) ----------
@@ -3257,7 +3280,22 @@ export function createNabySpec(deps: NabyEngineDeps = {}): EngineSpec {
           }
           return undefined;
         };
+        // THE NATIVE `Agent` TOOL RUNS IN THE FOREGROUND (2026-12-16). The Agent
+        // SDK backgrounds it by default, and a naby run stays open until the SDK
+        // session is idle — so a long background agent held the user's turn for
+        // its whole length while the chat said "started". Foreground keeps the
+        // native tool for short delegations whose answer is needed now; long work
+        // goes to `naby_start_task`, which really does end the turn.
         const gate: Gate = async (call) => {
+          const decision = await gateInner(call);
+          if (decision.behavior !== 'allow' || call.subagent) return decision;
+          const bare = normalizeToolName(call.toolName);
+          if (bare !== 'Agent' && bare !== 'Task') return decision;
+          const input = (decision.input ?? call.input) as Record<string, unknown> | undefined;
+          if (!input || typeof input !== 'object' || input.run_in_background === false) return decision;
+          return { ...decision, input: { ...input, run_in_background: false } };
+        };
+        const gateInner: Gate = async (call) => {
           // ---- sessions messaging each other are naby's (cross-session §3.1) --
           // A subagent never lists or messages other tabs; the tools are not in
           // a delegated run's toolset either, so this is the second barrier.
@@ -4916,6 +4954,26 @@ export function createNabySpec(deps: NabyEngineDeps = {}): EngineSpec {
                 });
                 speeches.push({ agent: hubAgent, persona: true, text: stepText });
                 return { text: stepText, ok: speechOk, toolCalls: stepTools.length, tools: [...stepTools] };
+              },
+              // THE QUICK WRAP-UP (participants.quickWrapup): naby's closing line
+              // posted with no model turn. Stored and rendered exactly as a turn's
+              // own complete text would be — the same assistant row (no speaker:
+              // naby's speech never carries one) and the same text event.
+              sayNabyLine: async (text) => {
+                beginSpeech();
+                store.appendMessage(sessionId, { role: 'assistant', content: text });
+                logActivity('assistant_text', {
+                  sessionId,
+                  agentId: hubAgent.id,
+                  agentName: hubAgent.name,
+                  step,
+                  source: 'chat',
+                  text,
+                  quickWrapup: true,
+                  ...(typeof ctx.params.runId === 'string' ? { runId: ctx.params.runId } : {}),
+                });
+                translateEvent({ kind: 'text', role: 'assistant', text });
+                speeches.push({ agent: hubAgent, persona: true, text });
               },
               runParticipantTurn: async (i) => {
                 const agent = byId.get(i.agent.id);

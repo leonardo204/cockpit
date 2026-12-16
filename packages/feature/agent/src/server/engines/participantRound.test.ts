@@ -1061,3 +1061,68 @@ describe('participantRound — the first routing call, prefetched (2026-12-15)',
     expect(firstRouteSystem(h.input)).toBeUndefined();
   });
 });
+
+describe('participantRound — quick wrap-up (participants.quickWrapup, 2026-12-16)', () => {
+  const withLine = (h: ReturnType<typeof harness>) => {
+    const said: string[] = [];
+    h.input.sayNabyLine = async (text) => {
+      said.push(text);
+    };
+    return said;
+  };
+
+  it('a round that ends on a clean participant answer closes with one fixed line, no model turn', async () => {
+    const h = harness({
+      rows: [active(TRANSLATOR)],
+      settings: { quickWrapup: true },
+      routes: ['{"action":"delegate","target":"번역가","reason":"translation"}', '{"action":"end","reason":"done"}'],
+    });
+    const said = withLine(h);
+    const r = await runParticipantRound(h.input);
+    expect(h.calls.naby).toHaveLength(0);
+    expect(said).toEqual(['위 Translator의 답변을 확인해 주세요.']);
+    expect(h.speakers()).toEqual(['번역가', 'naby']);
+    expect(r).toMatchObject({ endedBy: 'end', lastText: said[0], lastOk: true });
+  });
+
+  it('English user text gets an English line, and the line never hands anything over', async () => {
+    const h = harness({
+      rows: [active(TRANSLATOR)],
+      userText: 'translate this please',
+      settings: { quickWrapup: true },
+      routes: ['{"action":"delegate","target":"번역가","reason":"translation"}', '{"action":"end","reason":"done"}'],
+    });
+    const said = withLine(h);
+    await runParticipantRound(h.input);
+    expect(said).toEqual(["See Translator's answer above."]);
+    expect(said[0]).not.toMatch(/^@/m);
+  });
+
+  it('off by setting, or a failed participant turn → the model wrap-up as before', async () => {
+    for (const o of [{ settings: { quickWrapup: false } }, { settings: { quickWrapup: true }, participantOk: false }]) {
+      const h = harness({
+        rows: [active(TRANSLATOR)],
+        ...o,
+        routes: ['{"action":"delegate","target":"번역가","reason":"translation"}', '{"action":"end","reason":"done"}'],
+      });
+      const said = withLine(h);
+      await runParticipantRound(h.input);
+      expect(said).toEqual([]);
+      expect(h.calls.naby.map((n) => n.reason)).toEqual(['wrapup']);
+    }
+  });
+
+  it('when the participant asked naby something, naby answers with a model turn', async () => {
+    const h = harness({
+      rows: [active(TRANSLATOR)],
+      settings: { quickWrapup: true },
+      speech: { 번역가: '@naby which tone should I use?' },
+      routes: ['{"action":"delegate","target":"번역가","reason":"translation"}', '{"action":"end","reason":"done"}'],
+    });
+    const said = withLine(h);
+    await runParticipantRound(h.input);
+    expect(h.calls.naby.length).toBeGreaterThan(0);
+    expect(h.calls.naby[0]!.reason).not.toBe('wrapup');
+    expect(said.length).toBeLessThanOrEqual(1);
+  });
+});

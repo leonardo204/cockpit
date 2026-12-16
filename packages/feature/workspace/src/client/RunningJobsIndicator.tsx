@@ -46,9 +46,12 @@
  * work. So the popover draws a heading per project directory and puts the open
  * one first (jobGroups.ts).
  *
- * The count on the button stays the TOTAL, because it is the app's only "work
- * is happening somewhere" signal; when some of it belongs elsewhere, the label
- * says so instead of the number lying by omission.
+ * THE BADGE FOLLOWS THE LIST. It used to stay the global total — "the app's only
+ * work-is-happening-somewhere signal" — and a 2026-12-16 field report showed the
+ * cost: a spinning "1" over a list saying "no background jobs in this project",
+ * which reads as a ghost job. So with a project open the spinner and the number
+ * count THIS project's running work, and work elsewhere is one quiet line at the
+ * foot of the popover. The home view (no project) still shows the total.
  *
  * And there is no "nothing running in this project" line. Waits the SDK owns
  * itself — `Monitor`, a backgrounded Bash — never reach this registry, so such
@@ -194,6 +197,11 @@ export function RunningJobsIndicator({ cwd }: RunningJobsIndicatorProps = {}) {
     [data.running, cwd]
   );
 
+  // What the badge counts: this project's running work when one is open (the
+  // same scope as the list it opens), the total in the home view.
+  const badgeCount = cwd ? runningHere : runningCount;
+  const runningElsewhere = cwd ? runningCount - runningHere : 0;
+
   // ALWAYS SHOWN, since 2026-09-03. It used to render nothing until a job had
   // run at least once, and while idle it drew a clock — and the field report
   // from Windows was "the background-work icon is missing": the control was
@@ -206,14 +214,8 @@ export function RunningJobsIndicator({ cwd }: RunningJobsIndicatorProps = {}) {
   // belongs to another project, the label carries that split so the count is not
   // read as "this many here".
   const label =
-    runningCount > 0
-      ? cwd && runningHere < runningCount
-        ? t('jobs.runningElsewhere', {
-            defaultValue: '{{count}} running · {{here}} in this project',
-            count: runningCount,
-            here: runningHere,
-          })
-        : t('jobs.running', { defaultValue: '{{count}} running', count: runningCount })
+    badgeCount > 0
+      ? t('jobs.running', { defaultValue: '{{count}} running', count: badgeCount })
       : t('jobs.title', { defaultValue: 'Background jobs' });
 
   return (
@@ -231,10 +233,10 @@ export function RunningJobsIndicator({ cwd }: RunningJobsIndicatorProps = {}) {
         aria-label={label}
         data-tooltip={label}
         className={`flex items-center gap-1 p-2 rounded-lg transition-colors hover:bg-accent ${
-          runningCount > 0 ? 'text-brand' : 'text-muted-foreground hover:text-foreground'
+          badgeCount > 0 ? 'text-brand' : 'text-muted-foreground hover:text-foreground'
         }`}
       >
-        {runningCount > 0 ? (
+        {badgeCount > 0 ? (
           // A ring that turns, so "still going" reads without counting.
           <svg className="w-5 h-5 animate-spin" viewBox="0 0 24 24" fill="none" aria-hidden="true">
             <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="2" opacity="0.25" />
@@ -247,7 +249,7 @@ export function RunningJobsIndicator({ cwd }: RunningJobsIndicatorProps = {}) {
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M22 12h-4l-3 9L9 3l-3 9H2" />
           </svg>
         )}
-        {runningCount > 0 && <span className="text-xs tabular-nums">{runningCount}</span>}
+        {badgeCount > 0 && <span className="text-xs tabular-nums">{badgeCount}</span>}
       </button>
 
       {open && (
@@ -303,6 +305,16 @@ export function RunningJobsIndicator({ cwd }: RunningJobsIndicatorProps = {}) {
                 ))}
               </div>
             ))}
+            {/* Work in OTHER projects: not listed (it would be mistaken for this
+                project's), but not hidden either — one line says it exists. */}
+            {runningElsewhere > 0 && (
+              <div className="px-3 py-2 border-t border-border text-[0.688rem] text-muted-foreground">
+                {t('jobs.elsewhereNote', {
+                  defaultValue: '{{count}} running in other projects',
+                  count: runningElsewhere,
+                })}
+              </div>
+            )}
           </div>
         </>
       )}

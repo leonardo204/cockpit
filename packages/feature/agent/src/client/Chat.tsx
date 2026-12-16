@@ -18,7 +18,7 @@ import { useChatContextOptional } from './ChatContext';
 import { useChatHistory } from './useChatHistory';
 import { useChatStream } from './useChatStream';
 import { MessageList, MessageListHandle } from './MessageList';
-import { FILE_REF_MIME, insertFileRef, osFilePath, quotePath } from './fileRefBus';
+import { FILE_REF_MIME, claimOutgoingFileDrag, insertFileRef, osFilePath, quotePath } from './fileRefBus';
 import { ToolApprovalPrompt } from './ToolApprovalPrompt';
 import { CheckinPrompt } from './CheckinPrompt';
 import { ContextLimitBanner } from './ContextLimitBanner';
@@ -429,6 +429,12 @@ export function Chat({ tabId, initialCwd, initialSessionId, engine, planMode: pl
     const files = e.dataTransfer?.files;
     if (files && files.length > 0) {
       e.preventDefault();
+      // The file tree's own drag, back from the OS: its relative path, as before.
+      const own = claimOutgoingFileDrag(files);
+      if (own) {
+        insertFileRef(own.endsWith(' ') ? own : `${own} `);
+        return;
+      }
       const paths: string[] = [];
       for (const f of Array.from(files)) {
         const p = osFilePath(f);

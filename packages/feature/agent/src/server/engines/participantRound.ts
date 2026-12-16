@@ -151,6 +151,9 @@ export type ProposalOutcome = 'allow' | 'deny' | 'timeout' | 'abort';
 export type RoundSettings = {
   proposalsEnabled: boolean;
   maxPerSession: number;
+  /** Close a round that ended on a participant's answer with one fixed line
+   *  instead of a model wrap-up (`participants.quickWrapup`). Absent = off. */
+  quickWrapup?: boolean;
 };
 
 export type RoundStore = {
@@ -181,6 +184,9 @@ export type RoundInput = {
    *  time naby routes, so a follow-up decision sees the speech just made. */
   recent: () => { speaker: string; text: string }[];
   runNabyTurn: (input: NabySpeakInput) => Promise<RoundSpeech>;
+  /** Post `text` as naby's speech WITHOUT a model turn — the quick wrap-up.
+   *  Absent = every naby speech is a model turn. */
+  sayNabyLine?: (text: string) => Promise<void>;
   runParticipantTurn: (input: ParticipantSpeakInput) => Promise<RoundSpeech>;
   /** Store the user's message as its own row. Called once, before the first
    *  participant speech, when naby has not spoken yet (`runTurn` writes the user
@@ -276,6 +282,18 @@ export function capInstruction(cap: RoundCap, limit: number): string {
  * otherwise have ended on `after`'s words. `stopped` is why the round stopped
  * itself, when it did (the same words its system line is stored with).
  */
+/**
+ * The quick wrap-up: one fixed line in the user's language, no model call
+ * (2026-12-16 user request). The name is written WITHOUT `@` — an `@name` at a
+ * line start is a hand-off, and this line must hand nothing over.
+ */
+export function quickWrapupLine(after: RoundAgent, userText: string): string {
+  const name = after.displayName || after.name;
+  return /[\uac00-\ud7a3]/.test(userText)
+    ? `위 ${name}의 답변을 확인해 주세요.`
+    : `See ${name}'s answer above.`;
+}
+
 export function wrapupInstruction(after: RoundAgent | undefined, stopped?: string): string {
   const who = after ? `@${after.name} spoke last` : 'A participant spoke last';
   const why = stopped
@@ -325,8 +343,9 @@ type State =
       after?: RoundAgent;
       asked?: boolean;
       /** A wrap-up (R3.11): its instruction, and how the round is recorded as
-       *  having ended once naby has spoken. */
-      wrapup?: { note: string; endAs: RoundEndReason };
+       *  having ended once naby has spoken. `line` = the quick wrap-up, a fixed
+       *  sentence posted without a model turn. */
+      wrapup?: { note: string; endAs: RoundEndReason; line?: string };
     }
   | { at: 'END'; by: RoundEndReason };
 
@@ -507,11 +526,19 @@ export async function runParticipantRound(input: RoundInput): Promise<RoundResul
   const closeOrEnd = (by: RoundEndReason, stopped?: string): State => {
     if (signal.aborted) return { at: 'END', by: 'abort' };
     if (!lastSpeaker || lastSpeaker.id === hub.id) return { at: 'END', by };
+    // THE QUICK WRAP-UP: the routing call said the round is done (`end`, not a
+    // failure or a self-stop), the participant's speech finished cleanly, and
+    // nothing asked naby anything — so the closing speech would only restate
+    // what the user has just read. One fixed line, no model call.
+    const line =
+      by === 'end' && !stopped && lastOk && settings.quickWrapup && input.sayNabyLine
+        ? quickWrapupLine(lastSpeaker, input.userText)
+        : undefined;
     return {
       at: 'NABY',
       reason: 'wrapup',
       after: lastSpeaker,
-      wrapup: { note: wrapupInstruction(lastSpeaker, stopped), endAs: by },
+      wrapup: { note: wrapupInstruction(lastSpeaker, stopped), endAs: by, ...(line ? { line } : {}) },
     };
   };
 
@@ -672,6 +699,17 @@ export async function runParticipantRound(input: RoundInput): Promise<RoundResul
 
   /** NABY_SPEAK. Returns the participants naby's speech addressed (R3.10). */
   const nabySpeak = async (state: Extract<State, { at: 'NABY' }>): Promise<DelegateItem[]> => {
+    if (state.wrapup?.line && input.sayNabyLine) {
+      emitSpeaker(hub, true);
+      speeches += 1;
+      userRowWritten = true;
+      await input.sayNabyLine(state.wrapup.line);
+      lastText = state.wrapup.line;
+      lastOk = true;
+      lastSpeaker = hub;
+      recordStep(hub, { text: state.wrapup.line, ok: true, toolCalls: 0, tools: [] }, {});
+      return [];
+    }
     const note = state.wrapup?.note ?? (state.cap ? capInstruction(state.cap.cap, state.cap.limit) : undefined);
     const progress = [roundProgressBlock(ledger.summaryLines()), roundLoopHintBlock(loopHint)]
       .filter(Boolean)

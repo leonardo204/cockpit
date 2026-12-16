@@ -534,7 +534,7 @@
   "fileBrowser": {
     "panelTitle": "Files",
     "toggle": "Toggle file browser",
-    "hint": "Click to select, ⌘/Ctrl-click to add, shift-click for a range. Drag a row into the message box for its path; drop files here to copy them in.",
+    "hint": "Click to select, ⌘/Ctrl-click to add, shift-click for a range. Drag a row into the message box for its path, or out to Finder/Explorer to copy it; drop files here to copy them in.",
     "loading": "Loading…",
     "loadError": "Could not read this folder.",
     "empty": "Empty",
@@ -1179,6 +1179,7 @@
     "noneHere": "No background jobs in this project.",
     "running": "{{count}} running",
     "runningElsewhere": "{{count}} running · {{here}} in this project",
+    "elsewhereNote": "{{count}} running in other projects",
     "thisProject": "This project",
     "lastOutput": "last output {{ago}} ago",
     "noOutputYet": "no output yet",
@@ -1188,6 +1189,9 @@
     "succeeded": "finished"
   },
   "git": {
+    "askInRepo": "In the {{folder}} repository: {{text}}",
+    "repoPicker": "Repository",
+    "repoProjectRoot": "Project folder",
     "panelTitle": "Git",
     "toggle": "Toggle git panel",
     "refresh": "Refresh",
@@ -2720,6 +2724,7 @@
     "dismiss": "Dismiss"
   },
   "participants": {
+    "quickWrapup": {"toggle": "Short close after a participant answers", "toggleHint": "When a participant has answered and nothing is left for naby, naby ends with one line instead of a summary. Saves about 20 seconds; naby still steps in when there is work or a decision left."},
     "rosterLabel": "Participants",
     "fixed": "pinned",
     "nabyFixedTitle": "naby is in every conversation and cannot be removed",

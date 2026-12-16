@@ -85,6 +85,49 @@
  * the list is as long as this file lets it be.
  */
 export const RELEASE_NOTES_MARKDOWN = `
+## 1.54.0 — 2026-12-16
+
+### en
+
+naby gets going sooner, hands long work to background tasks, and closes rounds in one line.
+
+**New**
+
+- **Background tasks.** Long work, such as a feature across several files, now runs as a background task. Your turn ends right away and you can keep talking. When the task finishes, naby reads its report, checks it against the files, and carries on. A task can run in its own git worktree instead of a copy of the repository, and a finished task can be given more work with its context kept.
+- **Drag files out to Finder or Explorer.** In the desktop app, drag a row from the file panel to Finder or Explorer to copy it. No modifier key is needed. Dragging inside the panel still moves the file, and dropping it on the message box still inserts its path.
+- **Nested git repositories.** When the project folder holds other repositories, the git panel offers a picker for them, and the file panel colours changes inside them too.
+
+**Improved**
+
+- **Faster start for every message.** MCP servers stay connected between messages, and a server whose tool list is known connects only when one of its tools is used. Measured here: preparing a turn went from about 2 seconds to almost nothing.
+- **One-line close after a participant answers.** When a participant has answered and nothing is left for naby, naby ends with one line instead of a summary, which saves about 20 seconds. You can switch this off in Settings › naby › Participants.
+- **The file panel's refresh** re-reads every open folder and keeps the tree expanded.
+- **The background-work badge** counts only this project's work. Work in other projects is one line at the bottom of the list.
+
+**Fixed**
+
+- The refresh button in the top bar reloaded the whole window and cut off an answer in progress. It is gone; the file and git panels have their own refresh buttons.
+
+### ko
+
+나비가 더 빨리 시작하고, 긴 일은 백그라운드 작업으로 맡기고, 다른 에이전트의 답 뒤에는 한 줄로 마무리해요.
+
+**새로 생긴 것**
+
+- **백그라운드 작업.** 여러 파일에 걸친 기능 구현 같은 긴 일은 이제 백그라운드 작업으로 돌아요. 맡기는 즉시 턴이 끝나서 계속 대화할 수 있어요. 작업이 끝나면 나비가 보고를 읽고 파일과 대조한 뒤 이어서 처리해요. 저장소를 복사하지 않고 별도 git worktree에서 돌릴 수 있고, 끝난 작업에 맥락을 유지한 채 일을 더 맡길 수도 있어요.
+- **Finder·탐색기로 끌어서 복사.** 데스크톱 앱에서 파일 패널의 항목을 Finder나 탐색기로 끌어 놓으면 복사돼요. 보조 키를 누를 필요가 없어요. 패널 안에서 끌면 지금처럼 이동하고, 입력창에 놓으면 경로가 들어가요.
+- **하위 폴더의 git 저장소.** 프로젝트 폴더 안에 다른 저장소가 있으면 Git 패널에서 저장소를 골라 볼 수 있어요. 파일 패널도 그 안의 변경을 색으로 표시해요.
+
+**나아진 것**
+
+- **메시지마다 시작이 빨라졌어요.** MCP 서버 연결을 메시지마다 새로 맺지 않고 계속 쓰고, 도구 목록을 아는 서버는 그 도구를 실제로 쓸 때 연결해요. 측정해 보니 턴 준비 시간이 약 2초에서 거의 0초가 됐어요.
+- **다른 에이전트 답변 뒤 한 줄 마무리.** 다른 에이전트가 답을 끝냈고 나비가 더할 일이 없으면 요약 대신 한 줄로 마쳐요. 약 20초가 줄어요. 설정 › 나비 › 참가자에서 끌 수 있어요.
+- **파일 패널의 새로고침**은 열려 있는 폴더를 모두 다시 읽고, 펼쳐 둔 상태를 그대로 둬요.
+- **백그라운드 작업 표시**는 이 프로젝트의 작업만 세요. 다른 프로젝트의 작업은 목록 아래 한 줄로 알려 줘요.
+
+**고친 것**
+
+- 상단의 새로고침 버튼이 창 전체를 다시 불러와 진행 중인 답변이 끊겼어요. 버튼을 없앴어요. 파일 패널과 Git 패널에는 각자 새로고침 버튼이 있어요.
 ## 1.53.0 — 2026-12-15
 
 ### en

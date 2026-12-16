@@ -99,16 +99,21 @@ describe('a drop runs the same code a paste runs', () => {
 });
 
 describe('dragging out to the OS', () => {
-  it('decides at DRAG START, because startDrag replaces the HTML drag', () => {
-    // `webContents.startDrag` does not accompany the page's drag, it takes it
-    // over — once the OS owns the gesture no in-page target sees it. So one drag
-    // cannot serve both, and the user says which at the moment they start.
-    expect(PANEL).toContain('if (e.altKey && bridge?.startDrag) {');
-    expect(PANEL).toMatch(/e\.preventDefault\(\);\s*\n\s*void bridge\.startDrag\(/);
+  it('is the DEFAULT drag in the desktop app — no modifier (2026-12-16)', () => {
+    // `webContents.startDrag` takes the page's drag over, so the choice is made
+    // at drag start. The field asked for Finder/Explorer drags without a hidden
+    // Alt, so where the bridge exists the OS drag is the default and the in-app
+    // meanings are recovered on drop (see the next test).
+    expect(PANEL).toContain('if (bridge?.startDrag) {');
+    expect(PANEL).not.toContain('if (e.altKey && bridge?.startDrag) {');
+    expect(PANEL).toMatch(/void bridge\.startDrag\(\{ cwd, rels \}\)/);
   });
 
-  it('carries the whole selection out, like every other row operation', () => {
-    expect(PANEL).toContain('rels: [...targetsFor(selectionOf(), rel)]');
+  it('carries the whole selection out, and notes it so a drop back is recognised', () => {
+    expect(PANEL).toContain('const rels = [...targetsFor(selectionOf(), rel)];');
+    expect(PANEL).toContain('noteOutgoingFileDrag(');
+    // A folder (and the root) that receives the project's own files MOVES them.
+    expect(PANEL.match(/relsInsideCwd\(cwd, Array\.from\(files\)\.map\(osFilePath\)\)/g)?.length).toBe(2);
   });
 
   it('leaves the in-app drag alone where the bridge is dark', () => {

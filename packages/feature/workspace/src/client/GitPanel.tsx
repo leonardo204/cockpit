@@ -42,7 +42,7 @@
  * another program entirely.
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useWebSocket } from '@cockpit/shared-ui';
 import { isGitChange, isGitRefsChange } from './fileBrowserOps';
@@ -158,6 +158,12 @@ const PATH = {
  * behalf would be a button that changes the repository after all — just with an
  * extra step and less warning.
  */
+/** A project-relative folder joined onto the project path, in its separator. */
+function joinRel(root: string, rel: string): string {
+  const sep = root.includes('\\') && !root.includes('/') ? '\\' : '/';
+  return `${root.replace(/[\\/]+$/, '')}${sep}${rel.split('/').join(sep)}`;
+}
+
 function AskNaby({ text, label, onAsk }: { text: string; label?: string; onAsk?: (t: string) => void }) {
   const { t } = useTranslation();
   return (
@@ -400,15 +406,62 @@ export interface GitPanelProps {
   resizing: boolean;
   /** Open a diff beside the conversation. Absent → rows are not clickable, which
    *  is the honest state rather than a click that does nothing. */
-  onOpenDiff?: (target: { path?: string; staged?: boolean; commit?: string }) => void;
+  onOpenDiff?: (target: { path?: string; staged?: boolean; commit?: string; cwd?: string }) => void;
   /** Put a question in the chat box, switching to a conversation if one is not
    *  already in front. Absent → the suggestion buttons are disabled. */
   onAsk?: (text: string) => void;
 }
 
-export function GitPanel({ cwd, onClose, width, resizing, onOpenDiff, onAsk }: GitPanelProps) {
+export function GitPanel({ cwd: projectCwd, onClose, width, resizing, onOpenDiff: openDiffIn, onAsk: askRaw }: GitPanelProps) {
   const { t } = useTranslation();
   const ago = useRelativeTime();
+
+  // -- which repository -----------------------------------------------------
+  //
+  // A project folder can hold several repositories — a workspace of clones, or
+  // independent repos checked out under the project's own (field report
+  // 2026-12-16: `design/graph-mock/.git`). git stops at each one, so the panel
+  // asks `/api/git/repos` which exist and offers a picker. `repoRel` is the
+  // picked folder relative to the project ('' = the project itself), and every
+  // read below runs in `cwd`, the picked folder.
+  const [repos, setRepos] = useState<{ rootIsRepo: boolean; repos: string[] } | null>(null);
+  const [repoRel, setRepoRel] = useState('');
+  const loadRepos = useCallback(async () => {
+    try {
+      const res = await fetch(`/api/git/repos?cwd=${encodeURIComponent(projectCwd)}`);
+      if (!res.ok) return;
+      const data = (await res.json()) as { ok: boolean; rootIsRepo?: boolean; repos?: string[] };
+      if (!data.ok) return;
+      const next = { rootIsRepo: !!data.rootIsRepo, repos: data.repos ?? [] };
+      setRepos(next);
+      // Keep the pick while it still exists; a project that is not itself a
+      // repository opens on its first nested one rather than on "no repo".
+      setRepoRel((cur) =>
+        cur && next.repos.includes(cur) ? cur : next.rootIsRepo ? '' : (next.repos[0] ?? ''),
+      );
+    } catch {
+      /* the picker is optional; the project root still works */
+    }
+  }, [projectCwd]);
+  useEffect(() => {
+    void loadRepos();
+  }, [loadRepos]);
+  const cwd = repoRel ? joinRel(projectCwd, repoRel) : projectCwd;
+  const onOpenDiff = useMemo(
+    () => openDiffIn && ((target: { path?: string; staged?: boolean; commit?: string }) => openDiffIn({ ...target, cwd })),
+    [openDiffIn, cwd],
+  );
+  // A question about a nested repository has to say which one, or naby would
+  // act on the project's own.
+  const onAsk = useMemo(
+    () =>
+      askRaw &&
+      (repoRel
+        ? (text: string) =>
+            askRaw(t('git.askInRepo', { defaultValue: 'In the {{folder}} repository: {{text}}', folder: repoRel, text }))
+        : askRaw),
+    [askRaw, repoRel, t],
+  );
 
   const [overview, setOverview] = useState<GitOverview | null>(null);
   const [log, setLog] = useState<GitLogResponse | null>(null);
@@ -474,7 +527,9 @@ export function GitPanel({ cwd, onClose, width, resizing, onOpenDiff, onAsk }: G
     },
     [refresh, refreshLog, open.graph],
   );
-  useWebSocket({ url: `/ws/fs-watch?cwd=${encodeURIComponent(cwd)}`, onMessage: onWatch });
+  // The watcher is the PROJECT's (it only accepts an opened project folder); a
+  // nested repository's files are inside it, so edits there still arrive.
+  useWebSocket({ url: `/ws/fs-watch?cwd=${encodeURIComponent(projectCwd)}`, onMessage: onWatch });
 
   // -- what the header shows -------------------------------------------------
 
@@ -486,15 +541,32 @@ export function GitPanel({ cwd, onClose, width, resizing, onOpenDiff, onAsk }: G
   const graphRows = log?.ok && log.repo ? log.rows : [];
   const laneCount = log?.ok && log.repo ? log.laneCount : 0;
 
+  const repoOptions = repos ? [...(repos.rootIsRepo ? [''] : []), ...repos.repos] : [];
+
   const header = (
     <div className="flex items-center justify-between px-3 py-2 border-b border-border">
-      <span className="text-xs font-medium text-foreground truncate" title={cwd}>
-        {t('git.panelTitle', { defaultValue: 'Git' })}
+      <span className="flex items-center gap-1.5 min-w-0 text-xs font-medium text-foreground" title={cwd}>
+        <span className="shrink-0">{t('git.panelTitle', { defaultValue: 'Git' })}</span>
+        {repoOptions.length > 1 && (
+          <select
+            value={repoRel}
+            onChange={(e) => setRepoRel(e.target.value)}
+            aria-label={t('git.repoPicker', { defaultValue: 'Repository' })}
+            className="min-w-0 max-w-[14rem] truncate rounded border border-border bg-background px-1 py-0.5 text-[0.688rem] font-normal text-foreground"
+          >
+            {repoOptions.map((r) => (
+              <option key={r} value={r}>
+                {r || t('git.repoProjectRoot', { defaultValue: 'Project folder' })}
+              </option>
+            ))}
+          </select>
+        )}
       </span>
       <div className="flex items-center gap-1">
         <button
           type="button"
           onClick={() => {
+            void loadRepos();
             void refresh();
             if (open.graph) void refreshLog();
           }}

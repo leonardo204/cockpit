@@ -52,13 +52,18 @@ describe('background jobs — grouped by project', () => {
     expect(src).toMatch(/setTimeout\(\(\) => setNow\(Date\.now\(\)\)/);
   });
 
-  it('the badge stays a total, and says so when part of it is elsewhere', () => {
+  it('the badge counts the open project, and other projects get one line', () => {
+    // Field report 2026-12-16: a spinning "1" over "no background jobs in this
+    // project" read as a ghost job. The badge now has the list's scope.
     const src = read('RunningJobsIndicator.tsx');
-    // The number itself is untouched: it is the app's only "work is happening
-    // somewhere" signal.
-    expect(src).toContain('{runningCount}</span>');
-    expect(src).toMatch(/cwd && runningHere < runningCount/);
-    expect(src).toContain("t('jobs.runningElsewhere'");
+    expect(src).toContain('const badgeCount = cwd ? runningHere : runningCount');
+    expect(src).toContain('{badgeCount}</span>');
+    expect(src).not.toContain('{runningCount}</span>');
+    expect(src).toContain('runningElsewhere > 0 &&');
+    expect(src).toContain("t('jobs.elsewhereNote'");
+    for (const dict of [en, ko]) {
+      expect((dict as { jobs: Record<string, string> }).jobs.elsewhereNote).toBeTruthy();
+    }
   });
 
   it('when a project is open, the empty line is scoped to THIS project', () => {
@@ -86,5 +91,12 @@ describe('background jobs — grouped by project', () => {
       expect(jobs.runningElsewhere).toContain('{{count}}');
       expect(jobs.runningElsewhere).toContain('{{here}}');
     }
+  });
+});
+
+describe('top bar — no whole-window reload button', () => {
+  it('does not reload the document (it cut off a running answer)', () => {
+    const src = read('TabManagerTopBar.tsx');
+    expect(src).not.toContain('window.location.reload()');
   });
 });

@@ -22,6 +22,8 @@ export {
   FILE_REF_MIME,
   osFilePath,
   quotePath,
+  noteOutgoingFileDrag,
+  claimOutgoingFileDrag,
 } from './fileRefBus';
 export { setActiveDocOpener, clearActiveDocOpener, type DocOpenRequest } from './docOpenBus';
 export { ChatHeader } from './ChatHeader';

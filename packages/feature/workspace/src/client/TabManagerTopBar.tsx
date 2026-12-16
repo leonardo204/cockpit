@@ -132,16 +132,10 @@ export function TabManagerTopBar({
               </svg>
             </button>
           )}
-          {/* Reload current project */}
-          <button
-            onClick={() => window.location.reload()}
-            className="p-2 text-muted-foreground hover:text-foreground hover:bg-accent rounded-lg transition-colors"
-            data-tooltip={t('tabManagerTopBar.refreshProject')}
-          >
-            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-            </svg>
-          </button>
+          {/* The reload button that sat here is gone (2026-12-16). It reloaded
+              the whole document, which drops every live stream in the
+              window: one click mid-answer cut the answer off. Folder and git
+              panels have their own, scoped refresh buttons. */}
           {/* Token stats */}
           <button
             onClick={() => publishTopic(Topics.OpenTokenStats, {})}

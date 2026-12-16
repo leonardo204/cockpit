@@ -427,6 +427,7 @@ describe('participants.get / participants.set', () => {
       maxPerSession: 5,
       showRouting: false,
       recommendationsEnabled: true,
+      quickWrapup: true,
       pinned: [],
     });
   });

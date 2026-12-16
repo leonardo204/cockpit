@@ -156,19 +156,30 @@ export interface NestedRunDeps {
  *  `DelegationResult` the tool turns into a tool error the model can react to. */
 export async function runNestedTurn(
   deps: NestedRunDeps,
-  input: { spec: SubagentSpec; task: string },
-): Promise<DelegationResult> {
+  input: {
+    spec: SubagentSpec;
+    task: string;
+    /** CONTINUE an earlier nested run instead of opening a new session — the
+     *  child session keeps its history (and, on dev-claude, its resumable SDK
+     *  session), so a follow-up message lands in the same context. */
+    sessionId?: string;
+  },
+): Promise<DelegationResult & { sessionId?: string }> {
   const { spec, task } = input;
   const restricted = restrictToolset(spec, deps.toolSchemas, deps.executors);
   let childSessionId: string;
-  try {
-    childSessionId = deps.store.createSession(
-      deps.model.providerId,
-      delegatedSessionTitle(spec.name, task),
-      deps.cwd,
-    ).sessionId;
-  } catch (e) {
-    return { ok: false, text: '', error: `could not open a session: ${e instanceof Error ? e.message : String(e)}` };
+  if (input.sessionId) {
+    childSessionId = input.sessionId;
+  } else {
+    try {
+      childSessionId = deps.store.createSession(
+        deps.model.providerId,
+        delegatedSessionTitle(spec.name, task),
+        deps.cwd,
+      ).sessionId;
+    } catch (e) {
+      return { ok: false, text: '', error: `could not open a session: ${e instanceof Error ? e.message : String(e)}` };
+    }
   }
   deps.onSession?.(childSessionId, spec);
 
@@ -195,8 +206,8 @@ export async function runNestedTurn(
       ...(deps.cwd ? { cwd: deps.cwd } : {}),
       ...(deps.onEvent ? { onEvent: deps.onEvent } : {}),
     });
-    return textFromEvents(events);
+    return { ...textFromEvents(events), sessionId: childSessionId };
   } catch (e) {
-    return { ok: false, text: '', error: e instanceof Error ? e.message : String(e) };
+    return { ok: false, text: '', error: e instanceof Error ? e.message : String(e), sessionId: childSessionId };
   }
 }

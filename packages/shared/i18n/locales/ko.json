@@ -534,7 +534,7 @@
   "fileBrowser": {
     "panelTitle": "파일",
     "toggle": "파일 브라우저 토글",
-    "hint": "클릭하면 선택되고, ⌘/Ctrl-클릭으로 추가, shift-클릭으로 범위 선택이에요. 행을 메시지 상자로 끌면 경로가 들어가고, 파일을 여기에 놓으면 복사돼요.",
+    "hint": "클릭하면 선택되고, ⌘/Ctrl-클릭으로 추가, shift-클릭으로 범위 선택이에요. 행을 메시지 상자로 끌면 경로가 들어가고, Finder·탐색기로 끌면 복사돼요. 밖의 파일을 여기에 놓아도 복사돼요.",
     "loading": "불러오는 중…",
     "loadError": "이 폴더를 읽을 수 없습니다.",
     "empty": "비어 있음",
@@ -1179,6 +1179,7 @@
     "noneHere": "이 프로젝트에는 백그라운드 작업이 없어요.",
     "running": "{{count}}개 실행 중",
     "runningElsewhere": "{{count}}개 실행 중 · 이 프로젝트 {{here}}개",
+    "elsewhereNote": "다른 프로젝트에서 {{count}}개 실행 중",
     "thisProject": "이 프로젝트",
     "lastOutput": "마지막 출력 {{ago}} 전",
     "noOutputYet": "아직 출력 없음",
@@ -1188,6 +1189,9 @@
     "succeeded": "끝남"
   },
   "git": {
+    "askInRepo": "{{folder}} 저장소에서: {{text}}",
+    "repoPicker": "저장소",
+    "repoProjectRoot": "프로젝트 폴더",
     "panelTitle": "Git",
     "toggle": "Git 패널 열기/닫기",
     "refresh": "새로고침",
@@ -2720,6 +2724,7 @@
     "dismiss": "닫기"
   },
   "participants": {
+    "quickWrapup": {"toggle": "참가자 답변 뒤 짧게 마무리", "toggleHint": "참가자가 답을 끝냈고 나비가 더할 일이 없으면, 요약 대신 한 줄로 마칩니다. 약 20초가 줄어듭니다. 남은 일이나 정할 것이 있으면 나비가 지금처럼 이어서 답합니다."},
     "rosterLabel": "참가자",
     "fixed": "고정",
     "nabyFixedTitle": "나비는 모든 대화에 있고 뺄 수 없어요",

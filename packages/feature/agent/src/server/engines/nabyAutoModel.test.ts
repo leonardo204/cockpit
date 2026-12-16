@@ -126,8 +126,11 @@ describe('the router runs after the signals are bound and before the init event'
     // Both are inside getters read at call time: the `naby_delegate` sink's
     // model and the `naby_review_loop` tool's `nested` (asserted below).
     // The third is the independent check's `independentCheckDeps = () => { … }`
-    // (process-factory-principles §7), called when the check starts.
+    // (process-factory-principles §7), called when the check starts. The fourth
+    // is the background tasks' deps getter (`buildBackgroundTaskTools(() => {…})`,
+    // lib/backgroundTask.ts), called only when `naby_start_task` runs.
     expect(reads, `unexpected eager read(s) of modelForEngine:\n${reads.join('\n')}`).toEqual([
+      'const m = effectiveAgentModel(modelForEngine);',
       'const m = effectiveAgentModel(modelForEngine);',
       'const m = effectiveAgentModel(modelForEngine);',
       'const m = effectiveAgentModel(modelForEngine);',
@@ -250,7 +253,11 @@ describe('no stored `auto` reaches a provider (§4.5)', () => {
     // checker runs on the turn's model, read lazily inside
     // `independentCheckDeps = () => { ... }`, which runs only when a check starts.
     expect(SRC).toMatch(/const independentCheckDeps = \(\) => \{\n\s+const m = effectiveAgentModel\(modelForEngine\);/);
-    expect(SRC.match(/effectiveAgentModel\(/g)).toHaveLength(12);
+    //
+    // BACKGROUND TASKS ADDED ONE (lib/backgroundTask.ts): the task runs on the
+    // turn's model unless the tool names one, read lazily in the deps getter.
+    expect(SRC).toMatch(/buildBackgroundTaskTools\(\(\) => \{\n\s+const m = effectiveAgentModel\(modelForEngine\);/);
+    expect(SRC.match(/effectiveAgentModel\(/g)).toHaveLength(13);
   });
 });
 

@@ -59,7 +59,7 @@ type Reply = {
   error?: string;
   participants?: unknown;
   recommendations?: unknown;
-  participantSettings?: Partial<Limits> & { recommendationsEnabled?: boolean; pinned?: unknown };
+  participantSettings?: Partial<Limits> & { recommendationsEnabled?: boolean; quickWrapup?: boolean; pinned?: unknown };
 };
 
 async function nabyPost(body: Record<string, unknown>): Promise<Reply> {
@@ -249,6 +249,9 @@ export interface ParticipantSectionViewProps {
   /** `participants.recommendations.enabled` (§8.13). */
   recommendationsEnabled?: boolean;
   onToggleRecommendations?: () => void;
+  /** `participants.quickWrapup` — one fixed closing line instead of a model turn. */
+  quickWrapup?: boolean;
+  onToggleQuickWrapup?: () => void;
   loading: boolean;
   busy: boolean;
   confirmingId: string | null;
@@ -271,6 +274,8 @@ export const ParticipantSectionView = memo(function ParticipantSectionView({
   limits,
   recommendationsEnabled = true,
   onToggleRecommendations,
+  quickWrapup = true,
+  onToggleQuickWrapup,
   loading,
   busy,
   confirmingId,
@@ -325,6 +330,27 @@ export const ParticipantSectionView = memo(function ParticipantSectionView({
                 {t('participants.recommend.toggleHint', {
                   defaultValue:
                     'When the same specialised work keeps coming up in a conversation, naby suggests a participant for it. Reading the conversation costs one small model call every few messages.',
+                })}
+              </span>
+            </span>
+          </label>
+          <label className="mt-2 flex cursor-pointer items-start gap-2" data-testid="participant-quick-wrapup-toggle">
+            <input
+              type="checkbox"
+              className="mt-0.5"
+              checked={quickWrapup}
+              disabled={busy || !onToggleQuickWrapup}
+              onChange={() => onToggleQuickWrapup?.()}
+              aria-label={t('participants.quickWrapup.toggle', { defaultValue: 'Short close after a participant answers' })}
+            />
+            <span className="min-w-0">
+              <span className="block text-xs font-semibold text-foreground">
+                {t('participants.quickWrapup.toggle', { defaultValue: 'Short close after a participant answers' })}
+              </span>
+              <span className="block text-[0.714rem] text-muted-foreground">
+                {t('participants.quickWrapup.toggleHint', {
+                  defaultValue:
+                    'When a participant has answered and nothing is left for naby, naby ends with one line instead of a summary. Saves about 20 seconds; naby still steps in when there is work or a decision left.',
                 })}
               </span>
             </span>
@@ -394,6 +420,7 @@ export function ParticipantSection({ isOpen, cwd }: { isOpen: boolean; cwd?: str
   const [editing, setEditing] = useState<ParticipantForm | null>(null);
   const [recommendation, setRecommendation] = useState<RecommendationInfo | null>(null);
   const [recommendationsEnabled, setRecommendationsEnabled] = useState(true);
+  const [quickWrapup, setQuickWrapup] = useState(true);
   const [pinned, setPinned] = useState<string[]>([]);
   const [importing, setImporting] = useState(false);
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
@@ -412,6 +439,7 @@ export function ParticipantSection({ isOpen, cwd }: { isOpen: boolean; cwd?: str
         maxPerSession: s.maxPerSession ?? l.maxPerSession,
       }));
       if (typeof s.recommendationsEnabled === 'boolean') setRecommendationsEnabled(s.recommendationsEnabled);
+      if (typeof s.quickWrapup === 'boolean') setQuickWrapup(s.quickWrapup);
       setPinned(pinnedFrom(s.pinned));
     }
     setLoading(false);
@@ -469,6 +497,18 @@ export function ParticipantSection({ isOpen, cwd }: { isOpen: boolean; cwd?: str
     }
     announceParticipantsChanged();
   }, [recommendationsEnabled, t]);
+
+  const onToggleQuickWrapup = useCallback(async () => {
+    const next = !quickWrapup;
+    setQuickWrapup(next);
+    const res = await nabyPost({ action: 'participants.set', quickWrapup: next });
+    if (!res.ok) {
+      setQuickWrapup(!next);
+      toast(t('participants.settings.actionFailed', { defaultValue: 'Could not do that: {{error}}', error: res.error ?? '' }), 'error');
+      return;
+    }
+    if (typeof res.participantSettings?.quickWrapup === 'boolean') setQuickWrapup(res.participantSettings.quickWrapup);
+  }, [quickWrapup, t]);
 
   const onTogglePin = useCallback(
     async (id: string) => {
@@ -642,6 +682,8 @@ export function ParticipantSection({ isOpen, cwd }: { isOpen: boolean; cwd?: str
       permissions={permissions}
       limits={limits}
       recommendationsEnabled={recommendationsEnabled}
+      quickWrapup={quickWrapup}
+      onToggleQuickWrapup={() => void onToggleQuickWrapup()}
       onToggleRecommendations={() => void onToggleRecommendations()}
       loading={loading}
       busy={busy}

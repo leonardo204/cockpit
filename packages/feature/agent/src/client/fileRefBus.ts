@@ -182,3 +182,55 @@ export function copiedFilesOnClipboard(): CopiedFile[] {
     return []
   }
 }
+
+// ---------------------------------------------------------------------------
+// A tree drag that the OS now owns
+// ---------------------------------------------------------------------------
+//
+// In the desktop app a row drag is handed to the OS (`webContents.startDrag`) so
+// it can land in Finder/Explorer without a modifier key. The OS drag REPLACES the
+// HTML one: when it comes back into this window it arrives as plain OS files,
+// with no FILE_REF_MIME on it. So the tree notes what it sent, and a drop target
+// that receives EXACTLY those files knows it is the tree's own drag and keeps
+// the old in-app meaning (insert the cwd-relative path) instead of treating them
+// as files from outside.
+//
+// Matched by the exact set of absolute paths and short-lived, so a stale note
+// cannot capture a later drag from Finder.
+
+const OUTGOING_TTL_MS = 2 * 60_000
+
+let outgoing: { paths: string[]; ref: string; at: number } | null = null
+
+/** Comparable form: forward slashes, no trailing slash. */
+function normalPath(p: string): string {
+  return p.replace(/\\/g, "/").replace(/\/+$/, "")
+}
+
+/** Note the files a tree drag just handed to the OS, and the text a chat drop
+ *  should insert for them. */
+export function noteOutgoingFileDrag(paths: readonly string[], ref: string): void {
+  outgoing = { paths: paths.map(normalPath).sort(), ref, at: Date.now() }
+}
+
+/**
+ * If these dropped files are exactly the tree's outgoing drag, return its ref
+ * text (and forget the note); otherwise null. `pathOf` is injectable for tests.
+ */
+export function claimOutgoingFileDrag(
+  files: ArrayLike<File>,
+  pathOf: (f: File) => string | null = osFilePath,
+): string | null {
+  const note = outgoing
+  if (!note || Date.now() - note.at > OUTGOING_TTL_MS) return null
+  const got: string[] = []
+  for (const f of Array.from(files)) {
+    const p = pathOf(f)
+    if (!p) return null
+    got.push(normalPath(p))
+  }
+  got.sort()
+  if (got.length !== note.paths.length || got.some((p, i) => p !== note.paths[i])) return null
+  outgoing = null
+  return note.ref
+}

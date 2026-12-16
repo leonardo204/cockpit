@@ -59,12 +59,18 @@ export const PARTICIPANTS_RECOMMENDATIONS_KEY = 'participants.recommendations.en
  *  by both the chat's `+` menu and Settings › naby › participants, so the two
  *  pins can never disagree. */
 export const PARTICIPANTS_PINNED_KEY = 'participants.pinned';
+/** When a participant has answered and naby has nothing to add, naby closes the
+ *  round with one fixed line instead of a model turn (2026-12-16 user request:
+ *  the closing turn took ~20 s and mostly repeated what the user had just read).
+ *  Off = the old two-or-three-sentence model wrap-up. */
+export const PARTICIPANTS_QUICK_WRAPUP_KEY = 'participants.quickWrapup';
 
 export const PARTICIPANT_SETTINGS_DEFAULTS = {
   proposalsEnabled: true,
   maxPerSession: 5,
   showRouting: false,
   recommendationsEnabled: true,
+  quickWrapup: true,
   pinned: [] as readonly string[],
 } as const;
 
@@ -78,6 +84,9 @@ export type ParticipantSettings = {
   maxPerSession: number;
   showRouting: boolean;
   recommendationsEnabled: boolean;
+  /** One fixed line instead of a model wrap-up when the round ends on a
+   *  participant's answer (PARTICIPANTS_QUICK_WRAPUP_KEY). */
+  quickWrapup: boolean;
   /** Pinned participant ids (§8.16). May name a participant since deleted —
    *  every reader skips ids that are not participants any more. */
   pinned: string[];
@@ -146,6 +155,7 @@ export function readParticipantSettings(store: ParticipantSettingsStore): Partic
         store.getSetting(PARTICIPANTS_RECOMMENDATIONS_KEY),
         d.recommendationsEnabled,
       ),
+      quickWrapup: readBool(store.getSetting(PARTICIPANTS_QUICK_WRAPUP_KEY), d.quickWrapup),
       pinned: readPinnedParticipants(store),
     };
   } catch {
@@ -169,6 +179,9 @@ export function writeParticipantSettings(
   if (input.recommendationsEnabled !== undefined) {
     store.setSetting(PARTICIPANTS_RECOMMENDATIONS_KEY, input.recommendationsEnabled ? 'true' : 'false');
   }
+  if (input.quickWrapup !== undefined) {
+    store.setSetting(PARTICIPANTS_QUICK_WRAPUP_KEY, input.quickWrapup ? 'true' : 'false');
+  }
   const ints: ['maxPerSession', string, number][] = [
     ['maxPerSession', PARTICIPANTS_MAX_PER_SESSION_KEY, d.maxPerSession],
   ];
@@ -186,7 +199,7 @@ export function parseParticipantSettingsInput(
   body: Record<string, unknown>,
 ): { ok: true; input: Partial<Omit<ParticipantSettings, 'pinned'>> } | { ok: false; error: string } {
   const input: Partial<Omit<ParticipantSettings, 'pinned'>> = {};
-  for (const field of ['proposalsEnabled', 'showRouting', 'recommendationsEnabled'] as const) {
+  for (const field of ['proposalsEnabled', 'showRouting', 'recommendationsEnabled', 'quickWrapup'] as const) {
     const v = body[field];
     if (v === undefined) continue;
     if (typeof v !== 'boolean') return { ok: false, error: `${field} must be a boolean` };

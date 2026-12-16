@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach, vi } from 'vitest';
+import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import { createNabySpec, getStore } from './naby';
 import { resolveApproval } from '../lib/approvalRegistry';
 import { toChatMessages } from '../api/session/toChatMessages';
@@ -118,10 +118,17 @@ function participant(name = `tr${(seq += 1)}`, over: Partial<Agent> = {}): Agent
   });
 }
 
+// These tests pin the MODEL wrap-up's mechanics, so the quick wrap-up (on by
+// default since 2026-12-16) is switched off here; its own test is at the end.
+beforeEach(() => {
+  getStore().setSetting('participants.quickWrapup', 'false');
+});
+
 afterEach(() => {
   const store = getStore();
   for (const a of store.listAgents()) if (a.kind === 'participant') store.removeAgent(a.id);
   store.setSetting('participants.proposals.enabled', '');
+  store.setSetting('participants.quickWrapup', '');
 });
 
 describe('naby engine — participant round', () => {
@@ -517,5 +524,27 @@ describe('naby engine — participant round', () => {
     const results = h.events.filter((e) => e.type === 'result');
     expect(results).toHaveLength(1);
     expect(results[0]!.is_error).toBe(true);
+  });
+});
+
+describe('naby engine — quick wrap-up (participants.quickWrapup)', () => {
+  it('a round ending on a participant answer closes with one stored line and no model call', async () => {
+    const store = getStore();
+    store.setSetting('participants.quickWrapup', '');
+    const tr = participant();
+    const { sessionId } = store.createSession('', 'round');
+    store.putSessionParticipant(sessionId, tr.id, { status: 'active', addedBy: 'user' });
+    const calls: Call[] = [];
+    const spec = createNabySpec({ resolveModel: once(scriptedModel({ participant: '안녕하세요!' }, calls) as never) });
+    const { ctx, events } = harness(sessionId, `@${tr.name} 안녕`);
+    await spec.runner.run(ctx);
+
+    expect(calls.map((c) => c.kind)).toEqual(['participant', 'route']);
+    const rows = store.getMessages(sessionId);
+    const last = rows[rows.length - 1]!;
+    expect(last).toMatchObject({ role: 'assistant', content: '위 Translator의 답변을 확인해 주세요.' });
+    expect(last).not.toHaveProperty('speaker');
+    expect(events.filter((e) => e.type === 'result')).toHaveLength(1);
+    expect(String(events.find((e) => e.type === 'result')!.result)).toContain('확인해 주세요');
   });
 });

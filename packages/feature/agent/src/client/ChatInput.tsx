@@ -27,6 +27,7 @@ import {
   clearActiveComposerSetter,
   osFilePath,
   copiedFilesOnClipboard,
+  claimOutgoingFileDrag,
 } from './fileRefBus';
 import {
   composerHistoryKey,
@@ -1079,6 +1080,13 @@ export const ChatInput = memo(function ChatInput({ onSend, disabled, running, on
       // path (specs/chat-file-attachments.md §3.1). A drop can mix both.
       const dropped = e.dataTransfer?.files;
       if (dropped && dropped.length > 0) {
+        // The file tree's own drag, back from the OS (see fileRefBus): insert
+        // its relative path, exactly as the in-app drag always did.
+        const own = claimOutgoingFileDrag(dropped);
+        if (own) {
+          insertAtCaret(own.endsWith(' ') ? own : `${own} `);
+          return;
+        }
         const dirs = Array.from(e.dataTransfer?.items ?? [])
           .filter((item) => item.kind === 'file')
           .map(entryIsDirectory);

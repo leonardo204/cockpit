@@ -81,11 +81,13 @@ import { useTranslation } from 'react-i18next';
 import { gitTintClass, gitTintTitleKey } from './gitStatusTint';
 import {
   TREE_DRAG_MIME,
+  absPathOf,
   beginTreeDrag,
   canDropInto,
   draggedRels,
   dropOps,
   endTreeDrag,
+  relsInsideCwd,
 } from './treeDrag';
 import {
   afterPaste,
@@ -106,7 +108,12 @@ import {
 } from './treeSelection';
 import type { FileChangeState, GitStatusResponse } from './gitStatusTypes';
 import { confirm, toast, useWebSocket } from '@cockpit/shared-ui';
-import { FILE_REF_MIME, osFilePath } from '@cockpit/feature-agent';
+import {
+  FILE_REF_MIME,
+  noteOutgoingFileDrag,
+  osFilePath,
+  quotePath,
+} from '@cockpit/feature-agent';
 import { FileBrowserContextMenu, type FileMenuState } from './FileBrowserContextMenu';
 import { MarkdownPreviewModal } from './MarkdownPreviewModal';
 import {
@@ -466,10 +473,23 @@ const TreeNode = memo(function TreeNode({
       // Only where the bridge is visible. In a plain browser tab there is no way
       // to hand files to the OS, and the drag stays the in-app one it always was
       // rather than becoming a gesture that silently does nothing.
+      //
+      // CHANGED 2026-12-16: in the desktop app the OS drag is now the DEFAULT,
+      // because the field asked for "drag to and from Finder, freely" and an
+      // Alt you have to know about is not free. The in-app meanings survive the
+      // switch: the tree notes what it sent, and a drop back into the window
+      // recognises those files — a folder in this tree MOVES them
+      // (`relsInsideCwd`), the chat inserts their relative path
+      // (`claimOutgoingFileDrag`). A plain browser keeps the HTML drag.
       const bridge = fsBridge();
-      if (e.altKey && bridge?.startDrag) {
+      if (bridge?.startDrag) {
         e.preventDefault();
-        void bridge.startDrag({ cwd, rels: [...targetsFor(selectionOf(), rel)] });
+        const rels = [...targetsFor(selectionOf(), rel)];
+        noteOutgoingFileDrag(
+          rels.map((r) => absPathOf(cwd, r)),
+          rels.length > 1 ? rels.map((r) => quotePath(r)).join(' ') : ref,
+        );
+        void bridge.startDrag({ cwd, rels });
         return;
       }
       // BOTH PAYLOADS, because one gesture serves two drops. The composer reads
@@ -600,6 +620,13 @@ const TreeNode = memo(function TreeNode({
       setDropOver(false);
       const files = e.dataTransfer?.files;
       if (!files || files.length === 0) return;
+      // The tree's own drag, back as OS files: a move inside the project.
+      const own = relsInsideCwd(cwd, Array.from(files).map(osFilePath));
+      if (own) {
+        setOpen(true);
+        await applyDrop(own, rel, e.altKey);
+        return;
+      }
       setCopying(true);
       const result = await copyInto(cwd, rel, files);
       setCopying(false);
@@ -617,7 +644,7 @@ const TreeNode = memo(function TreeNode({
       setOpen(true);
       bump(rel); // refresh this folder so the new files show
     },
-    [entry.isDir, cwd, rel, bump, t],
+    [entry.isDir, cwd, rel, bump, t, applyDrop],
   );
 
   return (
@@ -690,10 +717,19 @@ const TreeChildren = memo(function TreeChildren({
   const [entries, setEntries] = useState<Entry[] | null>(null);
   const [error, setError] = useState(false);
 
+  // A REFRESH KEEPS WHAT IS ON SCREEN until the new listing arrives. Clearing
+  // first unmounted every row under this folder — and each row owns its own
+  // `open` state, so one refresh used to fold the whole tree back up. Only a
+  // different folder (cwd/parentRel) starts from empty.
+  const shownFor = useRef('');
   useEffect(() => {
     let alive = true;
     setError(false);
-    setEntries(null);
+    const key = `${cwd}\0${parentRel}`;
+    if (shownFor.current !== key) {
+      shownFor.current = key;
+      setEntries(null);
+    }
     void fetchDir(cwd, parentRel).then((res) => {
       if (!alive) return;
       if (res) setEntries(res);
@@ -806,7 +842,11 @@ export function FileBrowserPanel({
   // after any fs-op mutation, and when the watcher reports a change made from
   // outside the panel).
   const [nonces, setNonces] = useState<Record<string, number>>({});
-  const nonceOf = useCallback((rel: string) => nonces[rel] ?? 0, [nonces]);
+  // The header's refresh button re-reads EVERY open folder, not only the root:
+  // one epoch added to each folder's own nonce. Both only ever grow, so the sum
+  // changes whenever either does.
+  const [epoch, setEpoch] = useState(0);
+  const nonceOf = useCallback((rel: string) => (nonces[rel] ?? 0) + epoch, [nonces, epoch]);
   /** Bump several directories in ONE state update. A watcher window that
    *  touched four folders must be four re-fetches, not four renders of the
    *  whole tree. */
@@ -1411,6 +1451,12 @@ export function FileBrowserPanel({
       setRootOver(false);
       const files = e.dataTransfer?.files;
       if (!files || files.length === 0) return;
+      // The tree's own drag, back as OS files: a move to the root.
+      const own = relsInsideCwd(cwd, Array.from(files).map(osFilePath));
+      if (own) {
+        await applyDrop(own, '', e.altKey);
+        return;
+      }
       const result = await copyInto(cwd, '', files);
       if (!result || !result.ok) {
         toast(t('fileBrowser.copyError', { defaultValue: 'Could not copy the files.' }), 'error');
@@ -1456,7 +1502,9 @@ export function FileBrowserPanel({
           <button
             type="button"
             onClick={() => {
-              bump('');
+              // Folders only: every open folder re-lists, expansion is kept,
+              // and nothing else in the window is touched.
+              setEpoch((n) => n + 1);
               // Both halves, because the button's job is "I do not trust what I
               // am looking at" — and on a platform with no watcher at all, this
               // is the only thing that runs.
@@ -1483,7 +1531,7 @@ export function FileBrowserPanel({
       </div>
       <div className="px-3 py-1.5 border-b border-border text-[0.714rem] text-muted-foreground leading-tight">
         {t('fileBrowser.hint', {
-          defaultValue: 'Click to select, ⌘/Ctrl-click to add, shift-click for a range. Drag a row into the message box for its path; drop files here to copy them in.',
+          defaultValue: 'Click to select, ⌘/Ctrl-click to add, shift-click for a range. Drag a row into the message box for its path, or out to Finder/Explorer to copy it; drop files here to copy them in.',
         })}
       </div>
       <RefreshContext.Provider value={{ nonceOf, bump }}>
