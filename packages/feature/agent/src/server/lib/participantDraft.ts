@@ -54,6 +54,7 @@ import {
   unregisterApproval,
   type ApprovalExtras,
 } from './approvalRegistry';
+import { announceNeedsYou } from './needsYouBroadcast';
 import { addParticipantToSession, isParticipant, putParticipant, validateParticipantName } from './participants';
 import { readParticipantProfile } from './participantTurn';
 
@@ -622,6 +623,7 @@ export function makeParticipantDraftTool(deps: ParticipantDraftToolDeps): { sche
         now(),
         { toolName },
       );
+      announceNeedsYou({ id: approvalId, sessionId: deps.sessionId, reason: 'approval' });
       log('approval_requested', {
         sessionId: deps.sessionId,
         ...(deps.hubAgentId ? { agentId: deps.hubAgentId } : {}),

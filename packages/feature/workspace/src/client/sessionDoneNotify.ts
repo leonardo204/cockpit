@@ -187,6 +187,8 @@ export function notifyLocale(language: string | undefined): 'en' | 'ko' {
  */
 type NotifyBridge = {
   sessionDone(input: { locale: 'en' | 'ko'; label: string }): Promise<unknown>;
+  /** Absent on a desktop build older than the needs-you banner. */
+  needsYou?(input: { locale: 'en' | 'ko'; label: string }): Promise<unknown>;
 };
 
 export function desktopNotifications(): NotifyBridge | undefined {
@@ -209,6 +211,75 @@ export function notifySessionDone(row: SessionStatusRow, language: string | unde
     void bridge
       .sessionDone({ locale: notifyLocale(language), label: notificationLabel(row) })
       .catch(() => {});
+  } catch {
+    /* no bridge, no banner, no error */
+  }
+}
+
+// ── "A TURN IS PAUSED ON YOU" ─────────────────────────────────────────────────
+//
+// The server announces a pause (tool approval, check-in question) as a one-shot
+// `{type: 'needs-you'}` on the same global-state socket
+// (server/lib/needsYouBroadcast.ts). It carries no text — the label is the
+// session's title from the rows this hook already remembers — and the same
+// suppression applies: the user looking at that very session in a focused app
+// can already see the prompt.
+
+/** The pause the server announced, narrowed from whatever arrived. */
+export interface NeedsYouEvent {
+  id: string;
+  sessionId: string;
+  reason: 'approval' | 'checkin';
+}
+
+/** Narrow a socket message to a needs-you event, or undefined. */
+export function parseNeedsYou(raw: unknown): NeedsYouEvent | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const m = raw as Record<string, unknown>;
+  if (m.type !== 'needs-you') return undefined;
+  if (typeof m.id !== 'string' || !m.id) return undefined;
+  if (typeof m.sessionId !== 'string' || !m.sessionId) return undefined;
+  const reason = m.reason === 'checkin' ? 'checkin' : 'approval';
+  return { id: m.id, sessionId: m.sessionId, reason };
+}
+
+/** How many pause ids a screen remembers for dedupe. Bounded so a screen left
+ *  open for a week does not grow a set for ever. */
+export const NEEDS_YOU_SEEN_MAX = 200;
+
+/**
+ * Whether this pause is worth a banner: not seen before on this screen, and not
+ * the session the user is looking at in a focused app. Returns the next seen
+ * list (the caller owns it, as with `rememberStatuses`).
+ */
+export function needsYouDecision(input: {
+  event: NeedsYouEvent;
+  seen: readonly string[];
+  appFocused: boolean;
+  visibleSessionId?: string;
+}): { notify: boolean; seen: string[] } {
+  if (input.seen.includes(input.event.id)) return { notify: false, seen: [...input.seen] };
+  const seen = [...input.seen, input.event.id].slice(-NEEDS_YOU_SEEN_MAX);
+  const notify = shouldNotifySessionDone({
+    sessionId: input.event.sessionId,
+    appFocused: input.appFocused,
+    ...(input.visibleSessionId ? { visibleSessionId: input.visibleSessionId } : {}),
+  });
+  return { notify, seen };
+}
+
+/** The label for a paused session: its row's label when this screen has seen
+ *  the row, else nothing (the catalogue has a no-label sentence). */
+export function needsYouLabel(row: SessionStatusRow | undefined): string {
+  return row ? notificationLabel(row) : '';
+}
+
+/** Report ONE paused turn to the desktop. Swallows everything. */
+export function notifyNeedsYou(label: string, language: string | undefined): void {
+  const bridge = desktopNotifications();
+  if (!bridge?.needsYou) return;
+  try {
+    void bridge.needsYou({ locale: notifyLocale(language), label }).catch(() => {});
   } catch {
     /* no bridge, no banner, no error */
   }

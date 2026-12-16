@@ -215,6 +215,7 @@ export type { Project, RuntimeMessage, SessionRef, Store };
 import type { DispatchParams, EngineSpec, RunCtx, RunEvent } from './types';
 import { ensureCockpitImport } from './cockpitImport';
 import { registerApproval, unregisterApproval } from '../lib/approvalRegistry';
+import { announceNeedsYou } from '../lib/needsYouBroadcast';
 import { shellSystemNote } from '../lib/shellNote';
 import { attachedReadRoots } from '../lib/attachedFilesServer';
 import {
@@ -3049,6 +3050,7 @@ export function createNabySpec(deps: NabyEngineDeps = {}): EngineSpec {
             if (ctx.signal.aborted) return onAbort();
             ctx.signal.addEventListener('abort', onAbort);
             registerApproval(approvalId, settle, Date.now());
+            announceNeedsYou({ id: approvalId, sessionId, reason: 'approval' });
             logActivity('approval_requested', {
               sessionId,
               ...(growthSubject ? { agentId: growthSubject.id } : {}),
@@ -4616,6 +4618,7 @@ export function createNabySpec(deps: NabyEngineDeps = {}): EngineSpec {
                   Date.now(),
                   { toolName: 'participant.add' },
                 );
+                announceNeedsYou({ id: approvalId, sessionId, reason: 'approval' });
                 logActivity('approval_requested', {
                   sessionId,
                   agentId: hubAgent.id,

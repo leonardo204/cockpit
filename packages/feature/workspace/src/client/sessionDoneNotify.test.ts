@@ -252,16 +252,18 @@ describe('the wiring, asserted on the source', () => {
     // replacement along with the original.
     expect(notifications.match(/new Notification\(/g)).toHaveLength(1);
     expect(notifications).toMatch(/live\s*=\s*notification/);
-    const flush = notifications.slice(notifications.indexOf('function flushRunsFinished'));
-    expect(flush.indexOf('closeLive()')).toBeLessThan(flush.indexOf('new Notification('));
+    const flush = notifications.slice(notifications.indexOf('function flush('));
+    expect(flush.indexOf('closeLive(slot)')).toBeLessThan(flush.indexOf('new Notification('));
     expect(flush.indexOf('new Notification(')).toBeLessThan(flush.indexOf('notification.show()'));
   });
 
   it('posts every banner under one fixed id, so the OS replaces rather than stacks', () => {
     // macOS `UNNotificationRequest.identifier` / Windows toast `Tag`. One line,
     // both platforms — there must be no `process.platform` branch in here.
-    expect(notifications).toMatch(/RUNS_FINISHED_ID\s*=\s*'[^']+'/);
-    expect(notifications).toMatch(/new Notification\(\{\s*id:\s*RUNS_FINISHED_ID/);
+    // One fixed id PER KIND: a finished run must not replace a pending answer.
+    expect(notifications).toMatch(/'session-done':\s*'naby\.runs-finished'/);
+    expect(notifications).toMatch(/'needs-you':\s*'naby\.needs-you'/);
+    expect(notifications).toMatch(/new Notification\(\{\s*id:\s*BANNER_ID\[kind\]/);
     expect(notifications).not.toContain('process.platform');
   });
 

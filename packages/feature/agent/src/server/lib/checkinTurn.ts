@@ -48,6 +48,7 @@ import {
   type RefusalKind,
 } from '../../../../../../../dist/naby-runtime.mjs';
 import { registerCheckin, unregisterCheckin } from './checkinRegistry';
+import { announceNeedsYou } from './needsYouBroadcast';
 import { recentQuestions, type GrowthLedgerStore } from './growthRead';
 
 /**
@@ -238,6 +239,7 @@ export function makeCheckinSink(deps: CheckinTurnDeps): CheckinSink {
         if (deps.signal.aborted) return onAbort();
         deps.signal.addEventListener('abort', onAbort);
         registerCheckin(checkinId, settle, deps.now());
+        announceNeedsYou({ id: checkinId, sessionId: deps.sessionId, reason: 'checkin' });
         // THE QUESTION AS ASKED — with the recommendation, which the UI hides from
         // the user until afterwards. The log is read by the developer, not by the
         // person being asked, so hiding it here would only make the pair of records

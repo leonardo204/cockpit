@@ -23,7 +23,11 @@ import { useCallback, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useWebSocket } from '@cockpit/shared-ui';
 import {
+  needsYouDecision,
+  needsYouLabel,
   newlyDoneSessions,
+  notifyNeedsYou,
+  parseNeedsYou,
   notifiableFinishedSessions,
   notificationLabel,
   notifySessionDone,
@@ -71,6 +75,11 @@ export function useSessionDoneNotifications({
   /** Last status seen per session. Absent = never seen, which is deliberately
    *  NOT a transition (see `newlyDoneSessions`). */
   const seenRef = useRef<Map<string, string>>(new Map());
+  /** The last row seen per session — the label source for a needs-you banner,
+   *  which itself carries no text. */
+  const rowsRef = useRef<Map<string, SessionStatusRow>>(new Map());
+  /** Pause ids already reported on this screen (needsYouDecision). */
+  const needsYouSeenRef = useRef<string[]>([]);
 
   const visibleRef = useRef(getVisibleSessionId);
   useEffect(() => {
@@ -86,9 +95,33 @@ export function useSessionDoneNotifications({
   // connection per URL and a changing listener would churn it.
   const handleMessage = useCallback((raw: unknown) => {
     try {
+      const pause = parseNeedsYou(raw);
+      if (pause) {
+        const decision = needsYouDecision({
+          event: pause,
+          seen: needsYouSeenRef.current,
+          appFocused: typeof document !== 'undefined' && document.hasFocus(),
+          ...(visibleRef.current() ? { visibleSessionId: visibleRef.current() } : {}),
+        });
+        needsYouSeenRef.current = decision.seen;
+        if (!decision.notify) return;
+        const label = needsYouLabel(rowsRef.current.get(pause.sessionId));
+        const here = screenRef.current;
+        if (!here) {
+          notifyNeedsYou(label, languageRef.current);
+          return;
+        }
+        void shouldNotifyHere(here).then((yes) => {
+          if (!yes) return;
+          if (here.kind === 'app') notifyNeedsYou(label, languageRef.current);
+          else showBrowserNeedsYou(label, tRef.current);
+        });
+        return;
+      }
       const parsed = raw as { type?: string; data?: { sessions?: SessionStatusRow[] } };
       const rows = parsed?.data?.sessions;
       if (!Array.isArray(rows)) return;
+      for (const row of rows) if (row?.sessionId) rowsRef.current.set(row.sessionId, row);
 
       const previous = seenRef.current;
       const finished = newlyDoneSessions(previous, rows);
@@ -145,6 +178,20 @@ function showBrowserNotification(row: SessionStatusRow, t: (key: string, opts?: 
     new Notification(t('browserAccess.notifyTitle'), {
       body: label ? t('browserAccess.notifyBody', { label }) : t('browserAccess.notifyBodyNoLabel'),
       tag: 'naby-session-done',
+    });
+  } catch {
+    /* a notification that cannot be shown is not an error */
+  }
+}
+
+/** The browser twin of the desktop needs-you banner (same catalogue words, from
+ *  the locale files). Its own `tag`, so it never replaces a finished-run notice. */
+function showBrowserNeedsYou(label: string, t: (key: string, opts?: Record<string, unknown>) => string): void {
+  if (browserNotifyPermission() !== 'granted') return;
+  try {
+    new Notification(t('browserAccess.needsYouTitle'), {
+      body: label ? t('browserAccess.needsYouBody', { label }) : t('browserAccess.needsYouBodyNoLabel'),
+      tag: 'naby-needs-you',
     });
   } catch {
     /* a notification that cannot be shown is not an error */
