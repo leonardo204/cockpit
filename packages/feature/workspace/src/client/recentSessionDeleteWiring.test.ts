@@ -102,39 +102,16 @@ describe('recent × — the single removal channel', () => {
     expect(save).not.toContain('scope');
   });
 
-  it('the sidebar reuses that effect rather than adding a second call', () => {
-    const src = read('ProjectSidebar.tsx');
-    const handler =
-      /const handleDeleteRecentSession = useCallback\(async \(cwd: string, sessionId: string\) => \{[\s\S]*?\n  \}, \[\]\);/.exec(src)?.[0];
-    expect(handler, 'handleDeleteRecentSession was reshaped — re-point this guard').toBeDefined();
-    expect(handler).toContain('deleteSession(cwd, sessionId)');
-    // The same import the tree row already deletes through — one channel, and
-    // it is the one the server calls the only removal path.
-    expect(src).toMatch(/import \{[\s\S]*?\bdeleteSession,[\s\S]*?\} from '\.\/projectSessionTree';/);
-    expect(code('ProjectSidebar.tsx')).not.toMatch(/[^a-zA-Z]fetch\(/);
-    expect(code('ProjectSidebar.tsx')).not.toContain('closedSessionIds');
-    // ...and neither recent view builds one of its own.
+  it('the sidebar has no recent/pinned shortcuts any more (removed 2026-12-16), and no fetch of its own', () => {
+    const src = code('ProjectSidebar.tsx');
+    expect(src).not.toContain('<GlobalSessionMonitor');
+    expect(src).not.toContain('<PinnedSessionsPanel');
+    expect(src).not.toContain('handleDeleteRecentSession');
+    expect(src).not.toMatch(/[^a-zA-Z]fetch\(/);
+    expect(src).not.toContain('closedSessionIds');
+    // The recent views that remain (the modal) build no removal of their own.
     expect(codeAgent('GlobalSessionMonitor.tsx')).not.toContain('closedSessionIds');
     expect(codeAgent('RecentSessionsModal.tsx')).not.toContain('closedSessionIds');
-  });
-
-  it('the row is dropped optimistically, in BOTH lists that show it', () => {
-    const src = read('ProjectSidebar.tsx');
-    const handler =
-      /const handleDeleteRecentSession = useCallback\(async \(cwd: string, sessionId: string\) => \{[\s\S]*?\n  \}, \[\]\);/.exec(src)?.[0];
-    // Only after the server accepted — a failed delete must leave the row.
-    expect(handler).toContain("if (exit._tag !== 'Success') return false;");
-    // The recents array this component owns and feeds to the popover...
-    expect(handler).toContain('setSessions((prev) => withoutRecentSession(prev, cwd, sessionId));');
-    // ...and the project branch, if that project happens to be unfolded — the
-    // same `withoutSession` the tree row's own delete uses.
-    expect(handler).toContain('setSessionTree((prev) => withoutSession(prev, cwd, sessionId));');
-    expect(handler).toContain('return true;');
-  });
-
-  it('the popover is handed that handler', () => {
-    const src = read('ProjectSidebar.tsx');
-    expect(src).toMatch(/<GlobalSessionMonitor[\s\S]{0,400}onDeleteSession=\{handleDeleteRecentSession\}/);
   });
 });
 
@@ -177,16 +154,6 @@ describe('recent × — a session that is open in a tab', () => {
     expect(reconcile).toContain('untitledTabTitle(id, undefined, Date.now())');
     // ...and re-points the active tab when it was the one deleted.
     expect(reconcile).toContain('setActiveTabId(next[next.length - 1].id);');
-  });
-
-  it('the sidebar adds no close path of its own', () => {
-    const src = read('ProjectSidebar.tsx');
-    const handler =
-      /const handleDeleteRecentSession = useCallback\(async \(cwd: string, sessionId: string\) => \{[\s\S]*?\n  \}, \[\]\);/.exec(src)?.[0];
-    expect(handler).not.toContain('closeTab');
-    expect(handler).not.toContain('postMessage');
-    // The reasoning is written down where the next reader will look for it.
-    expect(src).toContain('A SESSION OPEN IN A TAB NEEDS NOTHING EXTRA HERE');
   });
 
   it('a running session takes the same route, exactly as a tab close does', () => {

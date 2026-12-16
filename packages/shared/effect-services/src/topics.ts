@@ -20,10 +20,6 @@ export interface ViewChangePayload {
   readonly view: "agent" | "explorer" | "console"
 }
 
-export interface OpenNotePayload {
-  readonly cwd: string
-}
-
 export interface LangChangePayload {
   readonly lang: string
 }
@@ -97,7 +93,6 @@ export interface OpenSettingsPayload {
 export const Topics = {
   SessionChange: defineTopic<SessionChangePayload>("session-change"),
   ViewChange: defineTopic<ViewChangePayload>("view-change"),
-  OpenNote: defineTopic<OpenNotePayload>("open-note"),
   LangChange: defineTopic<LangChangePayload>("lang-change"),
   TabAdd: defineTopic<TabAddPayload>("tab-add"),
   TabClose: defineTopic<TabClosePayload>("tab-close"),

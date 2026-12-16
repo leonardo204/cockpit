@@ -82,7 +82,6 @@ describe('row states', () => {
         collapsed={false}
         onClick={noop}
         onRemove={noop}
-        onOpenNote={noop}
         onStartRename={noop}
         {...over}
       />,
@@ -133,30 +132,28 @@ describe('row states', () => {
 });
 
 describe('right-click menu', () => {
-  const menu = (renamed: boolean, withNote = true) =>
+  const menu = (renamed: boolean) =>
     render(
       <ProjectItemMenuView
         renamed={renamed}
         onRename={noop}
         onResetName={noop}
-        onOpenNote={withNote ? noop : undefined}
         onClose={noop}
       />,
     );
   const items = (html: string) => [...html.matchAll(/data-testid="(project-item-[a-z-]+)"/g)].map((m) => m[1]);
 
-  it('a renamed project offers rename, folder name, notes, close — in that order', () => {
+  it('a renamed project offers rename, folder name, close — in that order (notes removed 2026-12-16)', () => {
     const html = menu(true);
     expect(items(html)).toEqual([
       'project-item-menu',
       'project-item-rename',
       'project-item-reset-name',
-      'project-item-notes',
       'project-item-close',
     ]);
     expect(html).toContain('>Rename<');
     expect(html).toContain('>Use folder name<');
-    expect(html).toContain('>Project Notes<');
+    expect(html).not.toContain('project-item-notes');
     expect(html).toContain('>Close project<');
     expect(html).toContain('class="fixed ');
   });
@@ -195,7 +192,6 @@ describe('sidebar names', () => {
         onOpenSessionBrowser={noop}
         onBrowseAllSessions={noop}
         onOpenSettings={noop}
-        onOpenNote={noop}
         onSwitchProject={noop}
         onAddProject={noop}
       />,

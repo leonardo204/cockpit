@@ -22,6 +22,8 @@ interface TabManagerTopBarProps {
   gitOpen?: boolean;
   /** Toggle the git panel. Absent with no project → button hidden, same as files. */
   onToggleGit?: () => void;
+  /** A chat-only project: show its name, not the folder naby keeps for it. */
+  chatOnly?: boolean;
 }
 
 // ============================================
@@ -34,6 +36,7 @@ export function TabManagerTopBar({
   onToggleFiles,
   gitOpen,
   onToggleGit,
+  chatOnly = false,
 }: TabManagerTopBarProps) {
   const { t } = useTranslation();
   return (
@@ -53,7 +56,11 @@ export function TabManagerTopBar({
                 });
               }}
             />
-            {initialCwd ? (
+            {initialCwd && chatOnly ? (
+              <span className="text-sm text-foreground max-w-md truncate" data-testid="topbar-chat-only-name">
+                {initialCwd.split(/[\\/]/).filter(Boolean).pop()}
+              </span>
+            ) : initialCwd ? (
               <>
                 <span
                   className="text-sm text-foreground max-w-md truncate cursor-help"

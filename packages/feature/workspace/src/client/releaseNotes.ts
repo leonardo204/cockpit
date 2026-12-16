@@ -85,6 +85,41 @@
  * the list is as long as this file lets it be.
  */
 export const RELEASE_NOTES_MARKDOWN = `
+## 1.55.2 — 2026-12-16
+
+### en
+
+Chat without opening a folder, see what background work is doing, and a simpler sidebar.
+
+**New**
+
+- **Chat-only projects.** "New project" in the sidebar now offers "Open a folder" or "Chat only". A chat-only project needs just a name — naby keeps its folder for you, and memory builds up as in any other project. It shows a chat mark in the sidebar, and no folder path or file panels.
+
+**Improved**
+
+- **Background work is visible.** Tasks naby runs in the background now appear in the Background jobs panel (top right). Click one to see every step it has taken; click a shell job to see its latest output.
+
+**Changed**
+
+- The Recent sessions and Pinned sessions shortcuts are gone from the sidebar; the project tree and "Browse all sessions" cover them.
+- Notes have been removed. Notes you already wrote stay on disk as note.md files.
+
+### ko
+
+폴더를 열지 않고도 대화할 수 있고, 백그라운드 작업이 무엇을 하는지 보이고, 사이드바가 단순해졌어요.
+
+**새로 생긴 것**
+
+- **대화만 쓰는 프로젝트.** 사이드바의 "새 프로젝트"에서 "폴더 열기"와 "대화만"을 고를 수 있어요. 대화만 프로젝트는 이름만 정하면 되고, 폴더는 나비가 알아서 관리해요. 기억은 다른 프로젝트처럼 그대로 쌓여요. 사이드바에 말풍선 표시가 붙고, 폴더 경로와 파일 패널은 보이지 않아요.
+
+**나아진 것**
+
+- **백그라운드 작업이 보여요.** 나비가 백그라운드에서 돌리는 작업이 오른쪽 위 "백그라운드 작업" 패널에 나와요. 작업을 누르면 지금까지 한 단계가 모두 보이고, 셸 명령은 마지막 출력이 보여요.
+
+**바뀐 것**
+
+- 사이드바의 "최근 세션"과 "고정된 세션" 바로가기를 뺐어요. 프로젝트 목록과 "모든 세션 보기"에서 같은 걸 할 수 있어요.
+- 노트 기능을 없앴어요. 이미 쓴 노트는 note.md 파일로 그대로 남아 있어요.
 ## 1.55.1 — 2026-12-16
 
 ### en

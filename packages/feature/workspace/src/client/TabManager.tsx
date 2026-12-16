@@ -60,9 +60,11 @@ adoptParentNabyBridge();
 interface TabManagerProps {
   initialCwd?: string;
   initialSessionId?: string;
+  /** A chat-only project: no folder path, no files/git panels. */
+  chatOnly?: boolean;
 }
 
-export function TabManager({ initialCwd, initialSessionId }: TabManagerProps) {
+export function TabManager({ initialCwd, initialSessionId, chatOnly = false }: TabManagerProps) {
   const { t } = useTranslation();
   // Tab state management. `activeView` is pinned to 'agent' — the only panel
   // left — so unread bookkeeping keeps treating the chat as foreground.
@@ -749,16 +751,6 @@ export function TabManager({ initialCwd, initialSessionId }: TabManagerProps) {
     return () => window.removeEventListener('message', handleMessage);
   }, [handleSelectSession, initialCwd, tabs]);
 
-  // Open note
-  const handleOpenNote = useCallback(() => {
-    if (!initialCwd) return;
-    BrowserRuntime.runFork(
-      Effect.flatMap(IframeBus, (bus) =>
-        bus.publish(Topics.OpenNote, { cwd: initialCwd })
-      )
-    );
-  }, [initialCwd]);
-
   // Open the app Settings modal. It lives in the PARENT window (Workspace), so —
   // like the note modal above — the request crosses the iframe boundary over the
   // bus rather than being handled here. No cwd needed: Settings is app-wide.
@@ -796,17 +788,18 @@ export function TabManager({ initialCwd, initialSessionId }: TabManagerProps) {
         {/* Top bar - always visible */}
         <TabManagerTopBar
           initialCwd={initialCwd}
+          chatOnly={chatOnly}
           filesOpen={rightPanel === 'files'}
           // Clicking the panel that is already showing closes the dock; clicking
           // the other one SWAPS to it rather than closing first. Two clicks to
           // move between them would be the wrong answer to a button that is
           // right there.
           onToggleFiles={
-            initialCwd ? () => setRightPanel((p) => (p === 'files' ? null : 'files')) : undefined
+            initialCwd && !chatOnly ? () => setRightPanel((p) => (p === 'files' ? null : 'files')) : undefined
           }
           gitOpen={rightPanel === 'git'}
           onToggleGit={
-            initialCwd ? () => setRightPanel((p) => (p === 'git' ? null : 'git')) : undefined
+            initialCwd && !chatOnly ? () => setRightPanel((p) => (p === 'git' ? null : 'git')) : undefined
           }
         />
 
@@ -927,7 +920,6 @@ export function TabManager({ initialCwd, initialSessionId }: TabManagerProps) {
                         isActive={tab.id === activeTabId}
                         refreshSignal={sessionRefresh}
                         onStateChange={updateTabState}
-                        onOpenNote={initialCwd ? handleOpenNote : undefined}
                         onCreateScheduledTask={createScheduledTask}
                         onOpenSession={handleOpenSession}
                         onDiscardSession={handleDiscardSession}
@@ -949,7 +941,7 @@ export function TabManager({ initialCwd, initialSessionId }: TabManagerProps) {
           THE DIVIDER IS SHARED, and so is the stored width: the dock is one
           space that two panels take turns in, and a width that reset on every
           swap would read as the app forgetting how wide you like it. */}
-      {initialCwd && rightPanel !== null && (
+      {initialCwd && !chatOnly && rightPanel !== null && (
         <>
           {/* `side="right"` because the panel it sizes is on the right of the
               handle: dragging LEFT makes it wider. */}

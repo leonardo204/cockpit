@@ -2,13 +2,13 @@
  * Client-side workspace IO — Effect wrappers
  *
  * Wraps the ~20 fetch call sites across 7 workspace-domain UI components
- * (SettingsModal / TabManager / TabManagerTopBar / NoteModal / SessionBrowser /
+ * (SettingsModal / TabManager / TabManagerTopBar / SessionBrowser /
  * EmptyState / I18nProvider).
  *
  * Complements stateClient / projectClient:
  *   - projectClient — `/api/projects` GET/POST
  *   - stateClient — project-state / global-state / scheduled-tasks
- *   - workspaceClient (this file) — settings / version / note / sessions /
+ *   - workspaceClient (this file) — settings / version / sessions /
  *     project-settings / pick-folder / open-vscode / open-cursor / git-worktree
  */
 import { Effect } from "effect"
@@ -86,74 +86,6 @@ export const loadCockpitVersion = (): Effect.Effect<
   { version?: string },
   AppError
 > => httpJson("/api/version")
-
-// ─────────────────────────────────────────────────────────
-// /api/note
-// ─────────────────────────────────────────────────────────
-
-export interface NoteResponse {
-  content?: string
-  /** File mtime (ms) at load — the optimistic-concurrency token for saves. */
-  mtime?: number
-}
-
-/**
- * Result of a save attempt. A `conflict` means the note changed on disk since
- * `baseMtime` (another tab / external editor); it carries the latest content
- * so the caller can reload instead of clobbering.
- */
-export type SaveNoteResult =
-  | { conflict: false; mtime?: number }
-  | { conflict: true; content: string; mtime?: number }
-
-/**
- * Global note uses `/api/note`; project note uses `/api/note?cwd=...`.
- */
-const noteUrl = (cwd?: string | null) =>
-  cwd ? `/api/note?cwd=${encodeURIComponent(cwd)}` : "/api/note"
-
-export const loadNote = (
-  cwd?: string | null
-): Effect.Effect<NoteResponse, AppError> => httpJson(noteUrl(cwd))
-
-/**
- * Saves the note with an optimistic-concurrency check. Unlike the generic
- * `httpPostJson` helper, a 409 here is a normal outcome (a detected conflict),
- * not a transport failure — so it is surfaced as a `SaveNoteResult` value
- * rather than an `AppError`. Genuine network/HTTP failures still fail the
- * Effect.
- */
-export const saveNote = (
-  cwd: string | null | undefined,
-  content: string,
-  baseMtime?: number
-): Effect.Effect<SaveNoteResult, AppError> =>
-  Effect.tryPromise({
-    try: async () => {
-      const url = noteUrl(cwd)
-      const res = await fetch(url, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ content, baseMtime }),
-      })
-      if (res.status === 409) {
-        const data = (await res.json()) as {
-          content?: string
-          mtime?: number
-        }
-        return {
-          conflict: true as const,
-          content: data.content ?? "",
-          mtime: data.mtime,
-        }
-      }
-      if (!res.ok) throw new Error(`HTTP ${res.status}`)
-      const data = (await res.json()) as { mtime?: number }
-      return { conflict: false as const, mtime: data.mtime }
-    },
-    catch: (cause) =>
-      new AppError({ message: `POST ${noteUrl(cwd)} failed`, cause }),
-  })
 
 // ─────────────────────────────────────────────────────────
 // /api/sessions/projects
@@ -351,7 +283,7 @@ export const saveProjectFolderDefault = (
 
 /**
  * A refused name (collision, separator, missing parent) is a NORMAL outcome and
- * arrives as `{ok:false, reason}` with HTTP 200 — same contract as saveNote's
+ * arrives as `{ok:false, reason}` with HTTP 200 — so the form can say what to fix
  * conflict. Only genuine faults fail the Effect.
  */
 export type CreateProjectResult =
@@ -363,6 +295,12 @@ export const createProject = (
   name: string
 ): Effect.Effect<CreateProjectResult, AppError> =>
   httpPostJson("/api/create-project", { parent, name })
+
+/** A chat-only project: naby makes and keeps its folder; only a name is needed. */
+export const createChatProject = (
+  name: string
+): Effect.Effect<CreateProjectResult, AppError> =>
+  httpPostJson("/api/create-project", { kind: "chat", name })
 
 // ─────────────────────────────────────────────────────────
 // /api/naby — remote-access device list (specs/remote-access.md R14)

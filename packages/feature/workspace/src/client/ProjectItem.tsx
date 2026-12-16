@@ -29,7 +29,8 @@ interface ProjectItemProps {
   isLoading?: boolean;
   onClick: () => void;
   onRemove: () => void;
-  onOpenNote?: () => void;
+  /** A chat-only project (no folder of the user's) — marked with a chat glyph. */
+  chatOnly?: boolean;
   /** The project carries a rename — offers "Use folder name" in the menu. */
   renamed?: boolean;
   /** The name is swapped for an input (specs/project-groups.md §8, R8.2). */
@@ -53,7 +54,6 @@ export function ProjectItemMenuView({
   renamed,
   onRename,
   onResetName,
-  onOpenNote,
   onClose,
   onKeyDown,
 }: {
@@ -62,7 +62,6 @@ export function ProjectItemMenuView({
   renamed: boolean;
   onRename: () => void;
   onResetName: () => void;
-  onOpenNote?: () => void;
   onClose: () => void;
   onKeyDown?: (e: ReactKeyboardEvent) => void;
 }) {
@@ -109,18 +108,6 @@ export function ProjectItemMenuView({
           {t('workspace.resetProjectName')}
         </button>
       )}
-      {onOpenNote && (
-        <button
-          type="button"
-          role="menuitem"
-          tabIndex={-1}
-          data-testid="project-item-notes"
-          className={`${item} text-foreground`}
-          onClick={onOpenNote}
-        >
-          {t('workspace.projectNotes')}
-        </button>
-      )}
       <button
         type="button"
         role="menuitem"
@@ -150,7 +137,6 @@ function ProjectItemMenu({
   renamed: boolean;
   onRename: () => void;
   onResetName: () => void;
-  onOpenNote?: () => void;
   onClose: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -247,7 +233,7 @@ export function ProjectItem({
   isLoading,
   onClick,
   onRemove,
-  onOpenNote,
+  chatOnly = false,
   renamed = false,
   editing = false,
   onStartRename,
@@ -322,6 +308,18 @@ export function ProjectItem({
               {name}
             </span>
           )}
+          {chatOnly && !editing && (
+            <span
+              data-testid="sidebar-project-chat-only"
+              className="flex-shrink-0 text-muted-foreground"
+              title={t('workspace.chatOnlyBadge')}
+              aria-label={t('workspace.chatOnlyBadge')}
+            >
+              <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 10h.01M12 10h.01M16 10h.01M21 12c0 4.4-4 8-9 8a9.9 9.9 0 01-4.3-.9L3 20l1.4-3.7A7.4 7.4 0 013 12c0-4.4 4-8 9-8s9 3.6 9 8z" />
+              </svg>
+            </span>
+          )}
 
           {/* Status indicator: active (brand color), loading dot moved to top-right of number */}
           {!isLoading && isActive ? (
@@ -333,21 +331,6 @@ export function ProjectItem({
       {/* Action buttons - shown on hover in expanded state */}
       {isHovered && !collapsed && !editing && (
         <div className="absolute right-1 top-1/2 -translate-y-1/2 flex items-center gap-0.5">
-          {/* Note button */}
-          {onOpenNote && (
-            <button
-              className="p-1 rounded hover:bg-accent text-muted-foreground hover:text-foreground transition-colors"
-              onClick={(e) => {
-                e.stopPropagation();
-                onOpenNote();
-              }}
-              title={t('workspace.projectNotes')}
-            >
-              <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-              </svg>
-            </button>
-          )}
           {/* Close button */}
           <button
             className="p-1 rounded hover:bg-destructive/20 text-muted-foreground hover:text-destructive transition-colors"
@@ -377,14 +360,6 @@ export function ProjectItem({
             setMenuAt(null);
             onResetName?.();
           }}
-          onOpenNote={
-            onOpenNote
-              ? () => {
-                  setMenuAt(null);
-                  onOpenNote();
-                }
-              : undefined
-          }
           onClose={() => {
             setMenuAt(null);
             onRemove();

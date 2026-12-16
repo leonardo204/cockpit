@@ -76,9 +76,23 @@ type TaskState = {
   worktree?: { path: string; branch: string; repoRoot: string; base?: string };
   model?: TaskModel;
   reportPath?: string;
+  /** The project the task belongs to (its `cwd` may be a worktree elsewhere). */
+  projectCwd?: string;
+  /** What the task has been doing, newest last — the jobs panel's detail view. */
+  activity: TaskActivity[];
 };
 
-const tasks = new Map<string, TaskState>();
+/** One line of a task's progress, as the jobs panel shows it. */
+export type TaskActivity = { at: number; kind: 'tool' | 'text' | 'error'; text: string };
+
+/** Activity lines kept per task; the oldest go first. */
+export const TASK_ACTIVITY_MAX = 300;
+
+// ON globalThis: the engine (which starts tasks) and /api/jobs (which lists
+// them) can be bundled into different server chunks, each with its own copy of
+// this module. One map, whichever copy asks.
+const tasks: Map<string, TaskState> = ((globalThis as { __nabyBackgroundTasks?: Map<string, TaskState> }).__nabyBackgroundTasks ??=
+  new Map<string, TaskState>());
 
 export function backgroundTasksOf(sessionId: string): TaskState[] {
   return [...tasks.values()].filter((t) => t.sessionId === sessionId);
@@ -95,7 +109,7 @@ export type BackgroundTaskDeps = {
   /** Injected so tests need no orchestrator. */
   dispatchReport?: (input: { sessionId: string; prompt: string; cwd: string }) => Promise<{ ok: boolean; error?: string; status?: number }>;
   /** Injected so tests need no engine. */
-  runTask?: (input: { task: string; gate: Gate; signal: AbortSignal; cwd: string; sessionId?: string }) => Promise<{ ok: boolean; text: string; error?: string; sessionId?: string }>;
+  runTask?: (input: { task: string; gate: Gate; signal: AbortSignal; cwd: string; sessionId?: string; onEvent?: (ev: EngineEvent) => void }) => Promise<{ ok: boolean; text: string; error?: string; sessionId?: string }>;
   /** Injected so tests need no git. */
   makeWorktree?: (cwd: string, id: string) => Promise<TaskState['worktree'] & { cwd: string }>;
 };
@@ -224,6 +238,8 @@ export async function startBackgroundTask(
     controller: new AbortController(),
     toolCalls: 0,
     cwd,
+    projectCwd: deps.cwd || cwd,
+    activity: [],
     ...(worktree ? { worktree } : {}),
     ...(input.model ? { model: input.model } : {}),
   };
@@ -275,17 +291,22 @@ async function runTask(deps: BackgroundTaskDeps, task: TaskState, brief: string,
     const e = ev as unknown as Record<string, unknown>;
     if (e.kind === 'tool_request' || e.kind === 'tool_call') {
       task.toolCalls += 1;
-      task.lastActivity = `${String(e.toolName ?? 'tool')}`;
+      const line = toolActivityLine(String(e.toolName ?? 'tool'), e.input);
+      task.lastActivity = line;
       task.lastActivityAt = Date.now();
+      pushActivity(task, 'tool', line);
+    } else if (e.kind === 'tool_result' && e.isError === true) {
+      pushActivity(task, 'error', `${String(e.toolName ?? 'tool')}: ${outputText(e.output).slice(0, 300)}`);
     } else if (e.kind === 'text' && e.role === 'assistant' && typeof e.text === 'string' && !e.partial) {
       task.lastActivity = e.text.slice(0, 160);
       task.lastActivityAt = Date.now();
+      pushActivity(task, 'text', e.text.slice(0, 600));
     }
   };
   let out: { ok: boolean; text: string; error?: string; sessionId?: string };
   try {
     out = deps.runTask
-      ? await deps.runTask({ task: brief, gate, signal, cwd: task.cwd, ...(continueSession ? { sessionId: continueSession } : {}) })
+      ? await deps.runTask({ task: brief, gate, signal, cwd: task.cwd, onEvent, ...(continueSession ? { sessionId: continueSession } : {}) })
       : await runNestedTurn(
           {
             ...deps.nested,
@@ -311,6 +332,7 @@ async function runTask(deps: BackgroundTaskDeps, task: TaskState, brief: string,
   if (out.sessionId) task.childSessionId = out.sessionId;
   task.endedAt = Date.now();
   task.status = signal.aborted ? 'stopped' : out.ok ? 'done' : 'failed';
+  if (out.error) pushActivity(task, 'error', out.error.slice(0, 300));
   const minutes = Math.max(0, Math.round((task.endedAt - started) / 60000));
   const worktreeOutcome = task.worktree ? await settleWorktree(task.worktree) : undefined;
 
@@ -377,6 +399,76 @@ async function runTask(deps: BackgroundTaskDeps, task: TaskState, brief: string,
     }
     await new Promise((r) => setTimeout(r, REPORT_RETRY_MS));
   }
+}
+
+function pushActivity(task: TaskState, kind: TaskActivity['kind'], text: string): void {
+  const t = text.trim();
+  if (!t) return;
+  task.activity.push({ at: Date.now(), kind, text: t });
+  if (task.activity.length > TASK_ACTIVITY_MAX) task.activity.splice(0, task.activity.length - TASK_ACTIVITY_MAX);
+}
+
+/** "Bash git status", "Read src/a.ts" — the tool and the one argument that says what it did. */
+export function toolActivityLine(toolName: string, input: unknown): string {
+  const i = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>;
+  const pick = ['command', 'file_path', 'path', 'pattern', 'query', 'url', 'description', 'prompt'].map((k) => i[k]).find((v) => typeof v === 'string' && v.trim());
+  const arg = typeof pick === 'string' ? pick.replace(/\s+/g, ' ').trim().slice(0, 200) : '';
+  return arg ? `${toolName} ${arg}` : toolName;
+}
+
+function outputText(output: unknown): string {
+  if (typeof output === 'string') return output;
+  const o = output as { text?: unknown; content?: unknown } | undefined;
+  if (typeof o?.text === 'string') return o.text;
+  try {
+    return JSON.stringify(output ?? '');
+  } catch {
+    return '';
+  }
+}
+
+/** A task as the jobs panel lists it, in the shape of a job row. */
+export type TaskJobRow = {
+  id: string;
+  kind: 'task';
+  command: string;
+  cwd: string;
+  status: 'running' | 'succeeded' | 'failed' | 'killed';
+  startedAt: number;
+  endedAt?: number;
+  lastOutputAt?: number;
+  toolCalls: number;
+  lastActivity?: string;
+  sessionId: string;
+};
+
+function taskRow(t: TaskState): TaskJobRow {
+  return {
+    id: t.id,
+    kind: 'task',
+    command: t.description,
+    cwd: t.projectCwd ?? t.cwd,
+    status: t.status === 'running' ? 'running' : t.status === 'done' ? 'succeeded' : t.status === 'stopped' ? 'killed' : 'failed',
+    startedAt: t.startedAt,
+    ...(t.endedAt ? { endedAt: t.endedAt } : {}),
+    ...(t.lastActivityAt ? { lastOutputAt: t.lastActivityAt } : {}),
+    toolCalls: t.toolCalls,
+    ...(t.lastActivity ? { lastActivity: t.lastActivity } : {}),
+    sessionId: t.sessionId,
+  };
+}
+
+/** Every task this process knows, for /api/jobs: running ones and the recently ended. */
+export function listBackgroundTaskRows(): { running: TaskJobRow[]; recent: TaskJobRow[] } {
+  const all = [...tasks.values()].map(taskRow).sort((a, b) => b.startedAt - a.startedAt);
+  return { running: all.filter((r) => r.status === 'running'), recent: all.filter((r) => r.status !== 'running').slice(0, 30) };
+}
+
+/** One task's progress for the detail view. */
+export function backgroundTaskDetail(id: string): (TaskJobRow & { activity: TaskActivity[]; reportPath?: string; worktree?: string }) | undefined {
+  const t = tasks.get(id);
+  if (!t) return undefined;
+  return { ...taskRow(t), activity: t.activity.slice(), ...(t.reportPath ? { reportPath: t.reportPath } : {}), ...(t.worktree ? { worktree: t.worktree.path } : {}) };
 }
 
 const REPORT_MAX_ATTEMPTS = 20;
@@ -461,7 +553,7 @@ export function buildBackgroundTaskTools(deps: () => BackgroundTaskDeps, session
         content:
           `Started background task ${t.id} ("${t.description}")` +
           (t.worktree ? ` in worktree ${t.worktree.path} (branch ${t.worktree.branch})` : '') +
-          '. It reports back with a turn of its own when it ends. Tell the user it is running and end your turn; do not wait for it or redo its work.',
+          '. It reports back with a turn of its own when it ends. Tell the user it is running — and that they can follow every step it takes in the Background jobs panel (the activity icon at the top right; click the task to see its steps) — then end your turn; do not wait for it or redo its work.',
       };
     },
     [CHECK_TASK_TOOL]: async (raw) => {

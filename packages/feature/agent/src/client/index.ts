@@ -8,10 +8,13 @@ export { hasComposerDraft, hasSessionWork } from './composerDrafts';
 // The file-browser panel (workspace) inserts a path reference into the active
 // chat input through this same-window channel.
 export {
+  fetchJobDetail,
   getJobsById,
   getJobsSnapshot,
   refreshJobs,
   subscribeJobs,
+  type JobActivity,
+  type JobDetail,
   type JobRow,
   type JobsSnapshot,
 } from './jobStore';
@@ -58,8 +61,6 @@ export { SessionCompleteToastContainer, showSessionCompleteToast } from './Sessi
 // Chat ancillary UI
 export { ScheduleTaskPopover } from './ScheduleTaskPopover';
 export { TokenStatsModal } from './TokenStatsModal';
-export { SlashCommandMenu } from './SlashCommandMenu';
-export { getSlashCommands, slashCommands, getMarkdown, type SlashCommand } from './slashCommands';
 
 // Context
 export { ChatProvider, useChatContext, useChatContextOptional } from './ChatContext';

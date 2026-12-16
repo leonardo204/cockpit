@@ -33,14 +33,11 @@ import {
 } from './projectGroups';
 import { ProjectSessionRow } from './ProjectSessionRow';
 import { customProjectTitle, projectDisplayName } from './projectTitle';
-import { GlobalSessionMonitor, GlobalSession } from '@cockpit/feature-agent';
-import { PinnedSessionsPanel } from '@cockpit/feature-agent';
+import type { GlobalSession } from '@cockpit/feature-agent';
 import { ScheduledTasksPanel } from '@cockpit/feature-agent';
 import { TodosPanel } from '@cockpit/feature-agent';
 import { TeamsPanel } from '@cockpit/feature-agent';
-import { usePinnedSessions } from '@cockpit/feature-agent';
 import { useScheduledTasks } from '@cockpit/feature-agent';
-import { withoutRecentSession } from '@cockpit/feature-agent';
 import { useWebSocket } from '@cockpit/shared-ui';
 import { BrowserRuntime } from '@cockpit/effect-runtime';
 import {
@@ -67,6 +64,8 @@ export interface ProjectInfo {
   /** The user's name for the project (specs/project-groups.md §8). Absent when
    *  it was never renamed — the sidebar then shows the folder name. */
   title?: string;
+  /** A chat-only project — naby keeps its folder (2026-12-16). */
+  chatOnly?: boolean;
 }
 
 /** Width bounds for the resizable sidebar, in px. The minimum is the point below
@@ -105,9 +104,11 @@ interface ProjectSidebarProps {
   /** "Open Project". Given the click so the quick folder menu can open under
    *  the button and hand focus back to it. */
   onOpenSessionBrowser: (e: ReactMouseEvent<HTMLButtonElement>) => void;
+  /** "New project → Chat only": make a project naby keeps the folder for.
+   *  Resolves to an i18n error key, or null on success. */
+  onCreateChatProject?: (name: string) => Promise<string | null>;
   onBrowseAllSessions: () => void;
   onOpenSettings: () => void;
-  onOpenNote: (cwd?: string) => void;
   onSwitchProject: (cwd: string, sessionId: string) => void;
   onAddProject: (cwd: string) => void;
   /** memory-auto-apply R27: a memory question folded away unanswered — a small
@@ -142,16 +143,36 @@ export function ProjectSidebar({
   onRenameProject,
   onToggleCollapse,
   onOpenSessionBrowser,
+  onCreateChatProject,
   onBrowseAllSessions,
   onOpenSettings,
-  onOpenNote,
   onSwitchProject,
   onAddProject: _onAddProject,
   memoryQuestionDot = false,
   onMemoryQuestionDot,
 }: ProjectSidebarProps) {
   const { t } = useTranslation();
-  const { pinnedSessions, unpinSession, updateTitle, reorder } = usePinnedSessions();
+  // "New project" menu: open a folder, or a chat-only project (2026-12-16).
+  const [newMenuOpen, setNewMenuOpen] = useState(false);
+  const [chatNaming, setChatNaming] = useState(false);
+  const [chatName, setChatName] = useState('');
+  const [chatError, setChatError] = useState<string | null>(null);
+  const [chatBusy, setChatBusy] = useState(false);
+  const closeNewMenu = useCallback(() => {
+    setNewMenuOpen(false);
+    setChatNaming(false);
+    setChatName('');
+    setChatError(null);
+  }, []);
+  const submitChatProject = useCallback(async () => {
+    if (!onCreateChatProject || chatBusy) return;
+    if (!chatName.trim()) return;
+    setChatBusy(true);
+    const err = await onCreateChatProject(chatName);
+    setChatBusy(false);
+    if (err) setChatError(err);
+    else closeNewMenu();
+  }, [onCreateChatProject, chatBusy, chatName, closeNewMenu]);
   const { tasks: scheduledTasks, unreadCount: scheduledUnread, reload: reloadScheduled, pauseTask, resumeTask, triggerTask, deleteTask: deleteScheduledTask, updateTask: updateScheduledTask, markRead: markScheduledRead, reorderTasks } = useScheduledTasks();
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
@@ -227,37 +248,6 @@ export function ProjectSidebar({
         setSessionTree((prev) => withoutSession(prev, cwd, sessionId));
       }
     })();
-  }, []);
-
-  /**
-   * Delete a session picked straight out of the RECENT list (the bottom
-   * popover and its expanded modal), through the same single channel as the
-   * tree row above: `deleteSession` → saveProjectState({closedSessionIds}).
-   *
-   * Two lists show that session, so two lists drop it optimistically — the
-   * recents array this component owns and feeds to GlobalSessionMonitor, and
-   * the project branch if it happens to be unfolded. Neither is guesswork: the
-   * recents snapshot is only re-pushed on the next global-state broadcast, and
-   * the branch is refetched by the `project-state-changed` push this very save
-   * triggers.
-   *
-   * A SESSION OPEN IN A TAB NEEDS NOTHING EXTRA HERE, and that is worth stating
-   * because it looks like it should. The server broadcasts
-   * `project-state-changed` with the closed ids after the delete, and every
-   * project iframe's useTabState reconciles on it (`reconcileTabs`): the tab
-   * carrying that session closes itself, falling back to the last remaining tab
-   * or, if it was the only one, to a blank tab plus GoHome. Adding a second
-   * close path from this side would race that one.
-   *
-   * Returns whether the server accepted it, so the modal — which owns its own
-   * copy of the list — can remove the card only on success.
-   */
-  const handleDeleteRecentSession = useCallback(async (cwd: string, sessionId: string) => {
-    const exit = await BrowserRuntime.runPromiseExit(deleteSession(cwd, sessionId));
-    if (exit._tag !== 'Success') return false;
-    setSessions((prev) => withoutRecentSession(prev, cwd, sessionId));
-    setSessionTree((prev) => withoutSession(prev, cwd, sessionId));
-    return true;
   }, []);
 
   const handleGlobalStateMessage = useCallback((msg: unknown) => {
@@ -534,7 +524,7 @@ export function ProjectSidebar({
               isLoading={loadingCwds.has(project.cwd)}
               onClick={() => onSelectProject(index)}
               onRemove={() => onRemoveProject(index)}
-              onOpenNote={() => onOpenNote(project.cwd)}
+              chatOnly={project.chatOnly === true}
               renamed={customProjectTitle(project.cwd, project.title) !== undefined}
               editing={editingName}
               onStartRename={onRenameProject ? () => setEditingProjectCwd(project.cwd) : undefined}
@@ -684,8 +674,10 @@ export function ProjectSidebar({
           className={`w-full flex items-center gap-2 px-2 py-2 rounded-lg text-muted-foreground hover:text-foreground hover:bg-accent transition-colors ${
             collapsed ? 'justify-center' : ''
           }`}
-          onClick={onOpenSessionBrowser}
-          title={t('workspace.openProject')}
+          onClick={() => setNewMenuOpen((v) => !v)}
+          title={t('workspace.newProject')}
+          aria-expanded={newMenuOpen}
+          data-testid="sidebar-new-project"
         >
           <svg className="w-5 h-5 flex-shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
             <rect x="3" y="3" width="7" height="7" rx="1" />
@@ -693,8 +685,87 @@ export function ProjectSidebar({
             <rect x="3" y="14" width="7" height="7" rx="1" />
             <rect x="14" y="14" width="7" height="7" rx="1" />
           </svg>
-          {!collapsed && <span className="text-sm">{t('workspace.openProject')}</span>}
+          {!collapsed && <span className="text-sm">{t('workspace.newProject')}</span>}
         </button>
+        {newMenuOpen && (
+          <>
+            <div className="fixed inset-0 z-40" onClick={closeNewMenu} aria-hidden="true" />
+            <div
+              role="menu"
+              data-testid="sidebar-new-project-menu"
+              className={`absolute z-50 w-64 rounded-lg border border-border bg-popover shadow-lg p-1 ${
+                collapsed ? 'left-full top-2 ml-1' : 'left-2 right-2 top-full mt-1 w-auto'
+              }`}
+            >
+              <button
+                type="button"
+                role="menuitem"
+                data-testid="sidebar-new-project-folder"
+                onClick={(e) => {
+                  closeNewMenu();
+                  onOpenSessionBrowser(e);
+                }}
+                className="w-full text-left px-3 py-2 rounded-md hover:bg-accent"
+              >
+                <div className="text-sm text-foreground">{t('workspace.newProjectFolder')}</div>
+                <div className="text-[0.688rem] text-muted-foreground">{t('workspace.newProjectFolderHint')}</div>
+              </button>
+              {onCreateChatProject && !chatNaming && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  data-testid="sidebar-new-project-chat"
+                  onClick={() => setChatNaming(true)}
+                  className="w-full text-left px-3 py-2 rounded-md hover:bg-accent"
+                >
+                  <div className="text-sm text-foreground">{t('workspace.newProjectChat')}</div>
+                  <div className="text-[0.688rem] text-muted-foreground">{t('workspace.newProjectChatHint')}</div>
+                </button>
+              )}
+              {onCreateChatProject && chatNaming && (
+                <div className="px-2 py-2 space-y-1.5">
+                  <div className="text-xs text-muted-foreground">{t('workspace.newProjectChat')}</div>
+                  <input
+                    autoFocus
+                    data-testid="sidebar-new-project-chat-name"
+                    type="text"
+                    maxLength={80}
+                    value={chatName}
+                    placeholder={t('workspace.chatProjectName')}
+                    onChange={(e) => {
+                      setChatName(e.target.value);
+                      setChatError(null);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && !e.nativeEvent.isComposing) void submitChatProject();
+                      if (e.key === 'Escape') closeNewMenu();
+                    }}
+                    className="w-full px-2 py-1.5 text-sm border border-border rounded-md bg-card text-foreground placeholder-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                  />
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      data-testid="sidebar-new-project-chat-create"
+                      disabled={!chatName.trim() || chatBusy}
+                      onClick={() => void submitChatProject()}
+                      className="px-2.5 py-1 text-xs rounded-md bg-brand text-white hover:opacity-90 disabled:opacity-50"
+                    >
+                      {t('workspace.chatProjectCreate')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={closeNewMenu}
+                      className="px-2.5 py-1 text-xs rounded-md text-muted-foreground hover:text-foreground"
+                    >
+                      {t('workspace.createProjectCancel')}
+                    </button>
+                  </div>
+                  {chatError && <div className="text-[0.688rem] text-destructive">{t(chatError)}</div>}
+                </div>
+              )}
+            </div>
+          </>
+        )}
         {/* Collapse button — hidden until hover on pointer devices, always shown on touch (hover: none) */}
         {collapsed ? (
           // Collapsed state: overlay the entire button area
@@ -774,23 +845,8 @@ export function ProjectSidebar({
 
       {/* Bottom button area */}
       <div className="p-2 border-t border-border space-y-1">
-        {/* Recent sessions */}
-        <GlobalSessionMonitor
-          currentCwd={currentCwd}
-          onSwitchProject={onSwitchProject}
-          collapsed={collapsed}
-          sessions={sessions}
-          onDeleteSession={handleDeleteRecentSession}
-        />
-        {/* Pinned sessions */}
-        <PinnedSessionsPanel
-          collapsed={collapsed}
-          pinnedSessions={pinnedSessions}
-          onSwitchProject={onSwitchProject}
-          onUnpin={unpinSession}
-          onUpdateTitle={updateTitle}
-          onReorder={reorder}
-        />
+        {/* Recent / pinned session shortcuts were removed 2026-12-16 (user
+            decision): the project tree and "browse all sessions" cover them. */}
         {/* Scheduled tasks */}
         <ScheduledTasksPanel
           collapsed={collapsed}
@@ -826,19 +882,6 @@ export function ProjectSidebar({
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
           </svg>
           {!collapsed && <span className="text-sm">{t('sessions.browseAllSessions')}</span>}
-        </button>
-        {/* Notes */}
-        <button
-          className={`w-full flex items-center gap-2 px-2 py-2 rounded-lg text-muted-foreground hover:text-foreground hover:bg-accent transition-colors ${
-            collapsed ? 'justify-center' : ''
-          }`}
-          onClick={() => onOpenNote()}
-          title={t('workspace.notes')}
-        >
-          <svg className="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-          </svg>
-          {!collapsed && <span className="text-sm">{t('workspace.notes')}</span>}
         </button>
         {/* Settings row — the whole row is one click target (opens the
             Settings modal). Help is a secondary action nested inside the

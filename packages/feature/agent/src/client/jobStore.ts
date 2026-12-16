@@ -34,6 +34,35 @@ export interface JobRow {
   lastOutputAt?: number;
   outputBytes?: number;
   logPath?: string;
+  /** 'task' = a naby background task (naby_start_task); absent = a shell job. */
+  kind?: 'task';
+  /** Tasks only: tool calls so far, and the latest thing it did. */
+  toolCalls?: number;
+  lastActivity?: string;
+}
+
+/** One line of a task's progress. */
+export interface JobActivity {
+  at: number;
+  kind: 'tool' | 'text' | 'error';
+  text: string;
+}
+
+/** What `/api/jobs?id=` answers for one opened row. */
+export type JobDetail =
+  | { kind: 'task'; task: JobRow & { activity: JobActivity[]; reportPath?: string; worktree?: string } }
+  | { kind: 'job'; job: JobRow; output: string; skippedBytes: number };
+
+/** Read one row's detail: a task's activity, or a shell job's latest output. */
+export async function fetchJobDetail(id: string): Promise<JobDetail | null> {
+  try {
+    const res = await fetch(`/api/jobs?id=${encodeURIComponent(id)}`);
+    if (!res.ok) return null;
+    const data = (await res.json()) as { detail?: JobDetail | null };
+    return data.detail ?? null;
+  } catch {
+    return null;
+  }
 }
 
 export interface JobsSnapshot {

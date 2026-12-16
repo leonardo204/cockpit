@@ -37,6 +37,8 @@ export interface ProjectInfo {
    * Ignored on a list POST — a rename goes through `ProjectsData.rename`.
    */
   readonly title?: string
+  /** A chat-only project: naby keeps its folder (`<naby home>/chats/…`). */
+  readonly chatOnly?: boolean
 }
 
 export interface ProjectsData {

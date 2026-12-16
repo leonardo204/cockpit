@@ -9,8 +9,11 @@
  * OUTCOMES ARE VALUES, NOT ERRORS. A name that collides with an existing
  * non-empty folder, or one containing a path separator, is a normal thing for a
  * user to type — it is answered with `{ok:false, reason}` and HTTP 200, the
- * same shape /api/note uses for a save conflict. HTTP failures stay reserved
+ * so the form can say what to fix. HTTP failures stay reserved
  * for genuine faults (unreadable parent, fs error), which `handler` maps for us.
+ *
+ * CHAT-ONLY PROJECTS (`kind: "chat"`): no parent — naby makes the folder under
+ * `<naby home>/chats/` and records the typed name as the project title.
  *
  * WHAT IT WILL NOT DO: it creates ONE directory inside a parent the user just
  * picked in a native dialog. It never recurses, never overwrites, never deletes,
@@ -22,11 +25,15 @@ import { dirname, isAbsolute, join, resolve } from "path"
 import { Effect } from "effect"
 import { handler, ok, parseJsonRaw } from "@cockpit/effect-runtime/server"
 import { FSError } from "@cockpit/effect-core"
+import { createChatProjectDir } from "@cockpit/feature-agent/server/lib/chatProjects"
+import { getStore } from "@cockpit/feature-agent/server/engines/naby"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
 
 interface CreateProjectBody {
+  /** "chat": a chat-only project — naby makes and keeps the folder (no parent). */
+  readonly kind?: "folder" | "chat"
   /** Absolute path of the directory to create inside — comes from the native picker. */
   readonly parent?: string
   /** A single path component. Separators and `..` are rejected, not sanitised. */
@@ -59,6 +66,18 @@ export const POST = handler((req) =>
     const body = (yield* parseJsonRaw(req)) as CreateProjectBody
     const parent = typeof body.parent === "string" ? body.parent.trim() : ""
     const name = typeof body.name === "string" ? body.name.trim() : ""
+
+    // CHAT-ONLY (2026-12-16): no folder to pick. naby makes one under its own
+    // home and names the project as typed (chatProjects.ts).
+    if (body.kind === "chat") {
+      if (!name || name.length > 80) return fail("invalid-name")
+      const dir = yield* Effect.try({
+        try: () => createChatProjectDir(name),
+        catch: (cause) => new FSError({ path: name, op: "write", cause }),
+      })
+      yield* Effect.sync(() => getStore().upsertProject(dir, { title: name }))
+      return ok({ ok: true as const, path: dir })
+    }
 
     if (!parent || !isAbsolute(parent)) return fail("invalid-parent")
     if (!nameIsSafe(name)) return fail("invalid-name")

@@ -34,7 +34,6 @@ export const COCKPIT_DIR = process.env.COCKPIT_HOME
 export const COCKPIT_PROJECTS_DIR = join(COCKPIT_DIR, 'projects');
 export const GLOBAL_STATE_FILE = join(COCKPIT_DIR, 'state.json');
 export const PUSH_SUBSCRIPTIONS_FILE = join(COCKPIT_DIR, 'push-subscriptions.json');
-export const NOTE_FILE = join(COCKPIT_DIR, 'note.md');
 export const SCHEDULED_TASKS_FILE = join(COCKPIT_DIR, 'scheduled-tasks.json');
 export const SETTINGS_FILE = join(COCKPIT_DIR, 'settings.json');
 export const SKILLS_FILE = join(COCKPIT_DIR, 'skills.json');
@@ -154,13 +153,6 @@ export function getCommentsFilePath(cwd: string): string {
  */
 export function getServicesConfigPath(cwd: string): string {
   return join(getCockpitProjectDir(cwd), 'services.json');
-}
-
-/**
- * Get the note.md path for a project
- */
-export function getProjectNotePath(cwd: string): string {
-  return join(getCockpitProjectDir(cwd), 'note.md');
 }
 
 /**

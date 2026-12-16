@@ -52,7 +52,6 @@ const sidebar = (
       onOpenSessionBrowser={noop}
       onBrowseAllSessions={noop}
       onOpenSettings={noop}
-      onOpenNote={noop}
       onSwitchProject={noop}
       onAddProject={noop}
     />,

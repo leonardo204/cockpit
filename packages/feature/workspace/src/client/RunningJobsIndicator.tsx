@@ -59,12 +59,14 @@
  * empty current project simply has no section.
  */
 
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
+  fetchJobDetail,
   getJobsSnapshot,
   refreshJobs,
   subscribeJobs,
+  type JobDetail,
   type JobRow,
 } from '@cockpit/feature-agent';
 import { StatusDot, type StatusTone } from '@cockpit/shared-ui';
@@ -79,6 +81,9 @@ import { groupJobsByProject, isJobInProject } from './jobGroups';
  * the feature, so it should be visibly cheap. Cleared when nothing is running.
  */
 const LIVE_REFRESH_MS = 15_000;
+
+/** How often an OPEN, RUNNING row's detail re-reads. Only while it is open. */
+const DETAIL_REFRESH_MS = 4_000;
 
 /**
  * How long a job that DID NOT succeed stays in the list after it ended.
@@ -118,6 +123,10 @@ export function RunningJobsIndicator({ cwd }: RunningJobsIndicatorProps = {}) {
   const data = useSyncExternalStore(subscribeJobs, getJobsSnapshot, getJobsSnapshot);
   const [open, setOpen] = useState(false);
   const [now, setNow] = useState(() => Date.now());
+  // The row whose detail is open, and that detail.
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [detail, setDetail] = useState<JobDetail | null>(null);
+  const [detailLoading, setDetailLoading] = useState(false);
 
   const load = useCallback(async () => {
     await refreshJobs();
@@ -143,6 +152,33 @@ export function RunningJobsIndicator({ cwd }: RunningJobsIndicatorProps = {}) {
 
   const runningCount = data.runningCount;
 
+  // THE OPEN ROW'S DETAIL. Read when a row opens, and — only while that row is
+  // still running and the list is open — again every few seconds, so the
+  // activity reads as live. The timer is gone the moment either stops.
+  const openRunning = !!openId && data.running.some((j) => j.id === openId);
+  useEffect(() => {
+    if (!open || !openId) {
+      setDetail(null);
+      return;
+    }
+    let alive = true;
+    const read = async () => {
+      const d = await fetchJobDetail(openId);
+      if (alive) {
+        setDetail(d);
+        setDetailLoading(false);
+      }
+    };
+    setDetailLoading(true);
+    void read();
+    if (!openRunning) return () => { alive = false; };
+    const id = setInterval(() => void read(), DETAIL_REFRESH_MS);
+    return () => {
+      alive = false;
+      clearInterval(id);
+    };
+  }, [open, openId, openRunning]);
+
   // THE ONE TIMER, and it does not exist while the app is idle.
   useEffect(() => {
     if (runningCount === 0) return;
@@ -162,7 +198,9 @@ export function RunningJobsIndicator({ cwd }: RunningJobsIndicatorProps = {}) {
     const kept = [
       ...data.running,
       ...data.recent.filter((job) => {
-        if (job.status === 'succeeded') return false;
+        // A naby task that finished stays a while too: its activity is what
+        // the reader opens the list to see (2026-12-16).
+        if (job.status === 'succeeded' && job.kind !== 'task') return false;
         const ended = job.endedAt ?? job.startedAt ?? 0;
         return now - ended < FAILED_JOB_TTL_MS;
       }),
@@ -182,7 +220,7 @@ export function RunningJobsIndicator({ cwd }: RunningJobsIndicatorProps = {}) {
     if (!open) return;
     let soonest = Infinity;
     for (const job of data.recent) {
-      if (job.status === 'succeeded') continue;
+      if (job.status === 'succeeded' && job.kind !== 'task') continue;
       const ended = job.endedAt ?? job.startedAt ?? 0;
       const left = ended + FAILED_JOB_TTL_MS - now;
       if (left < soonest) soonest = left;
@@ -287,20 +325,36 @@ export function RunningJobsIndicator({ cwd }: RunningJobsIndicatorProps = {}) {
                   </div>
                 )}
                 {group.jobs.map((job) => (
-                  <div key={job.id} className="px-3 py-2 border-b border-border last:border-0">
-                    <div className="flex items-center gap-2">
-                      <StatusDot tone={jobTone(job.status)} pulse={job.status === 'running'} />
-                      <span className="font-mono text-[0.688rem] text-muted-foreground">{job.id}</span>
-                      <span className="ml-auto text-[0.688rem] text-muted-foreground tabular-nums">
-                        {elapsed(job.startedAt, job.endedAt ?? now)}
-                      </span>
-                    </div>
-                    <div className="mt-0.5 truncate text-xs text-foreground" title={job.command}>
-                      {job.command}
-                    </div>
-                    <div className="text-[0.625rem] text-muted-foreground">
-                      {jobLine(job, (k, o) => String(t(k, o)), now)}
-                    </div>
+                  <div key={job.id} className="border-b border-border last:border-0">
+                    {/* The whole row opens its detail: what a task has been
+                        doing, or a shell job's latest output (2026-12-16). */}
+                    <button
+                      type="button"
+                      onClick={() => setOpenId((cur) => (cur === job.id ? null : job.id))}
+                      aria-expanded={openId === job.id}
+                      className="w-full text-left px-3 py-2 hover:bg-accent/50"
+                    >
+                      <div className="flex items-center gap-2">
+                        <StatusDot tone={jobTone(job.status)} pulse={job.status === 'running'} />
+                        {job.kind === 'task' && (
+                          <span className="rounded px-1 py-px bg-brand/15 text-brand text-[0.625rem]">
+                            {t('jobs.taskBadge', { defaultValue: 'naby task' })}
+                          </span>
+                        )}
+                        <span className="font-mono text-[0.688rem] text-muted-foreground">{job.id}</span>
+                        <span className="ml-auto text-[0.688rem] text-muted-foreground tabular-nums">
+                          {elapsed(job.startedAt, job.endedAt ?? now)}
+                        </span>
+                        <span className="text-[0.625rem] text-muted-foreground">{openId === job.id ? '▾' : '▸'}</span>
+                      </div>
+                      <div className="mt-0.5 truncate text-xs text-foreground" title={job.command}>
+                        {job.command}
+                      </div>
+                      <div className="truncate text-[0.625rem] text-muted-foreground">
+                        {jobLine(job, (k, o) => String(t(k, o)), now)}
+                      </div>
+                    </button>
+                    {openId === job.id && <JobDetailView detail={detail} loading={detailLoading} now={now} />}
                   </div>
                 ))}
               </div>
@@ -340,6 +394,10 @@ function jobLine(
   t: (k: string, o?: Record<string, unknown>) => string,
   now: number,
 ): string {
+  if (job.kind === 'task' && job.status === 'running') {
+    const calls = t('jobs.toolCalls', { defaultValue: '{{count}} tool calls', count: job.toolCalls ?? 0 });
+    return job.lastActivity ? `${calls} · ${job.lastActivity}` : calls;
+  }
   if (job.status === 'running') {
     // LAST OUTPUT IS THE LIVENESS SIGNAL, not the start time. A job silent for
     // an hour may be working or wedged, and this is the only way to tell.
@@ -363,4 +421,71 @@ function jobLine(
   }
   if (job.status === 'killed') return t('jobs.killed', { defaultValue: 'stopped' });
   return t('jobs.succeeded', { defaultValue: 'finished' });
+}
+
+function clock(ms: number): string {
+  const d = new Date(ms);
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')}`;
+}
+
+/**
+ * An opened row: for a naby task, every step it took (tool calls, what it said,
+ * errors), newest at the bottom; for a shell job, its latest output.
+ */
+function JobDetailView({ detail, loading, now }: { detail: JobDetail | null; loading: boolean; now: number }) {
+  const { t } = useTranslation();
+  const endRef = useRef<HTMLDivElement | null>(null);
+  const size = detail?.kind === 'task' ? detail.task.activity.length : detail?.kind === 'job' ? detail.output.length : 0;
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ block: 'nearest' });
+  }, [size]);
+  if (!detail) {
+    return (
+      <div className="px-3 pb-2 text-[0.688rem] text-muted-foreground">
+        {loading ? t('jobs.detailLoading', { defaultValue: 'Reading…' }) : t('jobs.detailGone', { defaultValue: 'No detail kept for this one.' })}
+      </div>
+    );
+  }
+  if (detail.kind === 'job') {
+    return (
+      <div className="px-3 pb-2">
+        <pre className="max-h-56 overflow-auto rounded bg-muted/60 p-2 text-[0.625rem] leading-snug whitespace-pre-wrap break-all">
+          {detail.output || t('jobs.noOutputYet', { defaultValue: 'no output yet' })}
+          <div ref={endRef} />
+        </pre>
+      </div>
+    );
+  }
+  const task = detail.task;
+  return (
+    <div className="px-3 pb-2">
+      {task.activity.length === 0 ? (
+        <div className="text-[0.688rem] text-muted-foreground">{t('jobs.activityNone', { defaultValue: 'Nothing yet — the task is starting.' })}</div>
+      ) : (
+        <ol className="max-h-64 overflow-auto rounded bg-muted/60 p-2 space-y-1">
+          {task.activity.map((a, i) => (
+            <li key={i} className="flex gap-2 text-[0.625rem] leading-snug">
+              <span className="shrink-0 tabular-nums text-muted-foreground">{clock(a.at)}</span>
+              <span
+                className={`min-w-0 break-words ${
+                  a.kind === 'tool' ? 'font-mono text-muted-foreground' : a.kind === 'error' ? 'text-destructive' : 'text-foreground'
+                }`}
+              >
+                {a.kind === 'tool' ? '🔧 ' : a.kind === 'error' ? '⚠ ' : ''}
+                {a.text}
+              </span>
+            </li>
+          ))}
+          <div ref={endRef} />
+        </ol>
+      )}
+      <div className="mt-1 text-[0.625rem] text-muted-foreground">
+        {t('jobs.toolCalls', { defaultValue: '{{count}} tool calls', count: task.toolCalls ?? 0 })}
+        {task.status === 'running' && task.lastOutputAt
+          ? ` · ${t('jobs.lastOutput', { defaultValue: 'last output {{ago}} ago', ago: elapsed(task.lastOutputAt, now) })}`
+          : ''}
+        {task.worktree ? ` · ${task.worktree}` : ''}
+      </div>
+    </div>
+  );
 }

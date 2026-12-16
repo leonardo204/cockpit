@@ -49,7 +49,6 @@ const sidebar = (groups: ReadonlyArray<ProjectGroup>, collapsed = false) =>
       onOpenSessionBrowser={noop}
       onBrowseAllSessions={noop}
       onOpenSettings={noop}
-      onOpenNote={noop}
       onSwitchProject={noop}
       onAddProject={noop}
     />,

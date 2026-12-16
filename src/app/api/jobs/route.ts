@@ -28,9 +28,15 @@
 import { Effect } from "effect"
 import { handler, ok } from "@cockpit/effect-runtime/server"
 import {
+  getJob,
   listJobRecords,
   listRunningJobs,
+  readJobOutput,
 } from "../../../../../dist/naby-runtime.mjs"
+import {
+  backgroundTaskDetail,
+  listBackgroundTaskRows,
+} from "@cockpit/feature-agent/server/lib/backgroundTask"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -45,8 +51,26 @@ export const dynamic = "force-dynamic"
  */
 const RECENT_LIMIT = 30
 
-export const GET = handler(() =>
+/** Characters of a shell job's output the detail view shows (its tail). */
+const DETAIL_OUTPUT_CHARS = 6000
+
+export const GET = handler((req) =>
   Effect.gen(function* () {
+    // DETAIL: `?id=` answers "what is it doing" for one row the reader opened —
+    // a naby task's activity lines, or a shell job's latest output.
+    const id = new URL(req.url).searchParams.get("id")
+    if (id) {
+      const detail = yield* Effect.sync(() => {
+        const task = backgroundTaskDetail(id)
+        if (task) return { kind: "task" as const, task }
+        const job = getJob(id) ?? listJobRecords(RECENT_LIMIT).find((j) => j.id === id)
+        if (!job) return undefined
+        const out = readJobOutput(id, DETAIL_OUTPUT_CHARS)
+        return { kind: "job" as const, job, output: out?.text ?? "", skippedBytes: out?.skippedBytes ?? 0 }
+      })
+      return ok({ ok: true as const, detail: detail ?? null })
+    }
+
     const result = yield* Effect.sync(() => {
       // THE REGISTRY FIRST, because it is the only source that can say
       // `running` truthfully — a record on disk saying `running` may belong to a
@@ -57,7 +81,11 @@ export const GET = handler(() =>
       // that IS live comes back live; filtering by id here only avoids listing
       // it twice.
       const recent = listJobRecords(RECENT_LIMIT).filter((j) => !liveIds.has(j.id))
-      return { running: live, recent }
+      // Naby's own background tasks (naby_start_task) are background work too:
+      // a 2026-12-16 field report had one running for minutes while this list
+      // said "no background jobs in this project".
+      const tasks = listBackgroundTaskRows()
+      return { running: [...tasks.running, ...live], recent: [...tasks.recent, ...recent] }
     })
 
     return ok({

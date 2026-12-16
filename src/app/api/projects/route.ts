@@ -41,6 +41,7 @@ import {
   serializeProjectOrder,
 } from "@cockpit/feature-workspace/server"
 import { getStore } from "@cockpit/feature-agent/server/engines/naby"
+import { isChatOnlyProject } from "@cockpit/feature-agent/server/lib/chatProjects"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -90,6 +91,8 @@ export const GET = handler(() =>
           cwd: p.cwd,
           lastOpenedAt: p.lastOpenedAt,
           ...(title === undefined ? {} : { title }),
+          // A project naby keeps the folder for (chat-only, Teams).
+          ...(isChatOnlyProject(p.cwd) ? { chatOnly: true } : {}),
         }
       })
       const rawIndex = Number.parseInt(store.getSetting(ACTIVE_INDEX_KEY) ?? "0", 10)

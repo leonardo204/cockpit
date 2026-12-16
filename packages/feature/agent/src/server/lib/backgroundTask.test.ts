@@ -6,7 +6,10 @@ import { join } from 'node:path';
 import type { Gate, ToolCall } from '../../../../../../../dist/naby-runtime.mjs';
 import {
   BACKGROUND_TASK_MAX_PER_SESSION,
+  backgroundTaskDetail,
   backgroundTasksOf,
+  listBackgroundTaskRows,
+  toolActivityLine,
   buildBackgroundTaskTools,
   makeTaskWorktree,
   resetBackgroundTasksForTests,
@@ -144,5 +147,48 @@ describe('task worktrees', () => {
     expect(existsSync(join(wt.path, 'node_modules', 'x'))).toBe(true);
     expect(wt.cwd).toBe(join(wt.path, 'pkg'));
     expect(git('worktree', 'list')).toContain(wt.path);
+  });
+});
+
+describe('the jobs panel sees naby tasks and what they are doing (2026-12-16)', () => {
+  it('a running task is listed under its project, and its steps are kept in order', async () => {
+    let release!: () => void;
+    const hold = new Promise<void>((r) => (release = r));
+    const d: BackgroundTaskDeps = {
+      sessionId: 's-panel',
+      cwd: '/tmp/project',
+      nested: {} as never,
+      gate: async () => ({ behavior: 'allow' }),
+      toolSchemas: [],
+      executors: {},
+      makeWorktree: async () => ({ path: '/tmp/wt', branch: 'naby/task', repoRoot: '/tmp/project', cwd: '/tmp/wt/sub' }),
+      dispatchReport: async () => ({ ok: true }),
+      runTask: async (i) => {
+        i.onEvent?.({ kind: 'tool_request', toolCallId: 'c1', toolName: 'Read', input: { file_path: 'src/checker.ts' } } as never);
+        i.onEvent?.({ kind: 'tool_result', toolCallId: 'c1', toolName: 'Bash', isError: true, output: 'exit 1' } as never);
+        i.onEvent?.({ kind: 'text', role: 'assistant', text: 'The checker reads the old field.' } as never);
+        await hold;
+        return { ok: true, text: 'done' };
+      },
+    };
+    const started = await startBackgroundTask(d, { description: 'fix the checker', prompt: 'p', isolation: 'worktree' });
+    if (!started.ok) throw new Error(started.error);
+    await new Promise((r) => setTimeout(r, 0));
+    const row = listBackgroundTaskRows().running.find((r) => r.id === started.task.id)!;
+    expect(row).toMatchObject({ kind: 'task', command: 'fix the checker', cwd: '/tmp/project', status: 'running', toolCalls: 1 });
+    const detail = backgroundTaskDetail(started.task.id)!;
+    expect(detail.activity.map((a) => [a.kind, a.text])).toEqual([
+      ['tool', 'Read src/checker.ts'],
+      ['error', 'Bash: exit 1'],
+      ['text', 'The checker reads the old field.'],
+    ]);
+    release();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(listBackgroundTaskRows().recent.find((r) => r.id === started.task.id)?.status).toBe('succeeded');
+  });
+
+  it('a tool line names the tool and the argument that says what it did', () => {
+    expect(toolActivityLine('Bash', { command: 'git   status\n -s' })).toBe('Bash git status -s');
+    expect(toolActivityLine('naby_check_task', {})).toBe('naby_check_task');
   });
 });

@@ -46,7 +46,8 @@ describe('background jobs — grouped by project', () => {
   it('drops a succeeded job at once and lets a failed one linger, then clear', () => {
     const src = read('RunningJobsIndicator.tsx');
     // Succeeded → gone immediately; anything else → kept until its TTL passes.
-    expect(src).toContain("if (job.status === 'succeeded') return false");
+    // A finished naby task lingers like a failed job (its activity is what the reader opens).
+    expect(src).toContain("if (job.status === 'succeeded' && job.kind !== 'task') return false");
     expect(src).toContain('now - ended < FAILED_JOB_TTL_MS');
     // A single self-cancelling timer clears an expired row while the list is open.
     expect(src).toMatch(/setTimeout\(\(\) => setNow\(Date\.now\(\)\)/);
@@ -98,5 +99,20 @@ describe('top bar — no whole-window reload button', () => {
   it('does not reload the document (it cut off a running answer)', () => {
     const src = read('TabManagerTopBar.tsx');
     expect(src).not.toContain('window.location.reload()');
+  });
+});
+
+describe('naby tasks in the jobs panel, and rows that open (2026-12-16)', () => {
+  const src = readFileSync(join(__dirname, 'RunningJobsIndicator.tsx'), 'utf8');
+  const route = readFileSync(join(__dirname, '../../../../../src/app/api/jobs/route.ts'), 'utf8');
+  it('the API lists naby tasks with the shell jobs and answers ?id= with a detail', () => {
+    expect(route).toMatch(/running: \[\.\.\.tasks\.running, \.\.\.live\]/);
+    expect(route).toMatch(/backgroundTaskDetail\(id\)/);
+    expect(route).toMatch(/readJobOutput\(id, DETAIL_OUTPUT_CHARS\)/);
+  });
+  it('a row opens into its activity, re-read only while open and running', () => {
+    expect(src).toMatch(/setOpenId\(\(cur\) => \(cur === job\.id \? null : job\.id\)\)/);
+    expect(src).toMatch(/<JobDetailView detail=\{detail\}/);
+    expect(src).toMatch(/if \(!openRunning\) return/);
   });
 });

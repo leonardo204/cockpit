@@ -1,6 +1,7 @@
 import { Metadata } from 'next';
 import { TabManager } from '@cockpit/feature-workspace';
 import { appTitleForCwd } from '@cockpit/shared-utils';
+import { isChatOnlyProject } from '@cockpit/feature-agent/server/lib/chatProjects';
 
 // Disable static pre-rendering; use dynamic rendering (fixes SSR hooks issues)
 export const dynamic = 'force-dynamic';
@@ -21,5 +22,8 @@ export default async function ProjectPage({ searchParams }: ProjectPageProps) {
   const params = await searchParams;
   const { cwd, sessionId } = params;
 
-  return <TabManager initialCwd={cwd} initialSessionId={sessionId} />;
+  // A chat-only project shows no folder path and no files/git panels
+  // (specs/chat-only-projects.md R7).
+  const chatOnly = !!cwd && isChatOnlyProject(cwd);
+  return <TabManager initialCwd={cwd} initialSessionId={sessionId} chatOnly={chatOnly} />;
 }

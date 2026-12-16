@@ -98,7 +98,6 @@ interface ChatProps {
   onLoadingChange?: (isLoading: boolean) => void;
   onSessionIdChange?: (sessionId: string) => void;
   onTitleChange?: (title: string) => void;
-  onOpenNote?: () => void;
   onCreateScheduledTask?: (params: {
     cwd: string;
     tabId: string;
@@ -174,7 +173,7 @@ interface ChatProps {
   composerViewport?: ComposerViewport;
 }
 
-export function Chat({ tabId, initialCwd, initialSessionId, engine, planMode: planModeProp, onPlanModeChange, hideHeader, hideSidebar, isActive = true, refreshSignal, onLoadingChange, onSessionIdChange, onTitleChange, onOpenNote, onCreateScheduledTask, onOpenSession, onDiscardSession, onOpenSessionBrowser, onOpenSettings, ephemeral, quotedContext, onStopHandle, composerViewport }: ChatProps) {
+export function Chat({ tabId, initialCwd, initialSessionId, engine, planMode: planModeProp, onPlanModeChange, hideHeader, hideSidebar, isActive = true, refreshSignal, onLoadingChange, onSessionIdChange, onTitleChange, onCreateScheduledTask, onOpenSession, onDiscardSession, onOpenSessionBrowser, onOpenSettings, ephemeral, quotedContext, onStopHandle, composerViewport }: ChatProps) {
   const { t } = useTranslation();
   const chatContext = useChatContextOptional();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -1369,7 +1368,6 @@ export function Chat({ tabId, initialCwd, initialSessionId, engine, planMode: pl
           engine={engine}
           history={composerHistory}
           onShowUserMessages={handleShowUserMessages}
-          onOpenNote={onOpenNote}
           onCreateScheduledTask={handleCreateScheduledTask}
           // Undefined in a tab, which means "the window is the column" — the
           // behaviour every chat has always had.

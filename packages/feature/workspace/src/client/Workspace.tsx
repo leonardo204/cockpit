@@ -25,7 +25,6 @@ import { MemoryQuestionPopup } from './MemoryQuestionPopup';
 import { AsideImportPrompt } from './AsideImport';
 import { EmbeddingHealthWatcher } from './EmbeddingStatus';
 import { TokenStatsModal } from '@cockpit/feature-agent';
-import { NoteModal } from './NoteModal';
 import { SessionCompleteToastContainer, showSessionCompleteToast, OrgUpdateToast } from '@cockpit/feature-agent';
 import { useOrgUpdateNotice } from './useOrgUpdateNotice';
 import { APP_TITLE, appTitleForCwd, desktopBridge, projectNameFromCwd } from '@cockpit/shared-utils';
@@ -39,6 +38,7 @@ import {
   saveProjectGroups as saveProjectGroupsEffect,
   saveProjectTitle as saveProjectTitleEffect,
 } from './effect/projectClient';
+import { createChatProject } from './effect/workspaceClient';
 import type { ProjectGroup } from './projectGroups';
 import { customProjectTitle, withProjectTitle } from './projectTitle';
 
@@ -74,8 +74,8 @@ function touchOpened(projects: ProjectInfo[], cwd: string): ProjectInfo[] {
 }
 
 /** A project entering the list is, by definition, being opened now. */
-function newProject(cwd: string): ProjectInfo {
-  return { cwd, lastOpenedAt: Date.now() };
+function newProject(cwd: string, extra?: Partial<ProjectInfo>): ProjectInfo {
+  return { ...extra, cwd, lastOpenedAt: Date.now() };
 }
 
 interface WorkspaceProps {
@@ -106,8 +106,6 @@ export function Workspace({ initialCwd, initialSessionId }: WorkspaceProps) {
     setIsSettingsOpen(true);
   }, []);
   const [isTokenStatsOpen, setIsTokenStatsOpen] = useState(false);
-  const [isNoteOpen, setIsNoteOpen] = useState(false);
-  const [noteProjectCwd, setNoteProjectCwd] = useState<string | null>(null);
   const [isLoaded, setIsLoaded] = useState(false);
   // THE HOME SCREEN.
   //
@@ -416,12 +414,6 @@ export function Workspace({ initialCwd, initialSessionId }: WorkspaceProps) {
           typeof event.data.focus === 'string' ? event.data.focus : undefined,
         );
       }
-      // Open project notes
-      if (event.data?.type === 'OPEN_NOTE' && event.data?.cwd) {
-        const cwd = event.data.cwd;
-        setNoteProjectCwd(cwd);
-        setIsNoteOpen(true);
-      }
       // Screenshot preparation: save current project index, switch to target project
       if (event.data?.type === 'SCREENSHOT_PREPARE' && event.data?.cwd) {
         preScreenshotIndexRef.current = activeIndex;
@@ -518,7 +510,7 @@ export function Workspace({ initialCwd, initialSessionId }: WorkspaceProps) {
   // iframes don't bubble keydown to the parent window, so the per-panel
   // listeners inside TabManager / FileBrowserModal don't run when focus is in
   // the left ProjectSidebar or one of the parent-window modals
-  // (SessionBrowser / SettingsModal / NoteModal / TokenStatsModal).
+  // (SessionBrowser / SettingsModal / TokenStatsModal).
   // Without this, Cmd+P pops the browser print dialog, Cmd+S triggers "Save
   // Page As...", Cmd+F shows the native find bar, etc. We swallow them at the
   // parent root as a no-op; any parent-window component that wants to react
@@ -595,7 +587,7 @@ export function Workspace({ initialCwd, initialSessionId }: WorkspaceProps) {
   // folder" affordance (sidebar project browser, home screen Open/Create, a
   // recents row). One implementation, so they cannot drift on the thing that
   // now matters: an opened project is recorded as opened.
-  const openProjectByCwd = useCallback((cwd: string) => {
+  const openProjectByCwd = useCallback((cwd: string, extra?: Partial<ProjectInfo>) => {
     setShowHome(false);
     const existingIndex = projects.findIndex(p => p.cwd === cwd);
     if (existingIndex >= 0) {
@@ -604,7 +596,7 @@ export function Workspace({ initialCwd, initialSessionId }: WorkspaceProps) {
       setActiveIndex(existingIndex);
       saveProjects(touched, existingIndex, collapsed);
     } else {
-      const newProjects = [...projects, newProject(cwd)];
+      const newProjects = [...projects, newProject(cwd, extra)];
       const newActiveIndex = newProjects.length - 1;
       setProjects(newProjects);
       setActiveIndex(newActiveIndex);
@@ -625,6 +617,25 @@ export function Workspace({ initialCwd, initialSessionId }: WorkspaceProps) {
       if (folder) openProjectByCwd(folder);
     },
     [openProjectByCwd, requestFolder],
+  );
+
+  /** "New project → Chat only" (2026-12-16): naby makes and keeps the folder;
+   *  the user only names it. Returns an error key for the form, or null. */
+  const handleCreateChatProject = useCallback(
+    async (name: string): Promise<string | null> => {
+      const trimmed = name.trim();
+      if (!trimmed) return 'workspace.createProjectFailedName';
+      const { BrowserRuntime } = await import('@cockpit/effect-runtime');
+      const exit = await BrowserRuntime.runPromiseExit(createChatProject(trimmed));
+      if (exit._tag !== 'Success' || !exit.value.ok) {
+        return exit._tag === 'Success' && !exit.value.ok && exit.value.reason === 'invalid-name'
+          ? 'workspace.createProjectFailedName'
+          : 'workspace.createProjectFailed';
+      }
+      openProjectByCwd(exit.value.path, { chatOnly: true, title: trimmed });
+      return null;
+    },
+    [openProjectByCwd],
   );
 
 
@@ -821,12 +832,12 @@ export function Workspace({ initialCwd, initialSessionId }: WorkspaceProps) {
         // the recents list replaced. Two buttons with the same label doing
         // different things is worse than either one alone.
         onOpenSessionBrowser={handlePickAndOpenProject}
+        onCreateChatProject={handleCreateChatProject}
         // "Browse all sessions" (sidebar footer) opens the machine-wide
         // SessionBrowser modal — the only entry point to it now that the top
         // button is the folder picker.
         onBrowseAllSessions={() => setIsSessionBrowserOpen(true)}
         onOpenSettings={() => setIsSettingsOpen(true)}
-        onOpenNote={(cwd) => { setNoteProjectCwd(cwd ?? null); setIsNoteOpen(true); }}
         onSwitchProject={handleSwitchProject}
         onAddProject={openProjectByCwd}
       />
@@ -859,6 +870,7 @@ export function Workspace({ initialCwd, initialSessionId }: WorkspaceProps) {
             onSelectSession={handleAddProject}
             recents={projects}
             onOpenProject={openProjectByCwd}
+            onCreateChatProject={handleCreateChatProject}
             onRemoveRecent={handleRemoveRecent}
           />
         )}
@@ -926,13 +938,6 @@ export function Workspace({ initialCwd, initialSessionId }: WorkspaceProps) {
         onClose={() => setIsTokenStatsOpen(false)}
       />
 
-      {/* Note Modal */}
-      <NoteModal
-        isOpen={isNoteOpen}
-        onClose={() => { setIsNoteOpen(false); setNoteProjectCwd(null); }}
-        projectCwd={noteProjectCwd}
-        projectName={noteProjectCwd ? projectNameFromCwd(noteProjectCwd) : null}
-      />
 
       {/* Bottom-left session complete notification */}
       <SessionCompleteToastContainer onNavigate={handleSwitchProject} />

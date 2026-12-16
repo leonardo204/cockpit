@@ -55,6 +55,9 @@ interface EmptyStateProps {
   recents: RecentProject[];
   /** Open a project by path (a row's main button, Open, Create). */
   onOpenProject: (cwd: string) => void;
+  /** Create a chat-only project (naby keeps the folder). Resolves to an i18n
+   *  error key, or null on success. */
+  onCreateChatProject?: (name: string) => Promise<string | null>;
   /** Drop a project from the recents list. Touches no files. */
   onRemoveRecent: (cwd: string) => void;
 }
@@ -79,6 +82,7 @@ export function EmptyState({
   onSelectSession,
   recents,
   onOpenProject,
+  onCreateChatProject,
   onRemoveRecent,
 }: EmptyStateProps) {
   const { t } = useTranslation();
@@ -245,6 +249,22 @@ export function EmptyState({
     onOpenProject(result.path);
   }, [createName, isCreating, folderMenu.menuOpen, requestFolder, onOpenProject, t]);
 
+  // "Chat only" — the same name, no folder to pick (2026-12-16).
+  const handleCreateChat = useCallback(async () => {
+    const name = createName.trim();
+    if (!name || !onCreateChatProject || isCreating) return;
+    setCreateError(null);
+    setIsCreating(true);
+    const err = await onCreateChatProject(name);
+    setIsCreating(false);
+    if (err) {
+      setCreateError(t(err));
+      return;
+    }
+    setCreateOpen(false);
+    setCreateName('');
+  }, [createName, onCreateChatProject, isCreating, t]);
+
   const formatDate = (isoString: string) => {
     const date = new Date(isoString);
     return date.toLocaleString(undefined, {
@@ -331,6 +351,17 @@ export function EmptyState({
       >
         {t('workspace.createProjectChooseLocation')}
       </button>
+      {onCreateChatProject && (
+        <button
+          data-testid="home-create-chat"
+          onClick={() => void handleCreateChat()}
+          disabled={isCreating || createName.trim().length === 0}
+          className="px-3 py-1.5 text-sm rounded-lg border border-border text-foreground hover:bg-accent transition disabled:opacity-50"
+          title={t('workspace.newProjectChatHint')}
+        >
+          {t('workspace.createChatOnly')}
+        </button>
+      )}
       <button
         onClick={() => {
           setCreateOpen(false);

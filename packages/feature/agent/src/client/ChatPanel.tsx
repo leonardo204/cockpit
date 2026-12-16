@@ -21,7 +21,6 @@ interface ChatPanelProps {
   // Forwarded to Chat: forced history refresh on explicit session jump (see ChatProps.refreshSignal)
   refreshSignal?: { sessionId: string; nonce: number } | null;
   onStateChange: (tabId: string, updates: { isLoading?: boolean; sessionId?: string; title?: string }) => void;
-  onOpenNote?: () => void;
   onCreateScheduledTask?: (params: {
     cwd: string;
     tabId: string;
@@ -47,7 +46,7 @@ interface ChatPanelProps {
   onOpenSettings?: () => void;
 }
 
-export function ChatPanel({ tabId, cwd, sessionId, engine, planMode, onPlanModeChange, isActive, refreshSignal, onStateChange, onOpenNote, onCreateScheduledTask, onOpenSession, onDiscardSession, onOpenSettings }: ChatPanelProps) {
+export function ChatPanel({ tabId, cwd, sessionId, engine, planMode, onPlanModeChange, isActive, refreshSignal, onStateChange, onCreateScheduledTask, onOpenSession, onDiscardSession, onOpenSettings }: ChatPanelProps) {
   const handleLoadingChange = useCallback((isLoading: boolean) => {
     onStateChange(tabId, { isLoading });
   }, [tabId, onStateChange]);
@@ -79,7 +78,6 @@ export function ChatPanel({ tabId, cwd, sessionId, engine, planMode, onPlanModeC
       onLoadingChange={handleLoadingChange}
       onSessionIdChange={handleSessionIdChange}
       onTitleChange={handleTitleChange}
-      onOpenNote={onOpenNote}
       onCreateScheduledTask={onCreateScheduledTask}
       onOpenSession={onOpenSession}
       onDiscardSession={onDiscardSession}

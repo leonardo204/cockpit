@@ -135,7 +135,6 @@ interface ChatInputProps {
    *  this component is `memo`'d. */
   history?: readonly string[];
   onShowUserMessages?: () => void;
-  onOpenNote?: () => void;
   onCreateScheduledTask?: (params: {
     message: string;
     type: 'once' | 'interval' | 'cron';
@@ -189,7 +188,7 @@ const GROWTH_GLYPH: Record<'egg' | 'larva' | 'pupa' | 'butterfly', string> = {
   butterfly: '🦋',
 };
 
-export const ChatInput = memo(function ChatInput({ onSend, disabled, running, onQueue, restoreDraft, cwd, isActive = true, engine: _engine, history = EMPTY_COMPOSER_HISTORY, onShowUserMessages, onOpenNote, onCreateScheduledTask, composerViewport, compactPlaceholder, draftKey, draftSessionId }: ChatInputProps) {
+export const ChatInput = memo(function ChatInput({ onSend, disabled, running, onQueue, restoreDraft, cwd, isActive = true, engine: _engine, history = EMPTY_COMPOSER_HISTORY, onShowUserMessages, onCreateScheduledTask, composerViewport, compactPlaceholder, draftKey, draftSessionId }: ChatInputProps) {
   const { t } = useTranslation();
   // multi-agent-chat R6.3: the `@` palette puts this conversation's participants
   // first and greys registered ones that are not in it.
@@ -1447,19 +1446,6 @@ export const ChatInput = memo(function ChatInput({ onSend, disabled, running, on
               >
                 <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
-                </svg>
-              </button>
-            )}
-
-            {/* Project notes button */}
-            {onOpenNote && (
-              <button
-                onClick={onOpenNote}
-                className="p-2 text-muted-foreground hover:text-foreground hover:bg-accent active:bg-muted active:scale-95 rounded-lg transition-all"
-                title={t('chat.projectNotes')}
-              >
-                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
                 </svg>
               </button>
             )}
