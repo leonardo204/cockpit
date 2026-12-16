@@ -55,6 +55,13 @@ function fakePca(opts: { silent?: () => Promise<unknown>; interactive?: () => Pr
       return r as never;
     },
     acquireTokenSilent: async () => (opts.silent ? opts.silent() : { accessToken: 'silent-tok', scopes: ['Chat.Read'] }) as never,
+    acquireTokenByDeviceCode: async (req) => {
+      calls.push({ scopes: req.scopes, prompt: 'device' });
+      req.deviceCodeCallback({ userCode: 'ABCD-1234', verificationUri: 'https://microsoft.com/devicelogin', expiresIn: 900, message: '' });
+      await new Promise((r) => setTimeout(r, 5));
+      accounts.push(account);
+      return { accessToken: 'dev', scopes: ['Chat.Read'] } as never;
+    },
     getAllAccounts: async () => [...accounts] as never,
     getTokenCache: () => ({ removeAccount: async () => void accounts.splice(0) }),
   };
@@ -152,6 +159,22 @@ describe('Teams sign-in (teams-graph §3)', () => {
     const err = await getTeamsAccessToken(s).catch((e) => e);
     expect(err).toBeInstanceOf(TeamsAuthError);
     expect(err.code).toBe('relogin');
+  });
+
+  it('signs in with a device code: the code is shown while waiting, then cleared', async () => {
+    g.__nabyTeamsHost = fakeHost();
+    const fake = fakePca();
+    setTeamsPcaFactoryForTests(async () => fake.pca);
+    const s = settings();
+    await startTeamsLogin(s, { method: 'device' });
+    const during = await teamsStatus(s);
+    expect(during.phase).toBe('signing-in');
+    expect(during.deviceCode?.userCode).toBe('ABCD-1234');
+    await new Promise((r) => setTimeout(r, 20));
+    const after = await teamsStatus(s);
+    expect(after.phase).toBe('idle');
+    expect(after.deviceCode).toBeUndefined();
+    expect(after.account?.username).toBe('me@example.com');
   });
 
   it('the cache plugin reads and writes the vault, and writes only on change', async () => {

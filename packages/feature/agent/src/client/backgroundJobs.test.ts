@@ -436,3 +436,21 @@ describe('partitionBackgroundJobs — a foreground shell command is not a job', 
     expect(tasks[0]!.startedAt).toBe(1_000);
   });
 });
+
+describe('a subagent launch is never a background job (2026-12-16)', () => {
+  it('an Agent call with run_in_background: true stays out of the jobs, task or no task', async () => {
+    const { partitionBackgroundJobs, isBackgroundLaunch } = await import('./backgroundJobs');
+    const agentCall = {
+      id: 'toolu_agent',
+      name: 'Agent',
+      input: { description: '화면 틀 테마 배경과 편집기 여는 시간 단축', prompt: 'x', subagent_type: 'general-purpose', run_in_background: true },
+    };
+    expect(isBackgroundLaunch(agentCall)).toBe(false);
+    const ended = partitionBackgroundJobs([agentCall], [], { turnEnded: true });
+    expect(ended.jobs).toEqual([]);
+    expect(ended.calls).toEqual([agentCall]);
+    // A real background shell is still a job.
+    const shell = { id: 'toolu_sh', name: 'Bash', input: { command: 'npm run dev', run_in_background: true } };
+    expect(partitionBackgroundJobs([shell], [], { turnEnded: true }).jobs).toHaveLength(1);
+  });
+});

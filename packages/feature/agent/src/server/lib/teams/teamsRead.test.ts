@@ -188,7 +188,7 @@ describe('watched chats, briefing session, panel order (teams-graph §5.1, §5a)
     const sidebar = readFileSync(join(__dirname, '../../../../../workspace/src/client/ProjectSidebar.tsx'), 'utf8');
     expect(sidebar).toMatch(/<TeamsPanel collapsed=\{collapsed\} onSwitchProject=\{onSwitchProject\} \/>/);
     const engine = readFileSync(join(__dirname, '../../engines/naby.ts'), 'utf8');
-    expect(engine).toMatch(/if \(await teamsSignedIn\(store\)\) \{\s*const teams = buildTeamsTools\(\{ store \}\);/);
+    expect(engine).toMatch(/if \(await teamsSignedIn\(store\)\) \{\s*const teams = buildTeamsTools\(\{ store, \.\.\.\(projectCwd \? \{ cwd: projectCwd \} : \{\}\) \}\);/);
   });
 
   it('a double-clicked chat becomes a tag in the briefing composer, appended and never doubled', async () => {

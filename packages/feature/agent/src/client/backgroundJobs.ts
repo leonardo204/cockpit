@@ -100,7 +100,21 @@ export const MAX_COMMAND_CHARS = 120;
  * persisted, lifecycle events are not.
  */
 export function isBackgroundLaunch(call: ToolCallInfo | undefined): boolean {
-  return call?.input?.run_in_background === true && !wasRefused(call);
+  return call?.input?.run_in_background === true && !isSubagentLaunch(call) && !wasRefused(call);
+}
+
+/**
+ * A SUBAGENT LAUNCH IS NOT A BACKGROUND JOB, whatever its input says.
+ *
+ * The model often passes `run_in_background: true` to `Agent`; naby's gate runs
+ * it in the FOREGROUND anyway (engines/naby.ts) and the transcript keeps the
+ * model's original input. Read as a job, that one call drew TWO rows: its
+ * subagent block, and a phantom "Background job · status not recorded" with the
+ * agent's description (2026-12-16). The subagent block is the run's only row.
+ */
+export function isSubagentLaunch(call: Pick<ToolCallInfo, 'name'> | undefined): boolean {
+  const name = call?.name ?? '';
+  return name === 'Agent' || name === 'Task' || name.endsWith('__Agent') || name.endsWith('__Task');
 }
 
 /**

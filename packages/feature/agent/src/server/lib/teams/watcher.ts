@@ -28,9 +28,15 @@ import type { Store } from '../../../../../../../../dist/naby-runtime.mjs';
 import { readAppLanguage } from '../appLanguage';
 import { teamsHost, teamsSignedIn } from './auth';
 import { graphDepsFor, myTeamsId } from './chats';
-import { chatDisplayName, listChatMessages, listChats, listChatsWithMembers, type GraphChat, type GraphChatMessage, type GraphDeps } from './graph';
+import { chatDisplayName, listChannelMessages, listChatMessages, listChats, listChatsWithMembers, type GraphChat, type GraphChatMessage, type GraphDeps } from './graph';
 import { htmlToText } from './text';
+import { pushTeamsEvent } from './push';
+import { syncWatchedRooms } from './sync';
+import { updateDueRoomNotes } from './notes';
+import { dueNudges, nudgeLabel, readAskHours, readNudged, takeNudges } from './assist';
+import { teamsDb } from './db';
 import { readWatchedChats } from './watch';
+import { parseChannelWatchId } from './channels';
 
 export const TEAMS_NOTIFY_ENABLED_KEY = 'teams.notify.enabled';
 export const TEAMS_NOTIFY_INTERVAL_KEY = 'teams.notify.intervalMin';
@@ -39,6 +45,8 @@ export const TEAMS_NOTIFY_ONE_ON_ONE_KEY = 'teams.notify.oneOnOne';
 export const TEAMS_NOTIFY_MENTIONS_KEY = 'teams.notify.mentions';
 export const TEAMS_NOTIFY_WATCHED_KEY = 'teams.notify.watched';
 export const TEAMS_NOTIFIED_IDS_KEY = 'teams.notifiedIds';
+/** Per watched channel: up to when mentions were already looked at (ISO). */
+export const TEAMS_CHANNEL_SEEN_KEY = 'teams.channelSeen';
 
 /** How many notified message ids are remembered. */
 export const TEAMS_NOTIFIED_MAX = 500;
@@ -95,6 +103,42 @@ function readNotified(store: Pick<Store, 'getSetting'>): string[] {
   } catch {
     return [];
   }
+}
+
+/**
+ * Mentions of the user in a watched channel's posts and replies, inside the
+ * window (after, until]. Channels have no read marker (§9), so a channel speaks
+ * up only for a mention — every post in a busy channel would be noise.
+ */
+export function channelMentions(input: {
+  watchId: string;
+  label: string;
+  threads: { post: GraphChatMessage; replies: GraphChatMessage[] }[];
+  myId: string;
+  afterMs: number;
+  untilMs: number;
+  notified: ReadonlySet<string>;
+}): MissedMessage[] {
+  const out: MissedMessage[] = [];
+  for (const { post, replies } of input.threads) {
+    for (const m of [post, ...replies]) {
+      if (!m.id || input.notified.has(m.id) || m.from?.user?.id === input.myId) continue;
+      const at = Date.parse(m.createdDateTime ?? '');
+      if (!Number.isFinite(at) || at <= input.afterMs || at > input.untilMs) continue;
+      if (!(m.mentions ?? []).some((x) => x?.mentioned?.user?.id === input.myId)) continue;
+      const text = m.body?.contentType === 'html' ? htmlToText(m.body.content ?? '') : (m.body?.content ?? '');
+      out.push({
+        chatId: input.watchId,
+        chatName: input.label,
+        messageId: m.id,
+        from: m.from?.user?.displayName ?? '',
+        preview: text.replace(/\s+/g, ' ').trim(),
+        reason: 'mention',
+        at: m.createdDateTime!,
+      });
+    }
+  }
+  return out;
 }
 
 export interface MissedMessage {
@@ -202,7 +246,6 @@ export async function checkMissedTeamsMessages(
   const myId = await myTeamsId(graph);
   const watchedIds = new Set(readWatchedChats(store).map((w) => w.id));
   const chats = (await listChats(graph, 50)).filter((c) => isCandidateChat(c, myId, watchedIds, prefs));
-  if (chats.length === 0) return { checkedChats: 0, notified: 0 };
 
   const notifiedList = readNotified(store);
   const notified = new Set(notifiedList);
@@ -234,6 +277,28 @@ export async function checkMissedTeamsMessages(
         now,
       }),
     );
+  }
+  // Watched channels: mentions only, in the window since the last look (§9).
+  if (prefs.mentions) {
+    let seen: Record<string, string> = {};
+    try {
+      seen = JSON.parse(store.getSetting(TEAMS_CHANNEL_SEEN_KEY) ?? '{}') as Record<string, string>;
+    } catch {
+      seen = {};
+    }
+    const untilMs = now - prefs.delayMin * 60_000;
+    const watchedChannels = readWatchedChats(store).filter((w) => parseChannelWatchId(w.id));
+    for (const w of watchedChannels) {
+      const ids = parseChannelWatchId(w.id)!;
+      const afterMs = Math.max(Date.parse(seen[w.id] ?? '') || 0, now - 60 * 60_000);
+      const threads = await listChannelMessages(graph, ids.teamId, ids.channelId, {
+        sinceIso: new Date(afterMs).toISOString(),
+        max: 20,
+      });
+      missed.push(...channelMentions({ watchId: w.id, label: w.name, threads, myId, afterMs, untilMs, notified }));
+      seen[w.id] = new Date(untilMs).toISOString();
+    }
+    if (watchedChannels.length) store.setSetting(TEAMS_CHANNEL_SEEN_KEY, JSON.stringify(seen));
   }
   missed.sort((a, b) => a.at.localeCompare(b.at));
   const locale = await readAppLanguage(store);
@@ -283,6 +348,77 @@ export function teamsWatchStatus(): WatchState['lastResult'] | undefined {
  * Start the loop. Idempotent; a no-op without the desktop host. Never throws.
  * `getStore` is passed in so this module does not import the engine.
  */
+/**
+ * After a sync: bring the due room notes up to date (§5b.3), then raise the
+ * banners the notes call for (§5b.4), within the daily cap.
+ */
+export async function runNotesAndNudges(
+  store: Store,
+  opts: { notify?: (label: string, locale: 'ko' | 'en') => void; now?: number; model?: import('./notes').NoteModel; graph?: GraphDeps } = {},
+): Promise<{ notes: number; nudges: number }> {
+  const now = opts.now ?? Date.now();
+  const watched = readWatchedChats(store);
+  if (watched.length === 0) return { notes: 0, nudges: 0 };
+  let myId: string | undefined;
+  try {
+    myId = await myTeamsId(opts.graph ?? graphDepsFor(store));
+  } catch {
+    myId = undefined;
+  }
+  let notes = 0;
+  try {
+    const res = await updateDueRoomNotes(store, {
+      watchedIds: watched.map((w) => w.id),
+      now,
+      ...(myId ? { myId } : {}),
+      ...(opts.model ? { model: opts.model } : {}),
+    });
+    notes = res.length;
+    if (notes) console.log(`[teams] room notes updated: ${res.map((r) => `+${r.added}/~${r.changed}`).join(' ')}`);
+  } catch (e) {
+    console.warn(`[teams] room note update skipped: ${e instanceof Error ? e.message.slice(0, 160) : String(e)}`);
+  }
+  const notify = opts.notify ?? teamsHost()?.notify;
+  if (!notify) return { notes, nudges: 0 };
+  const db = teamsDb();
+  const rooms = watched
+    .map((w) => ({ w, room: db.getRoom(w.id) }))
+    .filter((x) => x.room)
+    .map(({ w, room }) => ({ roomId: w.id, name: w.name, oneOnOne: room!.chatType === 'oneOnOne' }));
+  const candidates = dueNudges({
+    rooms,
+    itemsOf: (id) => db.roomItems(id),
+    mentionedIds: new Set(rooms.flatMap((r) => [...db.mentionedIds(r.roomId)])),
+    externalIds: new Set(
+      rooms.flatMap((r) => [
+        ...db.messageIdsFrom(
+          r.roomId,
+          (db.getRoom(r.roomId)?.members ?? []).filter((m) => m.external && m.userId).map((m) => m.userId!),
+        ),
+      ]),
+    ),
+    askHours: readAskHours(store),
+    now,
+    nudged: readNudged(store),
+  });
+  const taken = takeNudges(store, candidates, now);
+  const locale = await readAppLanguage(store);
+  for (const n of taken) {
+    try {
+      notify(nudgeLabel(n, locale), locale);
+    } catch {
+      /* not drawn is not failed */
+    }
+  }
+  return { notes, nudges: taken.length };
+}
+
+/** A hook run after each successful sync — the room-note pass (§5b) plugs in here. */
+let afterSync: ((store: Pick<Store, 'getSetting' | 'setSetting'>) => Promise<void>) | undefined;
+export function setTeamsAfterSync(fn: typeof afterSync): void {
+  afterSync = fn;
+}
+
 export function startTeamsWatch(getStore: () => Pick<Store, 'getSetting' | 'setSetting'>): void {
   try {
     if (!teamsHost()) return;
@@ -304,6 +440,16 @@ export function startTeamsWatch(getStore: () => Pick<Store, 'getSetting' | 'setS
         const r = await checkMissedTeamsMessages(store);
         st.failures = 0;
         st.lastResult = { ...r, at: Date.now() };
+        if (!r.skipped) pushTeamsEvent({ type: 'teams-changed' });
+        // Keep the watched rooms on this machine (§5c): due rooms only, then a
+        // batch of embeddings. After the banner check, so a slow sync never
+        // delays the one thing the user is waiting for.
+        if (!r.skipped) {
+          const sync = await syncWatchedRooms(store);
+          if (sync.stored || sync.embedded) console.log(`[teams] stored ${sync.stored} message(s) from ${sync.rooms} room(s), embedded ${sync.embedded} chunk(s)`);
+          await runNotesAndNudges(store as Store);
+          await afterSync?.(store);
+        }
         if (r.notified > 0) console.log(`[teams] ${r.notified} missed message(s) announced`);
       } catch (e) {
         st.failures += 1;
@@ -319,6 +465,10 @@ export function startTeamsWatch(getStore: () => Pick<Store, 'getSetting' | 'setS
       if (!st.paused) schedule(wait);
     };
 
+    // A click on a missed-message banner (electron/notifications.ts) opens the
+    // Teams panel on every screen showing the sidebar.
+    (globalThis as { __nabyTeamsOpenPanel?: () => void }).__nabyTeamsOpenPanel = () =>
+      pushTeamsEvent({ type: 'teams-open-panel' });
     (globalThis as G).__nabyTeamsWatchControl = {
       pause: () => {
         st.paused = true;

@@ -3691,6 +3691,36 @@
         "signed-out": "Teams is not connected.",
         "disabled": "Turned off."
       }
+    },
+    "signOutWipe": "Sign out and delete Teams data",
+    "wipeConfirm": "This signs out and deletes {{todos}} todo(s) taken from Teams, {{watchedChats}} watched chat(s), {{storedMessages}} stored message(s) and the Teams notification settings. Conversations in the Teams project stay.",
+    "wipeYes": "Delete and sign out",
+    "wipeNo": "Cancel",
+    "signInWithCode": "Sign in with a code",
+    "signInWithCodeHint": "When the browser sign-in cannot finish (remote desktop, blocked ports): type a code on Microsoft's page instead.",
+    "deviceCodeHint": "Open the page below on any device, enter this code, and sign in with your work account.",
+    "briefing": {
+      "enabled": "Morning briefing",
+      "description": "At this time naby reads your watched chats and channels, files new todos, lists what is due, and saves the result under the Teams project's briefings folder.",
+      "weekdaysOnly": "Weekdays only"
+    },
+    "storage": {
+      "title": "Stored for search",
+      "description": "Messages of watched chats and channels are kept on this computer for search and room notes. Unwatched rooms are not stored.",
+      "retention": "Keep",
+      "days": "{{count}} days",
+      "syncNow": "Sync now",
+      "syncing": "Working…",
+      "total": "{{count}} messages",
+      "embedded": "meaning index {{done}}/{{total}}",
+      "semanticOff": "Search by meaning needs semantic search on (Settings › Memory). Word search works now.",
+      "noRooms": "No watched rooms yet. Star a chat or channel in the Teams panel.",
+      "roomCount": "{{count}} msgs",
+      "backfill": "30 more days",
+      "keepAll": "Keep all",
+      "keepAllHint": "Keep this room's whole history, with no retention limit, for search and the room note",
+      "fullRunning": "Fetching all… {{count}}",
+      "external": "external {{count}}"
     }
   },
   "teamsPanel": {
@@ -3703,7 +3733,8 @@
     "ask": {
       "summary": "Summarize",
       "reply": "Draft a reply",
-      "todos": "Add todos"
+      "todos": "Add todos",
+      "note": "Room note"
     },
     "openInTeams": "Open in Teams",
     "catchup": "Catch up",
@@ -3714,6 +3745,32 @@
     "noWatched": "No watched chats yet. Star a chat to watch it.",
     "showOthers": "Other chats ({{count}})",
     "hideOthers": "Hide other chats",
-    "doubleClickHint": "Click for actions · double-click to open the Teams briefing session"
+    "doubleClickHint": "Click for actions · double-click to open the Teams briefing session",
+    "chatSession": "Own session",
+    "chatSessionHint": "A conversation of its own for this chat, in the Teams project",
+    "showChannels": "Channels",
+    "hideChannels": "Hide channels",
+    "loading": "Loading…",
+    "searchPlaceholder": "Search watched chats and channels",
+    "askNaby": "Ask naby",
+    "askNabyHint": "naby searches and sums it up in the briefing session",
+    "noHits": "No match in the watched rooms stored here.",
+    "noteEmpty": "The note fills in as this room is synced (a few minutes after watching).",
+    "noteDone": "Done",
+    "noteWrong": "Wrong — remove for good",
+    "noteAsk": "Ask naby what I'm missing",
+    "noteKind": {
+      "overview": "about",
+      "person": "who",
+      "decision": "decided",
+      "ask": "asked me",
+      "commitment": "my promise",
+      "question": "open",
+      "date": "date",
+      "term": "term",
+      "period": "earlier"
+    },
+    "external": "external",
+    "externalHint": "{{count}} participant(s) from outside the organization"
   }
 }

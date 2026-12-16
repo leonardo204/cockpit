@@ -85,6 +85,59 @@
  * the list is as long as this file lets it be.
  */
 export const RELEASE_NOTES_MARKDOWN = `
+## 1.55.0 — 2026-12-16
+
+### en
+
+naby connects to Microsoft Teams, keeps a todo list, tells you when a conversation is waiting for you, and splits long delegations into short steps you can follow.
+
+**New**
+
+- **Microsoft Teams.** Sign in with your work account in Settings › Connections › Microsoft Teams. Star the chats and channels you want naby to follow. naby can then:
+  - read and summarize a chat, draft a reply, and send a message — only after you approve the exact text on a card;
+  - search the watched rooms, by words and by meaning, from the Teams panel in the sidebar or by asking;
+  - keep a running note for each watched room: decisions, requests to you, your own promises, open questions and dates, each linked to its messages;
+  - tell you about a message you missed, a request you have not answered, or a promise due today. People from other companies are marked, and their requests count even in group chats;
+  - brief you every morning, and keep one conversation per chat when you want it.
+  Watched rooms are stored on this computer for 180 days, or in full when you ask for it.
+- **Todos.** A todo list in the sidebar. naby adds what you ask it to remember and the promises it finds in Teams; you tick them off.
+- **"naby needs your answer" notifications.** When naby is waiting for an approval or a question, you get a desktop notification, separate from the "conversation finished" one.
+
+**Improved**
+
+- **Long delegations come in steps.** A subagent now stops after about 40 tool calls or 8 minutes and reports back. naby tells you in a line or two what was done and what comes next, then continues. A running subagent shows how long it has been going and what it is doing right now.
+
+**Fixed**
+
+- Raw labels such as "system/status" and "tool_progress" no longer appear as chips above an answer.
+- A subagent run no longer shows a second "Background job · status not recorded" row.
+- A request to add or remove one of your checks always asks you, whatever name it arrives under.
+
+### ko
+
+나비가 Microsoft Teams와 연결되고, 할 일 목록을 챙기고, 답을 기다릴 때 알려 주고, 긴 위임을 짧은 단계로 나눠 보여 줘요.
+
+**새로 생긴 것**
+
+- **Microsoft Teams.** 설정 › 연결 › Microsoft Teams에서 회사 계정으로 로그인하고, 나비가 챙길 대화방과 채널에 별을 표시하세요. 그러면 나비가 이런 일을 해요.
+  - 대화방을 읽고 요약하고, 답장 초안을 쓰고, 메시지를 보내요. 보내기 전에는 항상 받는 방과 문장을 카드로 확인받아요.
+  - 사이드바 Teams 팝오버나 대화로 지켜보는 방을 단어와 뜻으로 검색해요.
+  - 지켜보는 방마다 노트를 이어서 써요. 결정, 나에게 온 요청, 내 약속, 열린 질문, 일정을 근거 메시지와 함께 정리해요.
+  - 놓친 메시지, 답하지 않은 요청, 오늘 마감인 약속을 알려 줘요. 다른 회사 사람은 따로 표시하고, 그들의 요청은 단체방이어도 챙겨요.
+  - 매일 아침 브리핑을 하고, 원하면 대화방마다 전용 대화를 열어 줘요.
+  지켜보는 방은 이 컴퓨터에 180일 보관하고, 요청하면 처음부터 전부 보관해요.
+- **할 일.** 사이드바에 할 일 목록이 생겼어요. 기억해 달라고 한 일과 Teams에서 찾은 내 약속을 나비가 넣고, 체크해서 끝내면 돼요.
+- **"나비가 답을 기다려요" 알림.** 승인이나 질문에 답이 필요할 때 데스크톱 알림이 와요. "대화가 끝났어요" 알림과는 따로 떠요.
+
+**나아진 것**
+
+- **긴 위임을 단계로 나눠요.** 서브에이전트는 도구를 40번쯤 쓰거나 8분이 지나면 멈추고 보고해요. 나비가 무엇을 했고 다음에 무엇을 할지 한두 줄로 알려 준 뒤 이어서 해요. 진행 중인 서브에이전트에는 경과 시간과 지금 하는 일이 보여요.
+
+**고친 것**
+
+- 답변 위에 "system/status", "tool_progress" 같은 내부 이름이 칩으로 뜨지 않아요.
+- 서브에이전트 실행에 "백그라운드 작업 · 상태가 기록되지 않았습니다" 줄이 하나 더 생기지 않아요.
+- 검사를 추가하거나 지우는 요청은 어떤 이름으로 오든 항상 확인을 받아요.
 ## 1.54.0 — 2026-12-16
 
 ### en

@@ -424,6 +424,34 @@ export async function semanticScores(store: Store, query: string): Promise<Map<s
   }
 }
 
+/**
+ * Embed texts with the model memory search already has loaded, for Teams
+ * conversation chunks (teams-graph §5c.3). Same model, same switch: when
+ * semantic search is off or broken this answers undefined and Teams search
+ * stays lexical. Texts are embedded one by one with a short pause, like the
+ * memory index pass, so a backlog never hogs the server's event loop.
+ */
+export async function embedTextsForTeams(
+  texts: string[],
+  kind: 'query' | 'passage',
+): Promise<{ modelId: string; vectors: Float32Array[] } | undefined> {
+  const st = S.status.state;
+  const l = S.loaded;
+  if (!l || (st !== 'ready' && st !== 'degraded' && st !== 'indexing')) return undefined;
+  const prefix = kind === 'query' ? l.model.queryPrefix : l.model.passagePrefix;
+  const vectors: Float32Array[] = [];
+  try {
+    for (const t of texts) {
+      vectors.push(await embedWith(l, `${prefix}${t.slice(0, 6000)}`));
+      if (texts.length > 1) await new Promise((r) => setTimeout(r, INDEX_PAUSE_MS));
+    }
+  } catch (e) {
+    fail(e instanceof Error ? e.message : String(e));
+    return undefined;
+  }
+  return { modelId: l.model.id, vectors };
+}
+
 /** For naby_memory_search: the best ids for a query. */
 export async function semanticSearch(store: Store, query: string, limit: number): Promise<{ id: string; score: number }[] | undefined> {
   const scores = await semanticScores(store, query);

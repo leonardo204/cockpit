@@ -3691,6 +3691,36 @@
         "signed-out": "Teams가 연결돼 있지 않아요.",
         "disabled": "꺼져 있어요."
       }
+    },
+    "signOutWipe": "로그아웃하고 Teams 데이터 지우기",
+    "wipeConfirm": "로그아웃하면서 Teams에서 가져온 할 일 {{todos}}개, 지켜보는 대화방 {{watchedChats}}개, 저장한 메시지 {{storedMessages}}개, Teams 알림 설정을 지워요. Teams 프로젝트의 대화는 남아요.",
+    "wipeYes": "지우고 로그아웃",
+    "wipeNo": "취소",
+    "signInWithCode": "코드로 로그인",
+    "signInWithCodeHint": "브라우저 로그인이 끝나지 않을 때(원격 데스크톱, 포트 차단 등) Microsoft 페이지에 코드를 입력해 로그인해요.",
+    "deviceCodeHint": "아무 기기에서나 아래 페이지를 열고 이 코드를 입력한 뒤 회사 계정으로 로그인하세요.",
+    "briefing": {
+      "enabled": "아침 브리핑",
+      "description": "이 시각에 나비가 지켜보는 대화방과 채널을 읽고, 새 할 일을 넣고, 마감이 가까운 것을 알려 주고, 결과를 Teams 프로젝트의 briefings 폴더에 저장해요.",
+      "weekdaysOnly": "평일만"
+    },
+    "storage": {
+      "title": "검색용 저장",
+      "description": "지켜보는 대화방과 채널의 메시지를 검색과 방 노트를 위해 이 컴퓨터에 저장해요. 지켜보지 않는 방은 저장하지 않아요.",
+      "retention": "보관 기간",
+      "days": "{{count}}일",
+      "syncNow": "지금 가져오기",
+      "syncing": "처리 중…",
+      "total": "메시지 {{count}}개",
+      "embedded": "의미 색인 {{done}}/{{total}}",
+      "semanticOff": "의미로 찾으려면 설정 › 기억에서 의미 검색을 켜 주세요. 단어 검색은 지금도 돼요.",
+      "noRooms": "아직 지켜보는 방이 없어요. Teams 팝오버에서 별을 눌러 주세요.",
+      "roomCount": "{{count}}개",
+      "backfill": "30일 더",
+      "keepAll": "전체 보관",
+      "keepAllHint": "이 방의 처음부터 모든 메시지를 기간 제한 없이 저장해 검색과 방 노트에 써요",
+      "fullRunning": "전체 가져오는 중… {{count}}개",
+      "external": "외부 {{count}}명"
     }
   },
   "teamsPanel": {
@@ -3703,7 +3733,8 @@
     "ask": {
       "summary": "요약",
       "reply": "답장 초안",
-      "todos": "할 일로"
+      "todos": "할 일로",
+      "note": "방 노트"
     },
     "openInTeams": "Teams에서 열기",
     "catchup": "놓친 것 정리",
@@ -3714,6 +3745,32 @@
     "noWatched": "아직 지켜보는 대화방이 없어요. 별을 눌러 지켜보세요.",
     "showOthers": "다른 채팅 ({{count}})",
     "hideOthers": "다른 채팅 숨기기",
-    "doubleClickHint": "클릭하면 동작 버튼 · 더블클릭하면 Teams 브리핑 세션 열기"
+    "doubleClickHint": "클릭하면 동작 버튼 · 더블클릭하면 Teams 브리핑 세션 열기",
+    "chatSession": "전용 세션",
+    "chatSessionHint": "Teams 프로젝트 안에 이 대화방만을 위한 대화를 열어요",
+    "showChannels": "채널",
+    "hideChannels": "채널 숨기기",
+    "loading": "불러오는 중…",
+    "searchPlaceholder": "지켜보는 대화방·채널 검색",
+    "askNaby": "나비에게 묻기",
+    "askNabyHint": "나비가 찾아서 브리핑 세션에서 정리해요",
+    "noHits": "저장된 지켜보는 방에서 찾지 못했어요.",
+    "noteEmpty": "방을 지켜보기 시작하고 몇 분 지나면 노트가 채워져요.",
+    "noteDone": "끝남",
+    "noteWrong": "틀림 — 다시 만들지 않기",
+    "noteAsk": "놓친 것 나비에게 묻기",
+    "noteKind": {
+      "overview": "개요",
+      "person": "사람",
+      "decision": "결정",
+      "ask": "요청",
+      "commitment": "내 약속",
+      "question": "질문",
+      "date": "일정",
+      "term": "용어",
+      "period": "이전"
+    },
+    "external": "외부",
+    "externalHint": "회사 밖 참여자 {{count}}명"
   }
 }

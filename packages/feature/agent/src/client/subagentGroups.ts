@@ -132,6 +132,42 @@ export interface SubagentGroup {
   /** The model that actually served this run, when the backend reported one —
    *  see `SubagentTask.model`. The block shows its tier beside the agent type. */
   model?: string;
+  /** When the run started (epoch ms), for the running block's elapsed time. */
+  startedAt?: number;
+}
+
+/**
+ * THE ONE LINE A RUNNING SUBAGENT SHOWS WHILE FOLDED (2026-12-16 field report:
+ * 71 minutes of "running · 145 tool calls" and nothing else).
+ *
+ * Its latest own words when it said something — "Now updating the token
+ * table…" is exactly what a person wants to read — else its latest call, as
+ * `Tool target`. Short, one line, no markup.
+ */
+export function subagentNowLine(group: Pick<SubagentGroup, 'text' | 'calls'>): string | undefined {
+  const said = (group.text ?? '')
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .pop();
+  if (said) return said.length > 140 ? `${said.slice(0, 139)}…` : said;
+  const last = group.calls[group.calls.length - 1];
+  if (!last) return undefined;
+  const i = last.input ?? {};
+  const target = [i.file_path, i.path, i.pattern, i.command, i.query, i.url, i.description].find((v) => typeof v === 'string' && v.trim()) as
+    | string
+    | undefined;
+  const t = target ? target.replace(/\s+/g, ' ').trim() : '';
+  return `${last.name}${t ? ` ${t.length > 100 ? `${t.slice(0, 99)}…` : t}` : ''}`;
+}
+
+/** "3m", "1h 12m" — the running block's elapsed time. */
+export function elapsedLabel(startedAt: number | undefined, now: number): string | undefined {
+  if (!startedAt || now < startedAt) return undefined;
+  const mins = Math.floor((now - startedAt) / 60_000);
+  if (mins < 1) return '<1m';
+  if (mins < 60) return `${mins}m`;
+  return `${Math.floor(mins / 60)}h ${mins % 60}m`;
 }
 
 export interface SubagentPartition {
@@ -362,6 +398,8 @@ export function groupSubagentCalls(
     // only place the reader can see that a run naby asked to be cheap was served
     // by something else.
     if (task.model) g.model = task.model;
+    // When it started — the running block shows how long it has been going.
+    if (typeof task.startedAt === 'number') g.startedAt = task.startedAt;
   }
 
   // The id of the call that spawned each run, from either source.

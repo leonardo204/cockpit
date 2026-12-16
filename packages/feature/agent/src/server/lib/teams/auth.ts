@@ -61,6 +61,8 @@ interface TeamsAuthState {
   signedIn?: { at: number; value: boolean };
   error?: string;
   startedAt?: number;
+  /** The code to type at the verification page, during a device-code sign-in. */
+  deviceCode?: { userCode: string; verificationUri: string; expiresAt: number };
   /** Scopes the last token actually carried — what the tenant really granted. */
   grantedScopes?: string[];
   /** One PCA per (clientId, tenantId); rebuilt when the settings change. */
@@ -83,6 +85,11 @@ export interface PcaLike {
     prompt?: string;
   }): Promise<AuthenticationResult>;
   acquireTokenSilent(req: { scopes: string[]; account: AccountInfo }): Promise<AuthenticationResult>;
+  /** The fallback when the browser loopback cannot work (§3.1). */
+  acquireTokenByDeviceCode(req: {
+    scopes: string[];
+    deviceCodeCallback: (r: { userCode: string; verificationUri: string; expiresIn: number; message: string }) => void;
+  }): Promise<AuthenticationResult | null>;
   getAllAccounts(): Promise<AccountInfo[]>;
   getTokenCache(): { removeAccount(account: AccountInfo): Promise<void> };
 }
@@ -155,6 +162,7 @@ export interface TeamsStatus {
   error?: string;
   account?: { username: string; name?: string };
   grantedScopes?: string[];
+  deviceCode?: { userCode: string; verificationUri: string; expiresAt: number };
   config: TeamsAppConfig;
 }
 
@@ -176,6 +184,7 @@ export async function teamsStatus(store: Pick<Store, 'getSetting'>): Promise<Tea
     ...(st.error ? { error: st.error } : {}),
     ...(account ? { account: { username: account.username, ...(account.name ? { name: account.name } : {}) } } : {}),
     ...(st.grantedScopes ? { grantedScopes: st.grantedScopes } : {}),
+    ...(st.phase === 'signing-in' && st.deviceCode ? { deviceCode: st.deviceCode } : {}),
     config,
   };
 }
@@ -193,6 +202,7 @@ function errText(err: unknown): string {
  */
 export async function startTeamsLogin(
   store: Pick<Store, 'getSetting'>,
+  opts: { method?: 'browser' | 'device' } = {},
 ): Promise<{ ok: true; started: boolean } | { ok: false; error: string }> {
   const host = teamsHost();
   if (!host) return { ok: false, error: 'Teams sign-in works only in the naby desktop app.' };
@@ -210,27 +220,43 @@ export async function startTeamsLogin(
   const startedAt = st.startedAt;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error('The browser sign-in was not finished within 5 minutes.')), TEAMS_SIGNIN_TIMEOUT_MS);
+    timer = setTimeout(
+      () => reject(new Error(`The ${opts.method === 'device' ? 'code' : 'browser'} sign-in was not finished within ${opts.method === 'device' ? 15 : 5} minutes.`)),
+      opts.method === 'device' ? 15 * 60_000 : TEAMS_SIGNIN_TIMEOUT_MS,
+    );
     timer.unref?.();
   });
-  void Promise.race([
-    pca.acquireTokenInteractive({
-      scopes: [...TEAMS_SCOPES],
-      openBrowser: (url) => host.openExternal(url),
-      successTemplate: SUCCESS_HTML,
-      errorTemplate: ERROR_HTML,
-      prompt: 'select_account',
-    }),
-    timeout,
-  ])
+  delete st.deviceCode;
+  // The device-code path (§3.1): for a machine where the browser cannot reach
+  // the loopback port. The user types a code on Microsoft's page, on any device.
+  const acquire =
+    opts.method === 'device'
+      ? pca.acquireTokenByDeviceCode({
+          scopes: [...TEAMS_SCOPES],
+          deviceCodeCallback: (r) => {
+            if (state().startedAt !== startedAt) return;
+            st.deviceCode = { userCode: r.userCode, verificationUri: r.verificationUri, expiresAt: Date.now() + r.expiresIn * 1000 };
+          },
+        })
+      : pca.acquireTokenInteractive({
+          scopes: [...TEAMS_SCOPES],
+          openBrowser: (url) => host.openExternal(url),
+          successTemplate: SUCCESS_HTML,
+          errorTemplate: ERROR_HTML,
+          prompt: 'select_account',
+        });
+  void Promise.race([acquire, timeout])
     .then((result) => {
       if (state().startedAt !== startedAt) return;
+      delete st.deviceCode;
+      if (!result) throw new Error('The sign-in returned no account.');
       st.phase = 'idle';
       st.grantedScopes = result.scopes;
       st.signedIn = { at: Date.now(), value: true };
     })
     .catch((err: unknown) => {
       if (state().startedAt !== startedAt) return;
+      delete st.deviceCode;
       st.phase = 'error';
       st.error = errText(err);
     })

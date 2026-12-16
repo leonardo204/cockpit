@@ -61,6 +61,7 @@ import { semanticScores, semanticSearch } from '../lib/memoryEmbeddings';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { dirname, relative as relativePath, resolve as resolvePath } from 'node:path';
+import { subagentUnitRefusal, type SubagentBudgetState } from '../../../../../../../dist/naby-runtime.mjs';
 import {
   activeClaudeAccountId,
   AiSdkEngine,
@@ -207,7 +208,10 @@ import {
 import { runningIndependentCheck, startIndependentCheck } from '../lib/independentCheck';
 import { buildBackgroundTaskTools } from '../lib/backgroundTask';
 import { teamsSignedIn } from '../lib/teams/auth';
-import { buildTeamsTools } from '../lib/teams/tools';
+import { teamsChatSessionInstruction } from '../lib/teams/briefing';
+import { teamsProjectContext } from '../lib/teams/assist';
+import { isQuietHarnessLabel } from '../lib/quietHarness';
+import { buildTeamsTools, withTeamsSendCard } from '../lib/teams/tools';
 
 // Re-exported so the session-browsing routes (Phase C-2) can type the store
 // data they map without each re-deriving the deep dist/ path. The store is the
@@ -2220,7 +2224,7 @@ export function createNabySpec(deps: NabyEngineDeps = {}): EngineSpec {
         // account is signed in, so a turn on a machine without Teams carries no
         // Teams tools at all. Reads only; sending comes with its own approval.
         if (await teamsSignedIn(store)) {
-          const teams = buildTeamsTools({ store });
+          const teams = buildTeamsTools({ store, ...(projectCwd ? { cwd: projectCwd } : {}) });
           toolSchemas.push(...teams.toolSchemas);
           Object.assign(executors, teams.executors);
         }
@@ -2797,6 +2801,12 @@ export function createNabySpec(deps: NabyEngineDeps = {}): EngineSpec {
             // agreed, and it must never be able to talk the turn out of a rule that
             // follows it.
             handoffInstruction(sessionRef?.handoff),
+            // ---- A SESSION DEDICATED TO ONE TEAMS CHAT (teams-graph §5a.3 R-S10).
+            // Context like the handoff: which chat "this room" means here.
+            teamsChatSessionInstruction(store, sessionId),
+            // ---- TEAMS ROOMS LINKED TO THIS PROJECT (teams-graph §5b.4 R-A3) —
+            // context: their decisions and open questions, summarized.
+            teamsProjectContext(projectCwd),
             // ---- A READ-ONLY TURN SAYS WHY (gate.ts `readOnlyTurnNotice`). Policy,
             // like the delegation block below: naby must know before it tries a
             // write which switch is holding it back, so it can name that switch
@@ -3078,7 +3088,10 @@ export function createNabySpec(deps: NabyEngineDeps = {}): EngineSpec {
               type: 'approval_request',
               approvalId,
               tool_name: call.toolName,
-              input: call.input,
+              // A Teams send shows WHO will read it (teams-graph §7): the chat's
+              // name and its members, added for the card only — the executor
+              // reads `chat` and `text` and ignores the rest.
+              input: withTeamsSendCard(call.toolName, call.input),
               session_id: sessionId,
               // WHO ASKED (multi-agent-chat §8.9): a participant's tool call goes
               // to the USER for approval like naby's, and the card names the
@@ -3300,7 +3313,20 @@ export function createNabySpec(deps: NabyEngineDeps = {}): EngineSpec {
         // its whole length while the chat said "started". Foreground keeps the
         // native tool for short delegations whose answer is needed now; long work
         // goes to `naby_start_task`, which really does end the turn.
+        // ONE DELEGATION = ONE UNIT (runtime/subagent-budget.ts). A foreground
+        // subagent past its budget is told to stop and report, so naby gets the
+        // turn back, tells the user where things stand, and continues — instead
+        // of the user watching "145 tool calls" for an hour. Only while the user
+        // is waiting on this turn: a background task's nested run is its own turn.
+        const subagentBudget: SubagentBudgetState = new Map();
         const gate: Gate = async (call) => {
+          if (call.subagent && nabyOwnsTurn) {
+            const refusal = subagentUnitRefusal(subagentBudget, call.subagent.agentId, Date.now());
+            if (refusal) {
+              logActivity('gate_decision', { sessionId, toolName: call.toolName, decision: 'deny', reason: 'subagent unit limit' });
+              return { behavior: 'deny', reason: refusal, refusal: 'capability' };
+            }
+          }
           const decision = await gateInner(call);
           if (decision.behavior !== 'allow' || call.subagent) return decision;
           const bare = normalizeToolName(call.toolName);
@@ -4059,6 +4085,11 @@ export function createNabySpec(deps: NabyEngineDeps = {}): EngineSpec {
                       ? `${ev.subtype} ${ev.detail}`
                       : ev.subtype;
                   if (harnessSeen.has(key)) break;
+                  // SDK BOOKKEEPING IS NOT NEWS. Newer Agent SDKs emit status,
+                  // token and permission bookkeeping as their own messages; shown
+                  // as raw labels ("system/status", "tool_progress") they stacked
+                  // up as a column of meaningless chips above the answer.
+                  if (!ev.task && isQuietHarnessLabel(ev.subtype)) break;
                   // Task lifecycle has its OWN budget. The generic cap exists to
                   // stop a backend loop from becoming an unbounded transcript,
                   // and it is right for pills; but a turn that delegates widely

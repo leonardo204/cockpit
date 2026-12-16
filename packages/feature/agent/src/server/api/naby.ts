@@ -180,6 +180,7 @@ import { writeTeamsConfig } from '../lib/teams/config';
 import { probeTeams, type TeamsProbe } from '../lib/teams/graph';
 import { recentChats, type ChatSummary } from '../lib/teams/chats';
 import { setChatWatched } from '../lib/teams/watch';
+import { previewTeamsWipe, wipeTeamsData, type TeamsWipePreview } from '../lib/teams/wipe';
 import {
   checkMissedTeamsMessages,
   readTeamsNotifyPrefs,
@@ -188,7 +189,24 @@ import {
   type TeamsCheckResult,
   type TeamsNotifyPrefs,
 } from '../lib/teams/watcher';
-import { draftWithChatTag, ensureTeamsBriefingSession, teamsAskPrompt, TEAMS_PANEL_SCREEN } from '../lib/teams/briefing';
+import {
+  briefingCron,
+  briefingPrompt,
+  draftWithChatTag,
+  ensureTeamsBriefingSession,
+  ensureTeamsChatSession,
+  parseBriefingCron,
+  teamsAskPrompt,
+  TEAMS_BRIEFING_TASK_KEY,
+  TEAMS_PANEL_SCREEN,
+  type BriefingSchedule,
+} from '../lib/teams/briefing';
+import { allChannels, type ChannelSummary } from '../lib/teams/channels';
+import { searchTeams } from '../lib/teams/search';
+import { fullBackfillStates, readRetentionDays, startFullBackfill, stopKeepAll, syncRoom, syncWatchedRooms, TEAMS_RETENTION_KEY } from '../lib/teams/sync';
+import { teamsDb, teamsDbExists, type RoomItem } from '../lib/teams/db';
+import { readWatchedChats } from '../lib/teams/watch';
+import { readAppLanguage } from '../lib/appLanguage';
 import { announceProjectSessionsChanged } from '../lib/crossSession';
 import { AUTONOMY_STEP_CAP, resolveMaxSteps } from '../lib/autonomy';
 import {
@@ -732,8 +750,21 @@ export type NabyAction =
   // Teams (teams-graph §3): connection status, app ids, sign-in, sign-out, first-login probe.
   | { action: 'teams.status' }
   | { action: 'teams.config.set'; clientId?: string; tenantId?: string }
-  | { action: 'teams.login' }
-  | { action: 'teams.logout' }
+  | { action: 'teams.login'; method?: 'browser' | 'device' }
+  | { action: 'teams.logout'; wipe?: boolean }
+  | { action: 'teams.wipe.preview' }
+  | { action: 'teams.chatSession.open'; chatId: string; chatName: string }
+  | { action: 'teams.channels' }
+  | { action: 'teams.search'; query: string; roomIds?: string[] }
+  | { action: 'teams.storage' }
+  | { action: 'teams.note.get'; roomId: string }
+  | { action: 'teams.note.item.set'; roomId: string; itemId: string; state: 'wrong' | 'done' | 'open' }
+  | { action: 'teams.storage.set'; retentionDays: number }
+  | { action: 'teams.backfill'; roomId: string }
+  | { action: 'teams.sync.now' }
+  | { action: 'teams.keepAll'; roomId: string; keep: boolean }
+  | { action: 'teams.briefing.schedule.get' }
+  | { action: 'teams.briefing.schedule.set'; enabled: boolean; time?: string; weekdaysOnly?: boolean }
   | { action: 'teams.probe' }
   | { action: 'teams.chats' }
   | { action: 'teams.briefing.open'; chatName?: string }
@@ -741,7 +772,7 @@ export type NabyAction =
   | { action: 'teams.notify.set'; enabled?: boolean; intervalMin?: number; delayMin?: number; oneOnOne?: boolean; mentions?: boolean; watched?: boolean }
   | { action: 'teams.notify.check' }
   | { action: 'teams.watch.set'; chatId: string; name: string; watched: boolean }
-  | { action: 'teams.ask'; kind: 'summary' | 'reply' | 'todos' | 'catchup'; chatId?: string; name?: string; language?: string }
+  | { action: 'teams.ask'; kind: 'summary' | 'reply' | 'todos' | 'catchup' | 'search' | 'note'; chatId?: string; name?: string; language?: string; query?: string }
   // The todo list (teams-graph §5.3) — the sidebar's "Todos" popover.
   | { action: 'todos.list'; status?: 'open' | 'done' | 'all'; limit?: number }
   | { action: 'todos.add'; title: string; note?: string; dueAt?: string; projectCwd?: string }
@@ -1129,6 +1160,33 @@ export type NabyActionResult =
       teams?: TeamsStatus;
       /** `teams.chats` (teams-graph §5a.3). */
       teamsChats?: ChatSummary[];
+      /** `teams.chatSession.open`: the chat's own session. */
+      teamsChatSession?: { sessionId: string; cwd: string };
+      /** `teams.note.*` (teams-graph §5b): a room note for the panel. */
+      teamsNote?: { items: RoomItem[]; userNote?: string; notedUntil?: string };
+      /** `teams.search` (teams-graph §5c.5): hits without a model. */
+      teamsSearch?: { mode: string; hits: { roomId: string; roomName: string; at: string; sender: string; text: string; webUrl?: string }[] };
+      /** `teams.storage*` / `teams.backfill` / `teams.sync.now`: what is stored (§5c.5). */
+      teamsStorage?: {
+        retentionDays: number;
+        rooms: {
+          roomId: string;
+          name: string;
+          count: number;
+          oldest: string | null;
+          keepAll: boolean;
+          external: number;
+          backfill?: { state: string; fetched: number; error?: string };
+        }[];
+        total: number;
+        chunks: { total: number; embedded: number } | null;
+      };
+      /** `teams.channels`: every channel of the user's teams. */
+      teamsChannels?: ChannelSummary[];
+      /** `teams.briefing.schedule.*` (teams-graph §5.4). */
+      teamsBriefingSchedule?: BriefingSchedule;
+      /** `teams.wipe.preview` / `teams.logout` with wipe: what is (or was) deleted. */
+      teamsWipe?: TeamsWipePreview;
       /** `teams.notify.*` (teams-graph §6): the missed-message settings and the last check. */
       teamsNotify?: { prefs: TeamsNotifyPrefs; last?: ReturnType<typeof teamsWatchStatus>; check?: TeamsCheckResult };
       /** `teams.briefing.open`: the Teams project's briefing session. */
@@ -1604,11 +1662,163 @@ export async function runNabyAction(body: NabyAction, ctx: NabyActionContext = {
       return { ok: true, teams: await teamsStatus(store) };
     }
     case 'teams.login': {
-      const r = await startTeamsLogin(store);
+      const r = await startTeamsLogin(store, { method: body.method === 'device' ? 'device' : 'browser' });
       return r.ok ? { ok: true, started: r.started } : r;
     }
-    case 'teams.logout':
-      return teamsLogout(store);
+    case 'teams.logout': {
+      const out = await teamsLogout(store);
+      if (!out.ok || body.wipe !== true) return out;
+      const briefingTask = store.getSetting(TEAMS_BRIEFING_TASK_KEY);
+      if (briefingTask) {
+        const { scheduledTaskManager } = await import('../scheduledTasks');
+        await scheduledTaskManager.deleteTask(briefingTask).catch(() => false);
+      }
+      const wiped = wipeTeamsData(store);
+      return { ok: true, teamsWipe: wiped };
+    }
+    case 'teams.search': {
+      if (typeof body.query !== 'string' || !body.query.trim()) return { ok: false, error: 'query is required' };
+      try {
+        const r = await searchTeams({ query: body.query.trim(), ...(Array.isArray(body.roomIds) && body.roomIds.length ? { roomIds: body.roomIds } : {}), limit: 15 });
+        return {
+          ok: true,
+          teamsSearch: {
+            mode: r.mode,
+            hits: r.hits.map((h) => ({
+              roomId: h.roomId,
+              roomName: h.roomName,
+              at: h.message.createdAt,
+              sender: h.message.senderName ?? '',
+              text: h.message.text.slice(0, 300),
+              ...(h.message.webUrl ? { webUrl: h.message.webUrl } : {}),
+            })),
+          },
+        };
+      } catch (err) {
+        return { ok: false, error: err instanceof Error ? err.message : String(err) };
+      }
+    }
+    case 'teams.note.get':
+    case 'teams.note.item.set': {
+      if (typeof body.roomId !== 'string' || !readWatchedChats(store).some((w) => w.id === body.roomId)) {
+        return { ok: false, error: 'not a watched room' };
+      }
+      if (!teamsDbExists()) return { ok: true, teamsNote: { items: [] } };
+      const db = teamsDb();
+      if (body.action === 'teams.note.item.set') {
+        const item = db.roomItems(body.roomId).find((i) => i.id === body.itemId);
+        if (!item || !['wrong', 'done', 'open'].includes(body.state)) return { ok: false, error: 'no such item' };
+        db.putRoomItem({ ...item, state: body.state, updatedAt: new Date().toISOString() });
+      }
+      const room = db.getRoom(body.roomId);
+      return {
+        ok: true,
+        teamsNote: {
+          items: db.roomItems(body.roomId).filter((i) => i.state !== 'wrong'),
+          ...(room?.userNote ? { userNote: room.userNote } : {}),
+          ...(room?.notedUntil ? { notedUntil: room.notedUntil } : {}),
+        },
+      };
+    }
+    case 'teams.keepAll': {
+      const w = readWatchedChats(store).find((x) => x.id === body.roomId);
+      if (!w) return { ok: false, error: 'not a watched room' };
+      if (body.keep === false) stopKeepAll(w.id, w.name);
+      else startFullBackfill(store, w);
+      return { ok: true, teamsStorage: teamsStorageView(store) };
+    }
+    case 'teams.storage':
+    case 'teams.storage.set':
+    case 'teams.backfill':
+    case 'teams.sync.now': {
+      try {
+        if (body.action === 'teams.storage.set') {
+          const n = Math.round(Number(body.retentionDays));
+          if (!(n >= 30 && n <= 365)) return { ok: false, error: 'retentionDays must be 30..365' };
+          store.setSetting(TEAMS_RETENTION_KEY, String(n));
+        }
+        if (body.action === 'teams.backfill') {
+          const w = readWatchedChats(store).find((x) => x.id === body.roomId);
+          if (!w) return { ok: false, error: 'not a watched room' };
+          await syncRoom(store, w, { backfillDays: 30 });
+        }
+        if (body.action === 'teams.sync.now') await syncWatchedRooms(store, { force: true });
+        return { ok: true, teamsStorage: teamsStorageView(store) };
+      } catch (err) {
+        return { ok: false, error: err instanceof Error ? err.message : String(err) };
+      }
+    }
+    case 'teams.chatSession.open': {
+      if (typeof body.chatId !== 'string' || !body.chatId || typeof body.chatName !== 'string') {
+        return { ok: false, error: 'chatId and chatName are required' };
+      }
+      const where = ensureTeamsChatSession(store, { id: body.chatId, name: body.chatName }, { announce: announceProjectSessionsChanged });
+      return { ok: true, teamsChatSession: { sessionId: where.sessionId, cwd: where.cwd } };
+    }
+    case 'teams.channels': {
+      try {
+        return { ok: true, teamsChannels: await allChannels(store) };
+      } catch (err) {
+        return { ok: false, error: err instanceof Error ? err.message : String(err) };
+      }
+    }
+    case 'teams.briefing.schedule.get': {
+      const { scheduledTaskManager } = await import('../scheduledTasks');
+      const id = store.getSetting(TEAMS_BRIEFING_TASK_KEY);
+      const task = id ? (await scheduledTaskManager.getTasks()).find((x) => x.id === id) : undefined;
+      const parsed = parseBriefingCron(task?.cron);
+      return {
+        ok: true,
+        teamsBriefingSchedule: { enabled: !!task && !task.paused, time: parsed?.time ?? '09:00', weekdaysOnly: parsed?.weekdaysOnly ?? true },
+      };
+    }
+    case 'teams.briefing.schedule.set': {
+      const { scheduledTaskManager, getNextCronTime } = await import('../scheduledTasks');
+      const sched: BriefingSchedule = {
+        enabled: body.enabled === true,
+        time: typeof body.time === 'string' && /^\d{1,2}:\d{2}$/.test(body.time) ? body.time : '09:00',
+        weekdaysOnly: body.weekdaysOnly !== false,
+      };
+      const existingId = store.getSetting(TEAMS_BRIEFING_TASK_KEY);
+      const existing = existingId ? (await scheduledTaskManager.getTasks()).find((x) => x.id === existingId) : undefined;
+      if (!sched.enabled) {
+        if (existing) await scheduledTaskManager.deleteTask(existing.id);
+        store.setSetting(TEAMS_BRIEFING_TASK_KEY, '');
+        return { ok: true, teamsBriefingSchedule: sched };
+      }
+      const where = ensureTeamsBriefingSession(store, { announce: announceProjectSessionsChanged });
+      const cron = briefingCron(sched);
+      const message = briefingPrompt(await readAppLanguage(store));
+      if (existing) {
+        await scheduledTaskManager.updateTask(existing.id, {
+          cron,
+          message,
+          cwd: where.cwd,
+          sessionId: where.sessionId,
+          tabId: where.sessionId,
+          paused: false,
+          nextFireTime: getNextCronTime(cron),
+        });
+      } else {
+        const task = await scheduledTaskManager.addTask({
+          id: `teams-briefing-${Date.now().toString(36)}`,
+          cwd: where.cwd,
+          tabId: where.sessionId,
+          sessionId: where.sessionId,
+          engine: 'naby',
+          message,
+          type: 'cron',
+          cron,
+          nextFireTime: getNextCronTime(cron),
+          paused: false,
+          createdAt: Date.now(),
+        });
+        store.setSetting(TEAMS_BRIEFING_TASK_KEY, task.id);
+      }
+      return { ok: true, teamsBriefingSchedule: sched };
+    }
+    case 'teams.wipe.preview':
+      return { ok: true, teamsWipe: previewTeamsWipe(store) };
     case 'teams.chats': {
       try {
         return { ok: true, teamsChats: await recentChats(store) };
@@ -1660,9 +1870,10 @@ export async function runNabyAction(body: NabyAction, ctx: NabyActionContext = {
       return r.ok ? { ok: true } : r;
     }
     case 'teams.ask': {
-      const kinds = ['summary', 'reply', 'todos', 'catchup'] as const;
+      const kinds = ['summary', 'reply', 'todos', 'catchup', 'search', 'note'] as const;
       if (!kinds.includes(body.kind)) return { ok: false, error: 'unknown kind' };
-      if (body.kind !== 'catchup' && (typeof body.chatId !== 'string' || !body.chatId)) {
+      if (body.kind === 'search' && (typeof body.query !== 'string' || !body.query.trim())) return { ok: false, error: 'query is required' };
+      if (['summary', 'reply', 'todos'].includes(body.kind) && (typeof body.chatId !== 'string' || !body.chatId)) {
         return { ok: false, error: 'chatId is required' };
       }
       const where = ensureTeamsBriefingSession(store, { announce: announceProjectSessionsChanged });
@@ -1670,6 +1881,7 @@ export async function runNabyAction(body: NabyAction, ctx: NabyActionContext = {
         body.kind,
         body.chatId ? { id: body.chatId, name: typeof body.name === 'string' && body.name ? body.name : body.chatId } : undefined,
         typeof body.language === 'string' && body.language.toLowerCase().startsWith('ko') ? 'ko' : 'en',
+        typeof body.query === 'string' ? body.query : undefined,
       );
       const [{ dispatchChat }, { nabySpec }] = await Promise.all([
         import('../engines/orchestrator'),
@@ -3660,3 +3872,36 @@ export const POST = handler((request) =>
     return ok(result);
   })
 );
+
+/** What Teams keeps on this machine, for Settings → Connections → Teams (§5c.5). */
+function teamsStorageView(store: { getSetting(k: string): string | undefined }) {
+  const watched = readWatchedChats(store);
+  const exists = teamsDbExists();
+  const db = exists ? teamsDb() : undefined;
+  const stats = new Map((db?.roomStats() ?? []).map((r) => [r.roomId, r]));
+  let chunks: { total: number; embedded: number } | null = null;
+  if (db) {
+    // The embedded count is per model; any model id with vectors counts here.
+    const total = db.chunkStats('').total;
+    const embedded = db.embeddedChunkCount();
+    chunks = { total, embedded };
+  }
+  return {
+    retentionDays: readRetentionDays(store),
+    rooms: watched.map((w) => {
+      const room = db?.getRoom(w.id);
+      const bf = fullBackfillStates()[w.id];
+      return {
+        roomId: w.id,
+        name: w.name,
+        count: stats.get(w.id)?.count ?? 0,
+        oldest: stats.get(w.id)?.oldest ?? null,
+        keepAll: room?.keepAll === true,
+        external: (room?.members ?? []).filter((m) => m.external).length,
+        ...(bf ? { backfill: { state: bf.state, fetched: bf.fetched, ...(bf.error ? { error: bf.error } : {}) } } : {}),
+      };
+    }),
+    total: db?.countMessages() ?? 0,
+    chunks,
+  };
+}

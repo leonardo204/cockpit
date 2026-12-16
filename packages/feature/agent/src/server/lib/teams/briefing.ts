@@ -57,7 +57,7 @@ export function ensureTeamsBriefingSession(
   return { sessionId: session.sessionId, cwd, created: true };
 }
 
-export type TeamsAskKind = 'summary' | 'reply' | 'todos' | 'catchup';
+export type TeamsAskKind = 'summary' | 'reply' | 'todos' | 'catchup' | 'search' | 'note';
 
 /**
  * The words a sidebar button sends, as if the user typed them — they show in
@@ -68,14 +68,26 @@ export function teamsAskPrompt(
   kind: TeamsAskKind,
   chat: { id: string; name: string } | undefined,
   language: 'ko' | 'en',
+  query?: string,
 ): string {
+  if (kind === 'search') {
+    const q = (query ?? '').trim();
+    return language === 'ko'
+      ? `Teams 대화에서 "${q}"를 찾아서 관련 내용을 정리해 줘. 근거 메시지 링크도 붙여서.`
+      : `Search my Teams conversations for "${q}" and sum up what was said, with links to the messages.`;
+  }
+  if (kind === 'note') {
+    return language === 'ko'
+      ? `${chat ? `'${chat.name}' 대화방(id ${chat.id})` : '지켜보는 대화방'}의 방 노트를 보여 주고, 내가 놓치고 있는 것(답 안 한 요청, 다가오는 약속, 바뀐 결정)을 먼저 알려 줘.`
+      : `Show me the room note for ${chat ? `the "${chat.name}" chat (id ${chat.id})` : 'my watched rooms'} and tell me first what I am missing: unanswered requests, commitments coming due, changed decisions.`;
+  }
   const ref = chat ? (language === 'ko' ? `'${chat.name}' 대화방(id ${chat.id})` : `the "${chat.name}" chat (id ${chat.id})`) : '';
   if (language === 'ko') {
     switch (kind) {
       case 'summary':
-        return `${ref}의 안 읽은 메시지와 최근 대화를 요약해 줘. 나에게 온 요청, 정해진 것, 답해야 할 것을 나눠서.`;
+        return `${ref}의 방 노트를 먼저 보고, 안 읽은 메시지와 최근 대화를 요약해 줘. 나에게 온 요청, 정해진 것, 답해야 할 것을 나눠서. 내가 놓친 게 있으면 먼저 알려 줘.`;
       case 'reply':
-        return `${ref}에 보낼 답장 초안을 써 줘. 최근 대화를 읽고 내가 답해야 할 것에 맞춰서. 보내지는 말고 초안만.`;
+        return `${ref}에 보낼 답장 초안을 써 줘. 방 노트의 결정·약속과 최근 대화를 보고 내가 답해야 할 것에 맞춰서. 노트와 어긋나는 게 있으면 짚어 주고, 보내지는 말고 초안만.`;
       case 'todos':
         return `${ref}의 최근 대화에서 내가 해야 할 일을 찾아 할 일 목록에 넣어 줘. 이미 있는 건 빼고.`;
       case 'catchup':
@@ -84,9 +96,9 @@ export function teamsAskPrompt(
   }
   switch (kind) {
     case 'summary':
-      return `Summarize the unread messages and recent conversation in ${ref}: requests to me, decisions, and what I need to answer.`;
+      return `Read the room note first, then summarize the unread messages and recent conversation in ${ref}: requests to me, decisions, and what I need to answer — and tell me first anything I am missing.`;
     case 'reply':
-      return `Draft a reply for ${ref}, based on the recent conversation and what I need to answer. Do not send it — just the draft.`;
+      return `Draft a reply for ${ref}, using the room note's decisions and commitments and the recent conversation. Point out anything that conflicts with the note. Do not send it — just the draft.`;
     case 'todos':
       return `Find what I need to do in the recent conversation in ${ref} and add it to my todo list, skipping what is already there.`;
     case 'catchup':
@@ -119,3 +131,116 @@ export function draftWithChatTag(existing: string | undefined, name: string): st
  * it. A well-formed browser-style key, so draftScreenOf keeps it.
  */
 export const TEAMS_PANEL_SCREEN = 'browser:naby-teams-panel';
+
+// ── a session for one chat (§5a.3 R-S10) ────────────────────────────────────
+
+export const TEAMS_CHAT_SESSIONS_KEY = 'teams.chatSessions';
+
+type ChatSessionMap = Record<string, { sessionId: string; name: string }>;
+
+function readChatSessions(store: Pick<Store, 'getSetting'>): ChatSessionMap {
+  try {
+    const v = JSON.parse(store.getSetting(TEAMS_CHAT_SESSIONS_KEY) ?? '{}') as unknown;
+    return v && typeof v === 'object' ? (v as ChatSessionMap) : {};
+  } catch {
+    return {};
+  }
+}
+
+/** The chat a session is dedicated to, if it is one of these sessions. */
+export function teamsChatForSession(store: Pick<Store, 'getSetting'>, sessionId: string): { chatId: string; name: string } | undefined {
+  for (const [chatId, v] of Object.entries(readChatSessions(store))) {
+    if (v.sessionId === sessionId) return { chatId, name: v.name };
+  }
+  return undefined;
+}
+
+/**
+ * Open (creating when missing) the session dedicated to one chat: in the Teams
+ * project, titled with the chat's name, out of learning like the briefing
+ * session. For a room whose context the user wants to keep in one conversation.
+ */
+export function ensureTeamsChatSession(
+  store: BriefingStore,
+  chat: { id: string; name: string },
+  opts: { home?: string; announce?: (cwd: string) => void } = {},
+): { sessionId: string; cwd: string; created: boolean } {
+  const cwd = teamsProjectCwd(opts.home);
+  mkdirSync(join(cwd, 'briefings'), { recursive: true });
+  if (!store.listProjects().some((p) => p.cwd === cwd)) store.upsertProject(cwd, { title: TEAMS_PROJECT_TITLE });
+  const map = readChatSessions(store);
+  const known = map[chat.id];
+  if (known) {
+    const s = store.getSession(known.sessionId);
+    if (s && s.cwd === cwd) return { sessionId: known.sessionId, cwd, created: false };
+  }
+  const title = `Teams · ${chat.name}`.slice(0, 120);
+  const session = store.createSession('', title, cwd);
+  store.setSessionNoLearn(session.sessionId, true);
+  map[chat.id] = { sessionId: session.sessionId, name: chat.name };
+  store.setSetting(TEAMS_CHAT_SESSIONS_KEY, JSON.stringify(map));
+  try {
+    opts.announce?.(cwd);
+  } catch {
+    /* the sidebar catches up on its next refetch */
+  }
+  return { sessionId: session.sessionId, cwd, created: true };
+}
+
+/**
+ * What naby is told on every turn of a chat-dedicated session: which chat this
+ * conversation is about, so "summarize what's new" needs no chat name. Context,
+ * not policy — placed beside the handoff block.
+ */
+export function teamsChatSessionInstruction(store: Pick<Store, 'getSetting'>, sessionId: string): string | undefined {
+  const chat = teamsChatForSession(store, sessionId);
+  if (!chat) return undefined;
+  return [
+    'TEAMS CHAT SESSION: this conversation is dedicated to one Microsoft Teams chat.',
+    `Chat: "${chat.name}" (id ${chat.chatId}). When the user says "the chat", "this room", "what's new" or asks to`,
+    'summarize, reply or file todos without naming a chat, they mean this one — read it with naby_teams_read_chat',
+    'using that id. Sending still goes through naby_teams_send and the user\'s approval.',
+  ].join('\n');
+}
+
+// ── the morning briefing (§5.4) ─────────────────────────────────────────────
+
+export const TEAMS_BRIEFING_TASK_KEY = 'teams.briefing.scheduledTaskId';
+
+export interface BriefingSchedule {
+  enabled: boolean;
+  /** "HH:MM", local time. */
+  time: string;
+  weekdaysOnly: boolean;
+}
+
+export function briefingCron(s: Pick<BriefingSchedule, 'time' | 'weekdaysOnly'>): string {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(s.time.trim());
+  const hour = m ? Math.min(23, Number(m[1])) : 9;
+  const minute = m ? Math.min(59, Number(m[2])) : 0;
+  return `${minute} ${hour} * * ${s.weekdaysOnly ? '1-5' : '*'}`;
+}
+
+export function parseBriefingCron(cron: string | undefined): Pick<BriefingSchedule, 'time' | 'weekdaysOnly'> | undefined {
+  const m = /^(\d{1,2}) (\d{1,2}) \* \* (\S+)$/.exec(cron ?? '');
+  if (!m) return undefined;
+  return { time: `${m[2]!.padStart(2, '0')}:${m[1]!.padStart(2, '0')}`, weekdaysOnly: m[3] === '1-5' };
+}
+
+/** The briefing turn's words (the user's language). It also files the result. */
+export function briefingPrompt(language: 'ko' | 'en'): string {
+  if (language === 'ko') {
+    return [
+      '아침 Teams 브리핑을 해 줘.',
+      '1) 지켜보는 방들의 방 노트(답 안 한 요청, 내 약속, 바뀐 결정)부터 확인하고, 지난 브리핑 이후(없으면 지난 24시간) 메시지를 읽어 나에게 온 요청·정해진 것·일정·답해야 할 것을 방별로 정리해 줘.',
+      '2) 새로 생긴 내 할 일은 할 일 목록에 넣고(이미 있으면 빼고), 열린 할 일 중 마감이 지났거나 사흘 안인 것을 알려 줘.',
+      '3) 결과를 briefings/오늘날짜.md 파일로도 저장해 줘.',
+    ].join('\n');
+  }
+  return [
+    'Give me the morning Teams briefing.',
+    '1) Start from the room notes of my watched rooms (unanswered requests, my commitments, changed decisions), then read messages since the last briefing (or 24 hours) and sort out, per room, requests to me, decisions, dates and what I need to answer.',
+    '2) Add new todos of mine to the todo list (skipping ones already there), and tell me which open todos are overdue or due within three days.',
+    '3) Also save the result as briefings/<today>.md.',
+  ].join('\n');
+}

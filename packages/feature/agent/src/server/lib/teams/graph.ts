@@ -200,6 +200,15 @@ export interface GraphMember {
   userId?: string;
   displayName?: string | null;
   email?: string | null;
+  /** The member's home tenant — a different one means another organization or a guest. */
+  tenantId?: string | null;
+}
+
+/** Whether a member is outside the user's organization (§5b: external parties). */
+export function isExternalMember(m: GraphMember, myTenantId: string, myDomain?: string): boolean {
+  if (m.tenantId) return m.tenantId.toLowerCase() !== myTenantId.toLowerCase();
+  const domain = m.email?.split('@')[1]?.toLowerCase();
+  return !!(domain && myDomain && domain !== myDomain && !domain.endsWith(`.${myDomain}`));
 }
 
 export interface GraphChatMessage {
@@ -271,3 +280,70 @@ export const sendChatMessage = (deps: GraphDeps, chatId: string, text: string) =
     `/chats/${encodeURIComponent(chatId)}/messages`,
     { method: 'POST', body: { body: { contentType: 'text', content: text } } },
   );
+
+// ── channels (teams-graph §9) ────────────────────────────────────────────────
+
+export interface GraphChannel {
+  id: string;
+  displayName?: string;
+  membershipType?: string;
+  webUrl?: string;
+}
+
+export const listChannels = (deps: GraphDeps, teamId: string) =>
+  graphList<GraphChannel>(deps, `/teams/${encodeURIComponent(teamId)}/channels?$select=id,displayName,membershipType,webUrl`, 200);
+
+/**
+ * A channel's top-level posts, newest first, back to `sinceIso`, each with up
+ * to `repliesPer` replies (newest first). Channel messages cannot be ordered or
+ * filtered server-side, so the cut-off is applied here while paging.
+ */
+export async function listChannelMessages(
+  deps: GraphDeps,
+  teamId: string,
+  channelId: string,
+  opts: { sinceIso?: string; max?: number; repliesFor?: number; repliesPer?: number } = {},
+): Promise<{ post: GraphChatMessage; replies: GraphChatMessage[] }[]> {
+  const max = Math.max(1, Math.min(100_000, opts.max ?? 50));
+  const since = opts.sinceIso ? Date.parse(opts.sinceIso) : NaN;
+  const base = `/teams/${encodeURIComponent(teamId)}/channels/${encodeURIComponent(channelId)}/messages`;
+  const posts: GraphChatMessage[] = [];
+  let next: string | undefined = `${base}?$top=50`;
+  while (next && posts.length < max) {
+    const page: { value?: GraphChatMessage[]; '@odata.nextLink'?: string } = await graphRequest(deps, next);
+    let old = false;
+    for (const m of page.value ?? []) {
+      // A thread with a recent reply counts as recent: lastModified moves with replies.
+      const at = Date.parse(m.lastModifiedDateTime ?? m.createdDateTime ?? '');
+      if (Number.isFinite(since) && Number.isFinite(at) && at <= since) {
+        old = true;
+        continue;
+      }
+      if (m.deletedDateTime || (m.messageType && m.messageType !== 'message')) continue;
+      posts.push(m);
+      if (posts.length >= max) break;
+    }
+    // Pages are newest first; a page that held only old posts ends the walk.
+    next = old && (page.value ?? []).every((m) => {
+      const at = Date.parse(m.lastModifiedDateTime ?? m.createdDateTime ?? '');
+      return Number.isFinite(since) && at <= since;
+    })
+      ? undefined
+      : page['@odata.nextLink'];
+  }
+  const repliesFor = Math.max(0, opts.repliesFor ?? 10);
+  const repliesPer = Math.max(1, opts.repliesPer ?? 20);
+  const out: { post: GraphChatMessage; replies: GraphChatMessage[] }[] = [];
+  for (const [i, post] of posts.entries()) {
+    let replies: GraphChatMessage[] = [];
+    if (i < repliesFor) {
+      const page: { value?: GraphChatMessage[] } = await graphRequest(
+        deps,
+        `${base}/${encodeURIComponent(post.id)}/replies?$top=${repliesPer}`,
+      );
+      replies = (page.value ?? []).filter((r) => !r.deletedDateTime && (!r.messageType || r.messageType === 'message'));
+    }
+    out.push({ post, replies });
+  }
+  return out;
+}

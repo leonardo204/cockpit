@@ -14,6 +14,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useWebSocket } from '@cockpit/shared-ui';
 
 interface ChatRow {
   id: string;
@@ -21,12 +22,40 @@ interface ChatRow {
   type: string;
   unread: boolean;
   watched: boolean;
+  external?: number;
   lastAt?: string;
   lastFrom?: string;
   webUrl?: string;
 }
 
-type AskKind = 'summary' | 'reply' | 'todos' | 'catchup';
+type AskKind = 'summary' | 'reply' | 'todos' | 'catchup' | 'search' | 'note';
+
+interface NoteItem {
+  id: string;
+  kind: string;
+  body: string;
+  state: string;
+  dueAt?: string;
+}
+
+interface SearchHit {
+  roomId: string;
+  roomName: string;
+  at: string;
+  sender: string;
+  text: string;
+  webUrl?: string;
+}
+
+interface ChannelRow {
+  teamId: string;
+  teamName: string;
+  channelId: string;
+  channelName: string;
+  watchId: string;
+  watched: boolean;
+  webUrl?: string;
+}
 
 const REFRESH_MS = 3 * 60_000;
 
@@ -125,6 +154,18 @@ export function TeamsPanel({
     return () => document.removeEventListener('mousedown', onDown);
   }, [isOpen, loadChats]);
 
+  // The watcher's pushes (server/lib/teams/push.ts): a finished check refetches,
+  // a click on a missed-message banner opens the panel. One stable handler —
+  // useWebSocket shares one socket per URL.
+  const checkRef = useRef(checkConnected);
+  checkRef.current = checkConnected;
+  const onPush = useCallback((raw: unknown) => {
+    const type = (raw as { type?: string } | null)?.type;
+    if (type === 'teams-changed') void checkRef.current();
+    else if (type === 'teams-open-panel') setIsOpen(true);
+  }, []);
+  useWebSocket({ url: '/ws/global-state', onMessage: onPush });
+
   const groups = useMemo(() => orderTeamsChats(chats), [chats]);
 
   const toggleWatch = useCallback(async (chat: ChatRow) => {
@@ -136,6 +177,7 @@ export function TeamsPanel({
     }
   }, []);
 
+  const queryRef = useRef('');
   const ask = useCallback(
     async (kind: AskKind, chat?: ChatRow) => {
       setAsking(true);
@@ -144,6 +186,7 @@ export function TeamsPanel({
         action: 'teams.ask',
         kind,
         ...(chat ? { chatId: chat.id, name: chat.name } : {}),
+        ...(kind === 'search' ? { query: queryRef.current } : {}),
         language: i18n.language,
       });
       setAsking(false);
@@ -172,6 +215,90 @@ export function TeamsPanel({
     onSwitchProject(r.teamsBriefing.cwd, r.teamsBriefing.sessionId);
   }, [onSwitchProject]);
 
+  // A session of its own for one chat (teams-graph §5a.3 R-S10).
+  const openChatSession = useCallback(
+    async (chat: ChatRow) => {
+      const r = await post<{ teamsChatSession: { sessionId: string; cwd: string } }>({
+        action: 'teams.chatSession.open',
+        chatId: chat.id,
+        chatName: chat.name,
+      });
+      if (!r.ok) {
+        setError(r.error);
+        return;
+      }
+      setIsOpen(false);
+      onSwitchProject(r.teamsChatSession.cwd, r.teamsChatSession.sessionId);
+    },
+    [onSwitchProject],
+  );
+
+  // Channels (teams-graph §9): loaded only when the section is opened — eleven
+  // teams of channels is a dozen Graph calls the popover should not pay for.
+  const [channels, setChannels] = useState<ChannelRow[] | null>(null);
+  const [showChannels, setShowChannels] = useState(false);
+  const loadChannels = useCallback(async () => {
+    const r = await post<{ teamsChannels: ChannelRow[] }>({ action: 'teams.channels' });
+    if (r.ok) setChannels(r.teamsChannels);
+    else setError(r.error);
+  }, []);
+  const toggleChannelWatch = useCallback(async (ch: ChannelRow) => {
+    setChannels((list) => list?.map((c) => (c.watchId === ch.watchId ? { ...c, watched: !c.watched } : c)) ?? list);
+    const r = await post({
+      action: 'teams.watch.set',
+      chatId: ch.watchId,
+      name: `${ch.teamName} / ${ch.channelName}`,
+      watched: !ch.watched,
+    });
+    if (!r.ok) {
+      setError(r.error);
+      setChannels((list) => list?.map((c) => (c.watchId === ch.watchId ? { ...c, watched: ch.watched } : c)) ?? list);
+    }
+  }, []);
+
+  // Search over the stored watched rooms (teams-graph §5c.5): no model, results
+  // at once; "ask naby" hands the same query to the briefing session.
+  const [query, setQuery] = useState('');
+  const [hits, setHits] = useState<SearchHit[] | null>(null);
+  const [searching, setSearching] = useState(false);
+  queryRef.current = query;
+  const runSearch = useCallback(async () => {
+    const q = query.trim();
+    if (!q) {
+      setHits(null);
+      return;
+    }
+    setSearching(true);
+    const r = await post<{ teamsSearch: { hits: SearchHit[] } }>({ action: 'teams.search', query: q });
+    setSearching(false);
+    if (r.ok) setHits(r.teamsSearch.hits);
+    else setError(r.error);
+  }, [query]);
+
+  // A watched room's note (teams-graph §5b), inline: open items, ✓ done, ✕ wrong.
+  const [noteFor, setNoteFor] = useState<string | null>(null);
+  const [note, setNote] = useState<{ items: NoteItem[] } | null>(null);
+  const toggleNote = useCallback(
+    async (chat: ChatRow) => {
+      if (noteFor === chat.id) {
+        setNoteFor(null);
+        return;
+      }
+      setNoteFor(chat.id);
+      setNote(null);
+      const r = await post<{ teamsNote: { items: NoteItem[] } }>({ action: 'teams.note.get', roomId: chat.id });
+      if (r.ok) setNote(r.teamsNote);
+      else setError(r.error);
+    },
+    [noteFor],
+  );
+  const setNoteItem = useCallback(async (roomId: string, itemId: string, state: 'done' | 'wrong') => {
+    setNote((n) => (n ? { items: n.items.filter((i) => i.id !== itemId) } : n));
+    const r = await post<{ teamsNote: { items: NoteItem[] } }>({ action: 'teams.note.item.set', roomId, itemId, state });
+    if (r.ok) setNote(r.teamsNote);
+    else setError(r.error);
+  }, []);
+
   if (!connected) return null;
 
   const row = (chat: ChatRow) => (
@@ -184,7 +311,17 @@ export function TeamsPanel({
       >
         <span className={`w-2 h-2 rounded-full flex-shrink-0 ${chat.unread ? 'bg-brand' : 'bg-transparent'}`} />
         <div className="flex-1 min-w-0">
-          <div className={`text-sm truncate ${chat.unread ? 'font-medium' : ''}`}>{chat.name}</div>
+          <div className={`text-sm truncate ${chat.unread ? 'font-medium' : ''}`}>
+            {chat.name}
+            {chat.external ? (
+              <span
+                className="ml-1.5 text-[0.65rem] px-1 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300 align-middle"
+                title={t('teamsPanel.externalHint', { count: chat.external })}
+              >
+                {t('teamsPanel.external')}
+              </span>
+            ) : null}
+          </div>
           <div className="text-xs text-muted-foreground truncate">
             {chat.lastFrom ? `${chat.lastFrom} · ` : ''}
             {shortAgo(chat.lastAt, t)}
@@ -205,8 +342,61 @@ export function TeamsPanel({
           </svg>
         </button>
       </div>
+      {expanded === chat.id && noteFor === chat.id && note && (
+        <div className="mx-3 mb-2 ml-7 rounded border border-border p-2 space-y-1 text-xs" data-testid="teams-room-note">
+          {note.items.length === 0 ? (
+            <div className="text-muted-foreground">{t('teamsPanel.noteEmpty')}</div>
+          ) : (
+            note.items
+              .filter((i) => i.state === 'open')
+              .slice(0, 30)
+              .map((i) => (
+                <div key={i.id} className="group flex items-start gap-1.5">
+                  <span className="text-[0.65rem] px-1 rounded bg-muted text-muted-foreground flex-shrink-0 mt-0.5">
+                    {t(`teamsPanel.noteKind.${i.kind}`)}
+                  </span>
+                  <span className="flex-1 min-w-0 break-words">
+                    {i.body}
+                    {i.dueAt ? <span className="text-muted-foreground"> · {i.dueAt}</span> : null}
+                  </span>
+                  <button
+                    onClick={() => void setNoteItem(chat.id, i.id, 'done')}
+                    className="opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-foreground"
+                    title={t('teamsPanel.noteDone')}
+                    aria-label={t('teamsPanel.noteDone')}
+                  >
+                    ✓
+                  </button>
+                  <button
+                    onClick={() => void setNoteItem(chat.id, i.id, 'wrong')}
+                    className="opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-destructive"
+                    title={t('teamsPanel.noteWrong')}
+                    aria-label={t('teamsPanel.noteWrong')}
+                  >
+                    ✕
+                  </button>
+                </div>
+              ))
+          )}
+          <button
+            disabled={asking}
+            onClick={() => void ask('note', chat)}
+            className="text-xs px-2 py-0.5 rounded border border-border hover:bg-muted disabled:opacity-50"
+          >
+            {t('teamsPanel.noteAsk')}
+          </button>
+        </div>
+      )}
       {expanded === chat.id && (
         <div className="flex flex-wrap gap-1.5 px-3 pb-2 pl-7">
+          {chat.watched && (
+            <button
+              onClick={() => void toggleNote(chat)}
+              className={`text-xs px-2 py-0.5 rounded border border-border hover:bg-muted ${noteFor === chat.id ? 'bg-muted' : ''}`}
+            >
+              {t('teamsPanel.ask.note')}
+            </button>
+          )}
           {(['summary', 'reply', 'todos'] as const).map((k) => (
             <button
               key={k}
@@ -217,6 +407,14 @@ export function TeamsPanel({
               {t(`teamsPanel.ask.${k}`)}
             </button>
           ))}
+          <button
+            disabled={asking}
+            onClick={() => void openChatSession(chat)}
+            className="text-xs px-2 py-0.5 rounded border border-border hover:bg-muted disabled:opacity-50"
+            title={t('teamsPanel.chatSessionHint')}
+          >
+            {t('teamsPanel.chatSession')}
+          </button>
           {chat.webUrl && (
             <a
               href={chat.webUrl}
@@ -284,7 +482,61 @@ export function TeamsPanel({
               </svg>
             </button>
           </div>
+          <div className="px-3 py-2 border-b border-border flex items-center gap-2 flex-shrink-0">
+            <input
+              value={query}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                if (!e.target.value.trim()) setHits(null);
+              }}
+              onKeyDown={(e) => {
+                if (e.nativeEvent.isComposing) return;
+                if (e.key === 'Enter') void runSearch();
+                if (e.key === 'Escape') {
+                  setQuery('');
+                  setHits(null);
+                }
+              }}
+              placeholder={t('teamsPanel.searchPlaceholder')}
+              className="flex-1 min-w-0 text-sm px-2 py-1 border border-border rounded bg-card focus:outline-none focus:ring-1 focus:ring-ring"
+              data-testid="teams-search-input"
+            />
+            {query.trim() && (
+              <button
+                onClick={() => void ask('search' as AskKind, undefined)}
+                disabled={asking}
+                className="text-xs px-2 py-0.5 rounded border border-border hover:bg-muted disabled:opacity-50 whitespace-nowrap"
+                title={t('teamsPanel.askNabyHint')}
+              >
+                {t('teamsPanel.askNaby')}
+              </button>
+            )}
+          </div>
           {error && <div className="px-3 py-2 text-xs text-destructive break-words border-b border-border">{error}</div>}
+          {hits !== null && (
+            <div className="border-b border-border max-h-64 overflow-y-auto flex-shrink-0" data-testid="teams-search-results">
+              {searching ? (
+                <div className="px-3 py-2 text-xs text-muted-foreground">{t('teamsPanel.loading')}</div>
+              ) : hits.length === 0 ? (
+                <div className="px-3 py-2 text-xs text-muted-foreground">{t('teamsPanel.noHits')}</div>
+              ) : (
+                hits.map((h, i) => (
+                  <a
+                    key={`${h.roomId}-${i}`}
+                    href={h.webUrl ?? '#'}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="block px-3 py-1.5 hover:bg-accent/60 border-b border-border/40 last:border-b-0"
+                  >
+                    <div className="text-[0.714rem] text-muted-foreground truncate">
+                      {h.roomName} · {h.sender} · {h.at.slice(0, 16).replace('T', ' ')}
+                    </div>
+                    <div className="text-xs line-clamp-2">{h.text}</div>
+                  </a>
+                ))
+              )}
+            </div>
+          )}
           <div className="flex-1 min-h-0 overflow-y-auto">
             <div className="px-3 pt-2 pb-1 text-xs text-muted-foreground">{t('teamsPanel.watched')}</div>
             {groups.watched.length === 0 ? (
@@ -309,6 +561,40 @@ export function TeamsPanel({
                 {showOthers && groups.others.map(row)}
               </>
             )}
+            <button
+              onClick={() => {
+                const next = !showChannels;
+                setShowChannels(next);
+                if (next && channels === null) void loadChannels();
+              }}
+              className="w-full px-3 py-1.5 text-xs text-left text-muted-foreground hover:text-foreground border-t border-border"
+              data-testid="teams-channels-toggle"
+            >
+              {showChannels ? t('teamsPanel.hideChannels') : t('teamsPanel.showChannels')}
+            </button>
+            {showChannels &&
+              (channels === null ? (
+                <div className="px-3 py-2 text-xs text-muted-foreground">{t('teamsPanel.loading')}</div>
+              ) : (
+                channels.map((ch) => (
+                  <div key={ch.watchId} className="flex items-center gap-2 px-3 py-1.5 hover:bg-accent/60">
+                    <div className="flex-1 min-w-0 text-xs truncate">
+                      <span className="text-muted-foreground">{ch.teamName} / </span>
+                      {ch.channelName}
+                    </div>
+                    <button
+                      onClick={() => void toggleChannelWatch(ch)}
+                      className={`p-0.5 rounded hover:bg-muted flex-shrink-0 ${ch.watched ? 'text-amber-500' : 'text-muted-foreground/50 hover:text-foreground'}`}
+                      aria-pressed={ch.watched}
+                      aria-label={ch.watched ? t('teamsPanel.unwatch') : t('teamsPanel.watch')}
+                    >
+                      <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill={ch.watched ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth={2}>
+                        <path strokeLinejoin="round" d="M12 3l2.9 5.9 6.1.9-4.5 4.3 1.1 6.1L12 17.3 6.4 20.2l1.1-6.1L3 9.8l6.1-.9L12 3z" />
+                      </svg>
+                    </button>
+                  </div>
+                ))
+              ))}
           </div>
         </div>
       )}

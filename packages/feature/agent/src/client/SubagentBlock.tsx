@@ -1,11 +1,11 @@
 'use client';
 
-import { memo, useState } from 'react';
+import { memo, useEffect, useState } from 'react';
 import { ChevronDown, ChevronRight, CheckCircle2, Loader, CircleAlert, CircleSlash } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { ToolCallModal } from './ToolCallModal';
 import { modelTierLabel } from './modelTierLabel';
-import type { SubagentGroup } from './subagentGroups';
+import { elapsedLabel, subagentNowLine, type SubagentGroup } from './subagentGroups';
 
 /**
  * ONE DELEGATED RUN, AS ONE ROW.
@@ -52,6 +52,16 @@ interface SubagentBlockProps {
 export const SubagentBlock = memo(function SubagentBlock({ group, cwd, sessionId }: SubagentBlockProps) {
   const { t } = useTranslation();
   const [expanded, setExpanded] = useState(false);
+  // While it runs, the elapsed time ticks — a clock that never moves reads as a hang.
+  const running = group.status === 'running';
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!running) return;
+    const timer = setInterval(() => setNow(Date.now()), 15_000);
+    return () => clearInterval(timer);
+  }, [running]);
+  const elapsed = running ? elapsedLabel(group.startedAt, now) : undefined;
+  const nowLine = running && !expanded ? subagentNowLine(group) : undefined;
 
   // The subagent's own calls plus the call that launched it — the launcher first,
   // because its result IS the run's report and reading it before the working-out
@@ -101,6 +111,7 @@ export const SubagentBlock = memo(function SubagentBlock({ group, cwd, sessionId
             · {t('chat.toolCalls', { count: rows.length })}
           </span>
         )}
+        {elapsed && <span className="flex-shrink-0 opacity-70" data-testid="subagent-elapsed">· {elapsed}</span>}
         {/* The model's own words for the task. Last and truncated: it is the
             least reliable part of the line (free text) and the most likely to
             be long. */}
@@ -108,6 +119,12 @@ export const SubagentBlock = memo(function SubagentBlock({ group, cwd, sessionId
           <span className="truncate opacity-60 text-left">· {group.description}</span>
         )}
       </button>
+      {nowLine && (
+        // WHAT IT IS DOING NOW, while folded: its latest words or latest call.
+        <div className="ml-7 truncate text-[0.714rem] text-muted-foreground/80" data-testid="subagent-now">
+          ↳ {nowLine}
+        </div>
+      )}
       {expanded && group.text && (
         // WHAT THE SUBAGENT SAID, in its own block and behind the same fold as
         // its calls. This text used to be appended to the assistant bubble, so a
