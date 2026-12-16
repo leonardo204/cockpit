@@ -132,8 +132,9 @@ describe('recent × — a session that is open in a tab', () => {
     );
     const server = join(CLIENT, '..', '..', '..', 'agent', 'src', 'server');
     const projectState = readFileSync(join(server, 'state', 'projectState.ts'), 'utf8');
-    expect(projectState).toContain('for (const sid of request.closedSessionIds) store.deleteSession(sid)');
-    expect(stripComments(projectState).match(/store\.deleteSession\(/g)).toHaveLength(1);
+    // deleteSessionByUser: the user's own delete, recorded for device sync (plan-naby 2.1).
+    expect(projectState).toContain('for (const sid of request.closedSessionIds) store.deleteSessionByUser(sid)');
+    expect(stripComments(projectState).match(/store\.deleteSession(ByUser)?\(/g)).toHaveLength(1);
   });
 
   it('the tab holding it closes itself on that broadcast', () => {

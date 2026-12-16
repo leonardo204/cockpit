@@ -45,6 +45,7 @@ import { APP_SCREEN_KEY } from '@cockpit/shared-utils';
 export type ProjectStateStore = Pick<
   Store,
   | 'listSessionsByProject'
+  | 'deleteSessionByUser'
   | 'getSession'
   | 'setSessionProject'
   | 'deleteSession'
@@ -247,7 +248,9 @@ export function applyProjectStateRequest(
   request: ProjectStateRequest,
   screen: string = APP_SCREEN_KEY
 ): ProjectState {
-  for (const sid of request.closedSessionIds) store.deleteSession(sid);
+  // The user's own delete: the one place a deletion is recorded for device
+  // sync (plan-naby 2.1). A rollback elsewhere calls deleteSession directly.
+  for (const sid of request.closedSessionIds) store.deleteSessionByUser(sid);
   if (request.kind === 'projectless') return { sessions: [] };
 
   const { cwd } = request;
