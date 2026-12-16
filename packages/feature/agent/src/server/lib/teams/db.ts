@@ -33,7 +33,7 @@ type Stmt = {
 };
 type Db = { exec(sql: string): void; prepare(sql: string): Stmt; close(): void };
 
-export const TEAMS_DB_SCHEMA = 2;
+export const TEAMS_DB_SCHEMA = 3;
 
 const DDL = `
 CREATE TABLE IF NOT EXISTS messages (
@@ -92,7 +92,8 @@ CREATE TABLE IF NOT EXISTS room_items (
   todo_id     TEXT,
   source_ids  TEXT NOT NULL,
   source_at   TEXT NOT NULL,
-  updated_at  TEXT NOT NULL
+  updated_at  TEXT NOT NULL,
+  resolved_in TEXT
 );
 CREATE INDEX IF NOT EXISTS room_items_room ON room_items(room_id, kind, state);
 `;
@@ -169,6 +170,8 @@ export interface RoomItem {
   sourceIds: string[];
   sourceAt: string;
   updatedAt: string;
+  /** Concluded in ANOTHER room (2026-12-16): where, by which messages, how. */
+  resolvedIn?: { roomId: string; roomName: string; messageIds: string[]; at: string; text: string };
 }
 
 export function teamsDbPath(home: string = nabyHomeDir()): string {
@@ -222,6 +225,8 @@ export class TeamsDb {
     if (!roomCols.has('chat_type')) this.db.exec('ALTER TABLE rooms ADD COLUMN chat_type TEXT');
     if (!roomCols.has('keep_all')) this.db.exec('ALTER TABLE rooms ADD COLUMN keep_all INTEGER NOT NULL DEFAULT 0');
     if (!roomCols.has('members')) this.db.exec('ALTER TABLE rooms ADD COLUMN members TEXT');
+    const itemCols = new Set((this.db.prepare('PRAGMA table_info(room_items)').all() as { name: string }[]).map((c) => c.name));
+    if (!itemCols.has('resolved_in')) this.db.exec('ALTER TABLE room_items ADD COLUMN resolved_in TEXT');
     this.db.exec(`PRAGMA user_version = ${TEAMS_DB_SCHEMA}`);
   }
 
@@ -584,14 +589,15 @@ export class TeamsDb {
       sourceIds: JSON.parse(String(r.source_ids)) as string[],
       sourceAt: String(r.source_at),
       updatedAt: String(r.updated_at),
+      ...(r.resolved_in ? { resolvedIn: JSON.parse(String(r.resolved_in)) as RoomItem['resolvedIn'] } : {}),
     }));
   }
 
   putRoomItem(item: RoomItem): void {
     this.db
       .prepare(
-        `INSERT OR REPLACE INTO room_items (id, room_id, kind, body, state, due_at, todo_id, source_ids, source_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT OR REPLACE INTO room_items (id, room_id, kind, body, state, due_at, todo_id, source_ids, source_at, updated_at, resolved_in)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         item.id,
@@ -604,6 +610,7 @@ export class TeamsDb {
         JSON.stringify(item.sourceIds),
         item.sourceAt,
         item.updatedAt,
+        item.resolvedIn ? JSON.stringify(item.resolvedIn) : null,
       );
   }
 

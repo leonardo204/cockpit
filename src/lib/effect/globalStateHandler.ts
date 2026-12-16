@@ -40,7 +40,11 @@ const sendGlobalState = (
     // retires the popup in all of them.
     const orgUpdate = getPendingOrgUpdateSnapshot()
 
-    yield* conn.send({ type: "global-state", data: { sessions, orgUpdate } })
+    // `buildId`: the build this server serves. A screen that loaded an older
+    // build reloads when it sees a new one (useReloadOnNewBuild).
+    const buildId = (globalThis as { __nabyBuildId?: string }).__nabyBuildId
+
+    yield* conn.send({ type: "global-state", data: { sessions, orgUpdate, ...(buildId ? { buildId } : {}) } })
   })
 
 /**

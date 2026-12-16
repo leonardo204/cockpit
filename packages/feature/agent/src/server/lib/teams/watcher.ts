@@ -369,6 +369,7 @@ export async function runNotesAndNudges(
   try {
     const res = await updateDueRoomNotes(store, {
       watchedIds: watched.map((w) => w.id),
+      watchedNames: Object.fromEntries(watched.map((w) => [w.id, w.name])),
       now,
       ...(myId ? { myId } : {}),
       ...(opts.model ? { model: opts.model } : {}),

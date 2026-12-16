@@ -132,3 +132,55 @@ describe('what naby says first (teams-graph §5b.4)', () => {
     expect(watcher).toMatch(/await runNotesAndNudges\(store as Store\);/);
   });
 });
+
+describe('notes across rooms (2026-12-16: a call promised in one room, written up in another)', () => {
+  it('the team room\'s note closes the engine room\'s open question, with where and how', async () => {
+    const { otherRoomContext } = await import('./notes');
+    const d = db();
+    d.upsertRoom({ roomId: 'engine', kind: 'chat', displayName: '엔진 협의방' });
+    d.upsertRoom({ roomId: 'team', kind: 'chat', displayName: '프로젝트 A' });
+    d.putRoomItem({ id: 'q-engine', roomId: 'engine', kind: 'question', body: '야경·드론 클립 생성 실패 원인 (15:42 통화 예정)', state: 'open', sourceIds: ['e2'], sourceAt: '2026-12-16T06:42:00Z', updatedAt: '' });
+    d.upsertMessages([
+      { roomId: 'team', messageId: 't1', senderId: 'lee', senderName: '이OO', createdAt: '2026-12-16T06:58:00Z', text: '엔진 파트와 야경영상하고 드론에 대한 답변을 받았는데요. 야경 영상은 이번 범위 제외로 합의, 드론은 시나리오 수정으로 대응', mentionsMe: false },
+    ]);
+    let prompt = '';
+    const model = async (_s: string, p: string) => {
+      prompt = p;
+      return JSON.stringify({
+        ops: [
+          { op: 'resolve', id: 'q-engine', state: 'done', resolution: '엔진 파트 답변: 야경 영상 범위 제외, 드론은 시나리오 수정', sourceIds: ['t1'] },
+          { op: 'resolve', id: 'q-engine', state: 'done', resolution: 'made up', sourceIds: ['not-shown'] },
+          { op: 'add', kind: 'decision', body: '12-16 야경 영상 클립은 범위 제외 (엔진 파트 답변, 엔진 협의방 통화 결과)', sourceIds: ['t1'] },
+        ],
+      });
+    };
+    const rooms = [{ id: 'engine', name: '엔진 협의방' }, { id: 'team', name: '프로젝트 A' }];
+    expect(otherRoomContext(d, rooms, 'team', NOW).map((o) => o.item.id)).toEqual(['q-engine']);
+    const r = await updateRoomNote(new MemoryStore(), 'team', { db: d, model, myId: 'me', now: NOW, otherRooms: rooms });
+    expect(prompt).toContain('Other watched rooms — open items and recent decisions');
+    expect(prompt).toContain('[q-engine] 엔진 협의방 · question');
+    expect(r?.resolvedElsewhere).toBe(1);
+    const q = d.roomItems('engine').find((i) => i.id === 'q-engine')!;
+    expect(q.state).toBe('done');
+    expect(q.resolvedIn).toMatchObject({ roomId: 'team', roomName: '프로젝트 A', messageIds: ['t1'] });
+    expect(renderRoomNote({ roomName: '엔진 협의방', items: d.roomItems('engine'), now: NOW })).toMatch(/concluded in 프로젝트 A 12-16 06:58: 엔진 파트 답변/);
+  });
+
+  it('never resolves a "wrong" item, or with messages that were not shown', async () => {
+    const { applyCrossRoomResolves } = await import('./notes');
+    const wrong = { id: 'w', roomId: 'x', kind: 'ask' as const, body: 'b', state: 'wrong' as const, sourceIds: [], sourceAt: '', updatedAt: '' };
+    const open = { ...wrong, id: 'o', state: 'open' as const };
+    const out = applyCrossRoomResolves({
+      ops: [
+        { op: 'resolve', id: 'w', state: 'done', resolution: 'r', sourceIds: ['m1'] },
+        { op: 'resolve', id: 'o', state: 'done', resolution: 'r', sourceIds: ['zzz'] },
+      ],
+      others: [{ roomId: 'x', roomName: 'X', item: wrong }, { roomId: 'x', roomName: 'X', item: open }],
+      here: { roomId: 'h', roomName: 'H' },
+      shownIds: new Set(['m1']),
+      atOf: () => '2026-12-16T00:00:00Z',
+      nowIso: '2026-12-16T00:00:00Z',
+    });
+    expect(out).toEqual([]);
+  });
+});

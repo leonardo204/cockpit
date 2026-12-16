@@ -37,7 +37,9 @@ async function pushSidebarSnapshot(): Promise<void> {
     // Same envelope as the watcher's push (globalStateHandler.ts), so a client
     // never reads a missing `orgUpdate` as "the popup was dismissed".
     const orgUpdate = getPendingOrgUpdateSnapshot()
-    broadcastToGlobalState({ type: "global-state", data: { sessions, orgUpdate } })
+    // `buildId` as the watcher push sends it (useReloadOnNewBuild).
+    const buildId = (globalThis as { __nabyBuildId?: string }).__nabyBuildId
+    broadcastToGlobalState({ type: "global-state", data: { sessions, orgUpdate, ...(buildId ? { buildId } : {}) } })
   } catch {
     /* best-effort — a failed push never fails the originating request */
   }

@@ -181,6 +181,7 @@ import { probeTeams, type TeamsProbe } from '../lib/teams/graph';
 import { recentChats, type ChatSummary } from '../lib/teams/chats';
 import { setChatWatched } from '../lib/teams/watch';
 import { previewTeamsWipe, wipeTeamsData, type TeamsWipePreview } from '../lib/teams/wipe';
+import { todoDetail, type TodoDetail } from '../lib/todoDetail';
 import {
   checkMissedTeamsMessages,
   readTeamsNotifyPrefs,
@@ -778,6 +779,8 @@ export type NabyAction =
   | { action: 'todos.add'; title: string; note?: string; dueAt?: string; projectCwd?: string }
   | { action: 'todos.update'; id: string; status?: 'open' | 'done' | 'dropped'; title?: string; note?: string | null; dueAt?: string | null }
   | { action: 'todos.delete'; id: string }
+  | { action: 'todos.detail'; id: string }
+  | { action: 'todos.history'; limit?: number }
   | { action: 'gate.set'; allowChanges: boolean }
   // The bottom-bar ModelSwitcher's pick for one engine scope. `model` '' clears it.
   // With `sessionId`, the pick is pinned to that session (and also becomes the
@@ -1201,6 +1204,8 @@ export type NabyActionResult =
       todo?: Todo;
       /** `todos.delete`. */
       deleted?: boolean;
+      /** `todos.detail`: the todo, its history and where it came from. */
+      todoDetail?: TodoDetail;
       /** `session.draft.*` (device-handoff R11): the draft after the call. */
       draft?: SessionDraftView | null;
       /** `agy.get` / `agy.set` (agy-subagent §4.1). */
@@ -1921,6 +1926,7 @@ export async function runNabyAction(body: NabyAction, ctx: NabyActionContext = {
       const title = typeof body.title === 'string' ? body.title.trim() : '';
       if (!title) return { ok: false, error: 'title is required' };
       const { todo } = store.addTodo({
+        actor: 'user',
         title,
         ...(typeof body.note === 'string' && body.note.trim() ? { note: body.note } : {}),
         ...(typeof body.dueAt === 'string' && body.dueAt ? { dueAt: body.dueAt } : {}),
@@ -1933,6 +1939,7 @@ export async function runNabyAction(body: NabyAction, ctx: NabyActionContext = {
       if (typeof body.id !== 'string' || !body.id) return { ok: false, error: 'id is required' };
       const status = body.status === 'open' || body.status === 'done' || body.status === 'dropped' ? body.status : undefined;
       const todo = store.updateTodo(body.id, {
+        actor: 'user',
         ...(status ? { status } : {}),
         ...(typeof body.title === 'string' ? { title: body.title } : {}),
         ...(body.note === null || typeof body.note === 'string' ? { note: body.note } : {}),
@@ -1942,7 +1949,22 @@ export async function runNabyAction(body: NabyAction, ctx: NabyActionContext = {
     }
     case 'todos.delete': {
       if (typeof body.id !== 'string' || !body.id) return { ok: false, error: 'id is required' };
-      return { ok: true, deleted: store.deleteTodo(body.id) };
+      return { ok: true, deleted: store.deleteTodo(body.id, 'user') };
+    }
+    case 'todos.detail': {
+      if (typeof body.id !== 'string' || !body.id) return { ok: false, error: 'id is required' };
+      const d = todoDetail(store, body.id);
+      return d ? { ok: true, todoDetail: d } : { ok: false, error: 'no such todo' };
+    }
+    case 'todos.history': {
+      // Finished and dropped todos, most recently closed first.
+      const limit = typeof body.limit === 'number' && body.limit > 0 ? Math.min(500, Math.floor(body.limit)) : 100;
+      const closed = store
+        .listTodos({ status: 'all', limit: 100_000 })
+        .filter((t) => t.status !== 'open')
+        .sort((a, b) => (b.doneAt ?? b.updatedAt) - (a.doneAt ?? a.updatedAt))
+        .slice(0, limit);
+      return { ok: true, todos: closed };
     }
 
     case 'settings.set': {

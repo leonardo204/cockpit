@@ -85,6 +85,35 @@
  * the list is as long as this file lets it be.
  */
 export const RELEASE_NOTES_MARKDOWN = `
+## 1.55.1 — 2026-12-16
+
+### en
+
+Teams reports now see across rooms, todos open up to show where they came from, and a remote tab recovers after an update.
+
+**Improved**
+
+- **One story across Teams rooms.** "Catch up" and the morning briefing go through all watched rooms together. When a matter runs across rooms — a call promised in one room and written up in another — naby reports it as one item and says where each part was said. Room notes also close each other's open items, noting which room settled them.
+- **Opening a todo.** Click a todo to see its note, the Teams message it came from with three lines either side, and its history: who added it, what changed, when it was finished. Finished and dropped todos are kept under History.
+- **Teams requests stay with naby.** A request tagged with a Teams room, or made in the Teams briefing session, is answered by naby with its Teams tools instead of being handed to a browser participant.
+
+**Fixed**
+
+- A browser or phone tab left open while naby updated showed a blank page. It now reloads itself when the app has been updated.
+
+### ko
+
+Teams 정리가 여러 방을 함께 보고, 할 일을 열면 출처가 보이고, 업데이트 뒤 원격 탭이 스스로 회복해요.
+
+**나아진 것**
+
+- **여러 Teams 방에 걸친 일을 한 번에.** "놓친 것 정리"와 아침 브리핑이 지켜보는 방 전체를 함께 훑어요. 한 방에서 통화하기로 하고 다른 방에 결과가 정리된 것처럼 여러 방에 걸친 일은 한 항목으로 묶고, 어느 방에서 무슨 얘기가 나왔는지 함께 알려 줘요. 방 노트도 다른 방에서 마무리된 항목을 어느 방에서 정리됐는지와 함께 닫아요.
+- **할 일 열어 보기.** 할 일을 누르면 메모, Teams 원문 메시지와 그 앞뒤 세 줄, 그리고 누가 언제 추가하고 고치고 끝냈는지 기록이 보여요. 끝내거나 취소한 일은 "기록"에서 다시 볼 수 있어요.
+- **Teams 요청은 나비가 직접 처리해요.** Teams 방 태그가 붙은 요청이나 Teams 브리핑 세션의 요청은 브라우저 참가자에게 넘기지 않고 나비가 Teams 도구로 답해요.
+
+**고친 것**
+
+- 나비가 업데이트되는 동안 열어 둔 브라우저나 휴대폰 탭이 하얀 화면으로 멈췄어요. 이제 앱이 업데이트되면 탭이 스스로 새로고침해요.
 ## 1.55.0 — 2026-12-16
 
 ### en

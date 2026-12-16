@@ -3644,7 +3644,31 @@
     "due": "Due {{date}}",
     "fromNaby": "from naby",
     "showDone": "Show finished ({{count}})",
-    "hideDone": "Hide finished"
+    "hideDone": "Hide finished",
+    "openHint": "Open for details, the source message and history",
+    "loading": "Loading…",
+    "sourceTeams": "From Teams · {{room}}",
+    "sourceGone": "The message is no longer in Teams.",
+    "sourceNotStored": "The message is not stored on this computer (the room is not watched).",
+    "openInTeams": "Open in Teams",
+    "history": "History",
+    "event": {
+      "created": "added",
+      "edited": "edited",
+      "due": "due date changed",
+      "done": "done",
+      "reopened": "reopened",
+      "dropped": "dropped",
+      "deleted": "deleted"
+    },
+    "actor": {
+      "user": "you",
+      "naby": "naby",
+      "teams": "Teams room note"
+    },
+    "showHistory": "History — finished and dropped ({{count}})",
+    "hideHistory": "Hide history",
+    "noHistory": "Nothing finished yet."
   },
   "teamsSettings": {
     "title": "Microsoft Teams",

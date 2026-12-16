@@ -108,3 +108,19 @@ describe('chat sessions and the morning briefing (teams-graph §5a.3, §5.4)', (
     expect(panel).toMatch(/action: 'teams\.channels'/);
   });
 });
+
+describe('Teams requests belong to naby (2026-12-16)', () => {
+  it('a [Teams · room] tag, the briefing session or a chat session make the request naby\'s own', async () => {
+    const { isTeamsRequest, TEAMS_BRIEFING_SESSION_KEY, TEAMS_CHAT_SESSIONS_KEY } = await import('./briefing');
+    const s = settings({
+      [TEAMS_BRIEFING_SESSION_KEY]: 'brief',
+      [TEAMS_CHAT_SESSIONS_KEY]: JSON.stringify({ c1: { sessionId: 'chat-s', name: 'A' } }),
+    });
+    expect(isTeamsRequest(s, 'other', '[Teams · 프로젝트 A - DEV] 마지막 메시지 가져와')).toBe(true);
+    expect(isTeamsRequest(s, 'brief', '요약해 줘')).toBe(true);
+    expect(isTeamsRequest(s, 'chat-s', '새 소식?')).toBe(true);
+    expect(isTeamsRequest(s, 'other', '이 페이지 확인해 줘')).toBe(false);
+    const engine = readFileSync(join(__dirname, '../../engines/naby.ts'), 'utf8');
+    expect(engine).toMatch(/const hostOwns = teamsOn && isTeamsRequest\(store, sessionId, turnText\);/);
+  });
+});

@@ -3644,7 +3644,31 @@
     "due": "{{date}}까지",
     "fromNaby": "나비가 추가",
     "showDone": "완료한 것 보기 ({{count}})",
-    "hideDone": "완료한 것 숨기기"
+    "hideDone": "완료한 것 숨기기",
+    "openHint": "누르면 설명, 원문 메시지, 기록을 볼 수 있어요",
+    "loading": "불러오는 중…",
+    "sourceTeams": "Teams · {{room}}에서 온 할 일",
+    "sourceGone": "Teams에서 이 메시지가 사라졌어요.",
+    "sourceNotStored": "이 컴퓨터에 저장된 메시지가 없어요(지켜보지 않는 방).",
+    "openInTeams": "Teams에서 열기",
+    "history": "기록",
+    "event": {
+      "created": "추가",
+      "edited": "수정",
+      "due": "마감일 변경",
+      "done": "완료",
+      "reopened": "다시 열기",
+      "dropped": "취소",
+      "deleted": "삭제"
+    },
+    "actor": {
+      "user": "나",
+      "naby": "나비",
+      "teams": "Teams 방 노트"
+    },
+    "showHistory": "기록 — 완료·취소한 일 ({{count}})",
+    "hideHistory": "기록 숨기기",
+    "noHistory": "아직 끝낸 일이 없어요."
   },
   "teamsSettings": {
     "title": "Microsoft Teams",

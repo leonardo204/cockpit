@@ -25,7 +25,8 @@ import { readWatchedChats } from './watch';
 import { teamsDb } from './db';
 import { renderRoomNote } from './notes';
 import { readAskHours } from './assist';
-import { startFullBackfill, stopKeepAll } from './sync';
+import { startFullBackfill, stopKeepAll, syncWatchedRooms } from './sync';
+import { crossRoomLinks, renderDigest } from './crossroom';
 import type { GraphDeps } from './graph';
 
 export const TEAMS_LIST_CHATS_TOOL = 'naby_teams_list_chats';
@@ -97,6 +98,23 @@ export const TEAMS_NOTE_TOOL = 'naby_teams_note';
 export const TEAMS_NOTE_UPDATE_TOOL = 'naby_teams_note_update';
 export const TEAMS_LINK_PROJECT_TOOL = 'naby_teams_link_project';
 export const TEAMS_KEEP_ALL_TOOL = 'naby_teams_keep_all';
+export const TEAMS_DIGEST_TOOL = 'naby_teams_digest';
+
+export const teamsDigestSchema: ToolSchema = {
+  name: TEAMS_DIGEST_TOOL,
+  description:
+    'One digest of ALL watched Teams rooms for a time window: each room\'s messages, the room notes\' open requests ' +
+    'and promises, and RELATED ACROSS ROOMS — the same topic showing up in two rooms (a call promised in one room, ' +
+    'its outcome written in another). Use it FIRST for any report across rooms: catching up, "what did I miss", ' +
+    'briefings. Merge related threads into one item; never call something unresolved before checking the pairs.',
+  parameters: {
+    type: 'object',
+    properties: {
+      hours: { type: 'number', description: 'How far back. Default 24, at most 168.' },
+      rooms: { type: 'array', items: { type: 'string' }, description: 'Only these watched rooms (names or ids).' },
+    },
+  },
+};
 
 export const teamsKeepAllSchema: ToolSchema = {
   name: TEAMS_KEEP_ALL_TOOL,
@@ -522,6 +540,38 @@ export function buildTeamsTools(deps: TeamsToolDeps): { toolSchemas: ToolSchema[
     db.upsertRoom({ roomId: w.id, kind: room?.kind ?? 'chat', displayName: w.name, linkedCwd: deps.cwd });
     return { content: `"${w.name}" is now linked to this project; its note's decisions and open questions are read into this project's turns.` };
   };
+  const digestExec: Executor = async (input) => {
+    const rec = asRecord(input);
+    const hours = Math.max(1, Math.min(168, typeof rec.hours === 'number' ? rec.hours : 24));
+    let watched = readWatchedChats(deps.store);
+    if (Array.isArray(rec.rooms) && rec.rooms.length) {
+      const want = rec.rooms.filter((r): r is string => typeof r === 'string').map((r) => r.toLowerCase());
+      watched = watched.filter((w) => want.some((q) => w.id === q || w.name.toLowerCase().includes(q)));
+    }
+    if (watched.length === 0) return { content: 'No watched rooms match. Star rooms in the Teams panel first.', isError: true };
+    try {
+      // Fresh first: the digest is what the user is about to act on.
+      await syncWatchedRooms(deps.store, { force: true, ...(deps.graph ? { deps: deps.graph } : {}) });
+    } catch {
+      /* the stored rooms still answer */
+    }
+    const db = teamsDb();
+    const from = new Date(now() - hours * 3_600_000).toISOString();
+    const rooms = watched.map((w) => ({ roomId: w.id, name: w.name, messages: db.roomMessages(w.id, { from, limit: 2000 }) }));
+    const links = crossRoomLinks(rooms);
+    let text = renderDigest(rooms, links, hours);
+    const open: string[] = [];
+    for (const w of watched) {
+      for (const i of db.roomItems(w.id)) {
+        if (i.state === 'open' && (i.kind === 'ask' || i.kind === 'commitment' || i.kind === 'question')) {
+          open.push(`- ${w.name} · ${i.kind === 'ask' ? 'request to me' : i.kind === 'commitment' ? 'my promise' : 'open question'}${i.dueAt ? ` due ${i.dueAt}` : ''}: ${i.body}`);
+        }
+      }
+    }
+    if (open.length) text += `\n\n## OPEN IN ROOM NOTES (check each against the rooms above — another room may have settled it)\n${open.slice(0, 40).join('\n')}`;
+    if (text.length > 40_000) text = `${text.slice(0, 39_999)}…`;
+    return { content: text };
+  };
   const keepAllExec: Executor = async (input) => {
     const rec = asRecord(input);
     const w = typeof rec.room === 'string' ? resolveWatched(rec.room) : undefined;
@@ -540,6 +590,7 @@ export function buildTeamsTools(deps: TeamsToolDeps): { toolSchemas: ToolSchema[
   };
   return {
     toolSchemas: [
+      teamsDigestSchema,
       teamsKeepAllSchema,
       teamsListChatsSchema,
       teamsReadChatSchema,
@@ -562,6 +613,7 @@ export function buildTeamsTools(deps: TeamsToolDeps): { toolSchemas: ToolSchema[
       [TEAMS_NOTE_UPDATE_TOOL]: noteUpdateExec,
       [TEAMS_LINK_PROJECT_TOOL]: linkExec,
       [TEAMS_KEEP_ALL_TOOL]: keepAllExec,
+      [TEAMS_DIGEST_TOOL]: digestExec,
     },
   };
 }

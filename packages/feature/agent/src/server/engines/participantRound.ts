@@ -168,6 +168,12 @@ export type RoundStore = {
 };
 
 export type RoundInput = {
+  /** What naby itself can do this turn (routePrompt `hostAbilities`). */
+  hostAbilities?: string[];
+  /** naby answers without a routing call — a request that is naby's own by
+   *  construction (a `[Teams · …]` request, a Teams session). A user `@mention`
+   *  still wins: the user picked someone. */
+  hostOwns?: boolean;
   store: RoundStore;
   sessionId: string;
   /** naby — the host. Never stored as a participant and always present. */
@@ -385,7 +391,7 @@ function readRoster(store: RoundStore, sessionId: string): { active: Set<string>
  * its own prompt turns out identical (`RoundInput.prefetchedRoute`).
  */
 export function firstRouteSystem(
-  input: Pick<RoundInput, 'store' | 'sessionId' | 'userText' | 'registered' | 'settings' | 'recent'>,
+  input: Pick<RoundInput, 'store' | 'sessionId' | 'userText' | 'registered' | 'settings' | 'recent' | 'hostAbilities'>,
 ): string | undefined {
   const { active, declined } = readRoster(input.store, input.sessionId);
   const here = input.registered.filter((a) => active.has(a.id));
@@ -395,6 +401,7 @@ export function firstRouteSystem(
       : [];
   if (here.length === 0 && out.length === 0) return undefined;
   return buildRouteSystem({
+    ...(input.hostAbilities ? { hostAbilities: input.hostAbilities } : {}),
     userText: input.userText,
     recent: input.recent(),
     here,
@@ -408,6 +415,7 @@ export function firstRouteSystem(
 /** The one place a routing prompt is assembled, for `route()` and
  *  `firstRouteSystem` alike — so "the same inputs" means "the same prompt". */
 function buildRouteSystem(p: {
+  hostAbilities?: string[];
   userText: string;
   recent: { speaker: string; text: string }[];
   here: RoundAgent[];
@@ -423,6 +431,7 @@ function buildRouteSystem(p: {
     recent: p.recent,
     inSession: p.here.map((a) => ({ name: a.name, description: a.description })),
     registeredOutside: p.out.map((a) => ({ name: a.name, description: a.description })),
+    ...(p.hostAbilities && p.hostAbilities.length ? { hostAbilities: p.hostAbilities } : {}),
     ...(p.progress.length > 0 ? { progress: p.progress } : {}),
     ...(p.loopHint ? { loopHint: p.loopHint } : {}),
     proposalsEnabled: p.proposalsEnabled,
@@ -578,6 +587,7 @@ export async function runParticipantRound(input: RoundInput): Promise<RoundResul
     }
     const hint = loopHint ? roundLoopHintBlock(loopHint) : undefined;
     const system = buildRouteSystem({
+      ...(input.hostAbilities ? { hostAbilities: input.hostAbilities } : {}),
       userText: input.userText,
       recent: input.recent(),
       here,
@@ -789,6 +799,11 @@ export async function runParticipantRound(input: RoundInput): Promise<RoundResul
       outputTokens: 0,
     });
     state = { at: 'DELEGATE', queue: mentioned };
+  } else if (input.hostOwns) {
+    // naby's own by construction (a Teams request in a Teams session): no
+    // routing call, no participant — naby answers with its own tools.
+    input.log('participant_route', { decision: 'host-owns', inputTokens: 0, outputTokens: 0 });
+    state = { at: 'NABY', reason: 'answer' };
   } else {
     state = { at: 'ROUTE' };
   }

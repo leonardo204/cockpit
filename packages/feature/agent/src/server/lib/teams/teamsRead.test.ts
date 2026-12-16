@@ -167,7 +167,7 @@ describe('watched chats, briefing session, panel order (teams-graph §5.1, §5a)
     const p = teamsAskPrompt('reply', { id: 'c1', name: 'DS TF' }, 'ko');
     expect(p).toContain("'DS TF' 대화방(id c1)");
     expect(p).toContain('보내지는 말고');
-    expect(teamsAskPrompt('catchup', undefined, 'en')).toMatch(/watched Teams chats/);
+    expect(teamsAskPrompt('catchup', undefined, 'en')).toMatch(/watched Teams rooms together/);
   });
 
   it('keeps a watched chat under watched even when unread, then unwatched unread, then the rest', () => {

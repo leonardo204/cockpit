@@ -9,6 +9,7 @@
 import type { ComponentProps } from 'react';
 import { MobileApp } from '@cockpit/feature-agent';
 import { SettingsModal } from '@cockpit/feature-workspace';
+import { useReloadOnNewBuild } from '@cockpit/shared-ui';
 
 interface MobileClientProps {
   initialCwd?: string;
@@ -25,5 +26,7 @@ const renderSettings: NonNullable<ComponentProps<typeof MobileApp>['renderSettin
 );
 
 export default function MobileClient(props: MobileClientProps) {
+  // A phone tab left open across an app update reloads instead of going blank.
+  useReloadOnNewBuild();
   return <MobileApp {...props} renderSettings={renderSettings} />;
 }

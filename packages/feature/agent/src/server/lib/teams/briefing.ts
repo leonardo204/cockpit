@@ -91,7 +91,7 @@ export function teamsAskPrompt(
       case 'todos':
         return `${ref}의 최근 대화에서 내가 해야 할 일을 찾아 할 일 목록에 넣어 줘. 이미 있는 건 빼고.`;
       case 'catchup':
-        return '지켜보는 Teams 대화방들의 안 읽은 메시지를 훑어서, 나에게 온 요청과 놓치면 안 되는 것부터 알려 줘.';
+        return '지켜보는 Teams 대화방들을 한꺼번에 훑어서, 나에게 온 요청과 놓치면 안 되는 것부터 알려 줘. 여러 방에 걸친 같은 일은 하나로 묶어서, 어느 방에서 무슨 얘기가 나왔는지 함께 정리해 줘.';
     }
   }
   switch (kind) {
@@ -102,7 +102,7 @@ export function teamsAskPrompt(
     case 'todos':
       return `Find what I need to do in the recent conversation in ${ref} and add it to my todo list, skipping what is already there.`;
     case 'catchup':
-      return 'Go through the unread messages in my watched Teams chats and tell me first about requests to me and anything I must not miss.';
+      return 'Go through my watched Teams rooms together and tell me first about requests to me and anything I must not miss. Where one matter runs across several rooms, merge it into one item and say what was said in which room.';
   }
 }
 
@@ -232,15 +232,34 @@ export function briefingPrompt(language: 'ko' | 'en'): string {
   if (language === 'ko') {
     return [
       '아침 Teams 브리핑을 해 줘.',
-      '1) 지켜보는 방들의 방 노트(답 안 한 요청, 내 약속, 바뀐 결정)부터 확인하고, 지난 브리핑 이후(없으면 지난 24시간) 메시지를 읽어 나에게 온 요청·정해진 것·일정·답해야 할 것을 방별로 정리해 줘.',
+      '1) 지켜보는 방 전체를 한 번에 훑어(지난 브리핑 이후, 없으면 지난 24시간) 나에게 온 요청·정해진 것·일정·답해야 할 것을 정리해 줘. 여러 방에 걸친 같은 일은 하나로 묶고, 한 방에서 끊긴 일이 다른 방에서 마무리됐는지 확인한 뒤에만 미해결로 적어 줘.',
       '2) 새로 생긴 내 할 일은 할 일 목록에 넣고(이미 있으면 빼고), 열린 할 일 중 마감이 지났거나 사흘 안인 것을 알려 줘.',
       '3) 결과를 briefings/오늘날짜.md 파일로도 저장해 줘.',
     ].join('\n');
   }
   return [
     'Give me the morning Teams briefing.',
-    '1) Start from the room notes of my watched rooms (unanswered requests, my commitments, changed decisions), then read messages since the last briefing (or 24 hours) and sort out, per room, requests to me, decisions, dates and what I need to answer.',
+    '1) Go through all my watched rooms together (since the last briefing, or 24 hours): requests to me, decisions, dates and what I need to answer. Merge one matter that runs across rooms into one item, and call something unresolved only after checking it was not settled in another room.',
     '2) Add new todos of mine to the todo list (skipping ones already there), and tell me which open todos are overdue or due within three days.',
     '3) Also save the result as briefings/<today>.md.',
   ].join('\n');
+}
+
+// ── naby's own work, for the participant router (2026-12-16) ─────────────────
+
+/** The line the router reads about naby's Teams tools. */
+export const TEAMS_HOST_ABILITY =
+  'Microsoft Teams, directly through its own Teams tools (naby_teams_*): read any chat or channel, find the latest ' +
+  'messages, search stored Teams conversations, read room notes, and send a message after the user approves. ' +
+  'Teams requests are yours — never a browser task.';
+
+/**
+ * A request that is naby's to answer, with no routing: it carries the
+ * `[Teams · room]` tag a double-click puts in the composer, or it is made in
+ * the Teams briefing session or a chat's own session.
+ */
+export function isTeamsRequest(store: Pick<Store, 'getSetting'>, sessionId: string, text: string): boolean {
+  if (/\[Teams · [^\]]+\]/.test(text)) return true;
+  if (store.getSetting(TEAMS_BRIEFING_SESSION_KEY) === sessionId) return true;
+  return teamsChatForSession(store, sessionId) !== undefined;
 }

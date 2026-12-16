@@ -9,7 +9,7 @@ import {
   SIDEBAR_MAX_WIDTH,
   SIDEBAR_MIN_WIDTH,
 } from './ProjectSidebar';
-import { ResizeHandle, ServerDisconnectedBanner } from '@cockpit/shared-ui';
+import { ResizeHandle, ServerDisconnectedBanner, useReloadOnNewBuild } from '@cockpit/shared-ui';
 import { EmptyState } from './EmptyState';
 import { SessionBrowser } from './SessionBrowser';
 import { useProjectFolderMenu } from './ProjectFolderMenu';
@@ -177,6 +177,8 @@ export function Workspace({ initialCwd, initialSessionId }: WorkspaceProps) {
   // browser-access R18–R20: this screen reports its focus/visibility so the
   // desktop window and any browser agree on ONE place to notify.
   const screen = useScreenPresence();
+  // A tab left open across an app update reloads instead of going blank.
+  useReloadOnNewBuild();
   useSessionDoneNotifications({
     screen,
     getVisibleSessionId: () => {

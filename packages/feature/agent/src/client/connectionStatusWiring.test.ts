@@ -112,8 +112,9 @@ describe('the push carries the notice from every sender', () => {
     const shell = join(pkgs, '..');
     const handler = readFileSync(join(shell, 'src/lib/effect/globalStateHandler.ts'), 'utf8');
     const route = readFileSync(join(shell, 'src/app/api/global-state/route.ts'), 'utf8');
-    expect(handler).toContain('data: { sessions, orgUpdate }');
-    expect(route).toContain('data: { sessions, orgUpdate }');
+    // Both also carry the build id (useReloadOnNewBuild, 2026-12-17).
+    expect(handler).toContain('data: { sessions, orgUpdate, ...(buildId ? { buildId } : {}) }');
+    expect(route).toContain('data: { sessions, orgUpdate, ...(buildId ? { buildId } : {}) }');
   });
 });
 

@@ -208,7 +208,7 @@ import {
 import { runningIndependentCheck, startIndependentCheck } from '../lib/independentCheck';
 import { buildBackgroundTaskTools } from '../lib/backgroundTask';
 import { teamsSignedIn } from '../lib/teams/auth';
-import { teamsChatSessionInstruction } from '../lib/teams/briefing';
+import { isTeamsRequest, TEAMS_HOST_ABILITY, teamsChatSessionInstruction } from '../lib/teams/briefing';
 import { teamsProjectContext } from '../lib/teams/assist';
 import { isQuietHarnessLabel } from '../lib/quietHarness';
 import { buildTeamsTools, withTeamsSendCard } from '../lib/teams/tools';
@@ -2367,12 +2367,20 @@ export function createNabySpec(deps: NabyEngineDeps = {}): EngineSpec {
         // here and the round. Elsewhere the route model follows the session's
         // model, which later steps may still re-pick, so the call stays where it
         // was. A user mention needs no routing call, so nothing is started.
+        // WHAT NABY CAN DO ITSELF, told to the router (2026-12-16: "the latest
+        // message in [Teams · room]" went to the browser participant, which
+        // opened Teams on the web — the router did not know naby reads Teams).
+        // A request that is naby's own by construction skips routing entirely.
+        const teamsOn = roundMode ? await teamsSignedIn(store) : false;
+        const hostAbilities = teamsOn ? [TEAMS_HOST_ABILITY] : [];
+        const hostOwns = teamsOn && isTeamsRequest(store, sessionId, turnText);
         const routePrefetch: { system: string; raw: Promise<RawRouteCall> } | undefined = (() => {
           const onSubscription = engineId === 'dev-claude';
-          if (!roundMode || participantMentions.length > 0 || !onSubscription) return undefined;
+          if (!roundMode || participantMentions.length > 0 || !onSubscription || hostOwns) return undefined;
           try {
             const hubName = growthSubject ? toRoundAgent(growthSubject, '나비').name : 'naby';
             const system = firstRouteSystem({
+              ...(hostAbilities.length ? { hostAbilities } : {}),
               store,
               sessionId,
               userText: turnText,
@@ -4948,6 +4956,8 @@ export function createNabySpec(deps: NabyEngineDeps = {}): EngineSpec {
             };
 
             const result = await runParticipantRound({
+              ...(hostAbilities.length ? { hostAbilities } : {}),
+              ...(hostOwns ? { hostOwns } : {}),
               store,
               sessionId,
               hub: hubAgent,

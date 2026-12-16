@@ -73,6 +73,7 @@ export { ResizeHandle } from './ResizeHandle';
 
 // Generic React hooks
 export { useWebSocket, useWebSocketOpen, getWebSocketLastAliveAt } from './useWebSocket';
+export { useReloadOnNewBuild, isChunkLoadError, buildChanged } from './useReloadOnNewBuild';
 export { ServerDisconnectedBanner, SERVER_DISCONNECTED_GRACE_MS } from './ServerDisconnectedBanner';
 export { useViMode } from './useViMode';
 export { usePageVisible } from './usePageVisible';

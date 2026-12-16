@@ -163,6 +163,16 @@ const handle = app.getRequestHandler();
 
 app.prepare().then(async () => {
   await ensureSingleInstance();
+  // Same as electron/next-server.ts: the build id every screen compares against.
+  try {
+    const { readFileSync } = await import('node:fs');
+    const { join, dirname } = await import('node:path');
+    const { fileURLToPath } = await import('node:url');
+    const id = readFileSync(join(dirname(fileURLToPath(import.meta.url)), dev ? '.next' : '.next-prod', 'BUILD_ID'), 'utf8').trim();
+    if (id) globalThis.__nabyBuildId = id;
+  } catch {
+    /* no build id: screens never see one change */
+  }
   const upgradeHandler = app.getUpgradeHandler();
   // F1-03: the /api/terminal/* + /api/browser/* + /api/connection/* HTTP intercepts
   // (src/lib/httpApi.ts) shared in-process state with @cockpit/feature-console's

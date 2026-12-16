@@ -1126,3 +1126,33 @@ describe('participantRound — quick wrap-up (participants.quickWrapup, 2026-12-
     expect(said.length).toBeLessThanOrEqual(1);
   });
 });
+
+describe('naby\'s own work is not routed away (2026-12-16 Teams report)', () => {
+  it('hostOwns: naby answers with no routing call and no participant', async () => {
+    const h = harness({ rows: [active(TRANSLATOR)], routes: ['{"action":"delegate","target":"번역가","reason":"x"}'] });
+    h.input.hostOwns = true;
+    const r = await runParticipantRound(h.input);
+    expect(h.calls.route).toHaveLength(0);
+    expect(h.calls.participant).toHaveLength(0);
+    expect(h.calls.naby).toEqual([{ reason: 'answer' }]);
+    expect(r.speeches).toBe(1);
+    expect(h.logged('participant_route')[0]!.fields).toMatchObject({ decision: 'host-owns' });
+  });
+
+  it('a user @mention still wins over hostOwns', async () => {
+    const h = harness({ rows: [active(TRANSLATOR)], mentions: ['번역가'] });
+    h.input.hostOwns = true;
+    await runParticipantRound(h.input);
+    expect(h.calls.participant.map((p) => p.agent.name)).toContain('번역가');
+  });
+
+  it('the routing prompt tells naby what it can do itself', async () => {
+    const h = harness({ rows: [active(TRANSLATOR)], routes: ['{"action":"answer","reason":"x"}'] });
+    h.input.hostAbilities = ['Microsoft Teams, directly through its own Teams tools'];
+    await runParticipantRound(h.input);
+    const system = h.calls.route[0]!;
+    expect(system).toContain('## What you (naby) can do yourself');
+    expect(system).toContain('Microsoft Teams, directly through its own Teams tools');
+    expect(system).toMatch(/never send it to a browser agent/);
+  });
+});
