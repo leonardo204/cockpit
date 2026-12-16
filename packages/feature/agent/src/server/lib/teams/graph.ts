@@ -193,3 +193,81 @@ export async function probeTeams(deps: GraphDeps): Promise<TeamsProbe> {
     teams,
   };
 }
+
+// ── chats with names, and their messages (teams-graph §5) ──────────────────
+
+export interface GraphMember {
+  userId?: string;
+  displayName?: string | null;
+  email?: string | null;
+}
+
+export interface GraphChatMessage {
+  id: string;
+  messageType?: string;
+  createdDateTime?: string;
+  lastModifiedDateTime?: string;
+  deletedDateTime?: string | null;
+  webUrl?: string | null;
+  from?: { user?: { id?: string; displayName?: string | null } | null; application?: { displayName?: string | null } | null } | null;
+  body?: { contentType?: string; content?: string };
+  attachments?: { name?: string | null }[];
+  mentions?: { mentioned?: { user?: { id?: string; displayName?: string | null } | null } | null }[];
+}
+
+/** Chats with their members, for naming a 1:1 or untitled group chat. */
+export const listChatsWithMembers = (deps: GraphDeps, max = 50) =>
+  graphList<GraphChat & { members?: GraphMember[] }>(deps, `/me/chats?$expand=members&$top=${Math.min(50, max)}`, max);
+
+/**
+ * What a person would call this chat: its topic; else, for a 1:1, the other
+ * person; else the first few members.
+ */
+export function chatDisplayName(chat: GraphChat, members: GraphMember[] | undefined, myId: string): string {
+  if (chat.topic && chat.topic.trim()) return chat.topic.trim();
+  const others = (members ?? []).filter((m) => m.userId !== myId && m.displayName);
+  if (others.length === 0) return chat.chatType === 'oneOnOne' ? '(1:1)' : '(group)';
+  if (chat.chatType === 'oneOnOne') return others[0]!.displayName!;
+  const names = others.slice(0, 3).map((m) => m.displayName!);
+  return others.length > 3 ? `${names.join(', ')} +${others.length - 3}` : names.join(', ');
+}
+
+/**
+ * Messages of one chat, newest first, back to `sinceIso` or `max`, whichever
+ * comes first. System events and deleted messages are dropped.
+ */
+export async function listChatMessages(
+  deps: GraphDeps,
+  chatId: string,
+  opts: { sinceIso?: string; max?: number } = {},
+): Promise<GraphChatMessage[]> {
+  const max = Math.max(1, Math.min(500, opts.max ?? 100));
+  const since = opts.sinceIso ? Date.parse(opts.sinceIso) : NaN;
+  const out: GraphChatMessage[] = [];
+  let next: string | undefined = `/chats/${encodeURIComponent(chatId)}/messages?$top=50&$orderby=createdDateTime desc`;
+  while (next && out.length < max) {
+    const page: { value?: GraphChatMessage[]; '@odata.nextLink'?: string } = await graphRequest(deps, next);
+    let reachedOld = false;
+    for (const m of page.value ?? []) {
+      const at = m.createdDateTime ? Date.parse(m.createdDateTime) : NaN;
+      if (Number.isFinite(since) && Number.isFinite(at) && at <= since) {
+        reachedOld = true;
+        break;
+      }
+      if (m.deletedDateTime || (m.messageType && m.messageType !== 'message')) continue;
+      out.push(m);
+      if (out.length >= max) break;
+    }
+    next = reachedOld ? undefined : page['@odata.nextLink'];
+  }
+  return out;
+}
+
+/** Post a plain-text message to a chat (teams-graph §7). Text, never HTML: a
+ *  draft naby wrote must not render as markup it did not intend. */
+export const sendChatMessage = (deps: GraphDeps, chatId: string, text: string) =>
+  graphRequest<{ id: string; webUrl?: string | null; createdDateTime?: string }>(
+    deps,
+    `/chats/${encodeURIComponent(chatId)}/messages`,
+    { method: 'POST', body: { body: { contentType: 'text', content: text } } },
+  );

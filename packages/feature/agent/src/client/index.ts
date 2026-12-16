@@ -180,3 +180,4 @@ export { SpeechSettingsPanel, SpeechGlossaryPanel } from './speech/SpeechSetting
 export { TodosPanel } from './TodosPanel';
 export { useTodos } from './useTodos';
 export * from './todoList';
+export { TeamsPanel, orderTeamsChats } from './TeamsPanel';

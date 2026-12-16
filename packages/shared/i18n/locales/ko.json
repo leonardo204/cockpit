@@ -3673,5 +3673,28 @@
     "default": "기본값",
     "saveIds": "저장",
     "idsHint": "다른 Azure 앱을 쓸 때만 바꾸세요. 비워 두면 기본값을 써요."
+  },
+  "teamsPanel": {
+    "justNow": "방금",
+    "minutesAgo": "{{count}}분 전",
+    "hoursAgo": "{{count}}시간 전",
+    "daysAgo": "{{count}}일 전",
+    "watch": "이 대화방 지켜보기",
+    "unwatch": "지켜보기 그만",
+    "ask": {
+      "summary": "요약",
+      "reply": "답장 초안",
+      "todos": "할 일로"
+    },
+    "openInTeams": "Teams에서 열기",
+    "catchup": "놓친 것 정리",
+    "catchupHint": "지켜보는 대화방의 안 읽은 메시지를 나비가 훑어요",
+    "refresh": "새로 불러오기",
+    "unread": "안 읽음 ({{count}})",
+    "watched": "지켜보는 대화방",
+    "noWatched": "아직 지켜보는 대화방이 없어요. 별을 눌러 지켜보세요.",
+    "showOthers": "다른 채팅 ({{count}})",
+    "hideOthers": "다른 채팅 숨기기",
+    "doubleClickHint": "클릭하면 동작 버튼 · 더블클릭하면 Teams 브리핑 세션 열기"
   }
 }

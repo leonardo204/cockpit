@@ -3673,5 +3673,28 @@
     "default": "default",
     "saveIds": "Save",
     "idsHint": "Only for a different Azure app registration. Leave empty to keep the default."
+  },
+  "teamsPanel": {
+    "justNow": "just now",
+    "minutesAgo": "{{count}}m ago",
+    "hoursAgo": "{{count}}h ago",
+    "daysAgo": "{{count}}d ago",
+    "watch": "Watch this chat",
+    "unwatch": "Stop watching",
+    "ask": {
+      "summary": "Summarize",
+      "reply": "Draft a reply",
+      "todos": "Add todos"
+    },
+    "openInTeams": "Open in Teams",
+    "catchup": "Catch up",
+    "catchupHint": "naby goes through the unread messages in your watched chats",
+    "refresh": "Refresh",
+    "unread": "Unread ({{count}})",
+    "watched": "Watched",
+    "noWatched": "No watched chats yet. Star a chat to watch it.",
+    "showOthers": "Other chats ({{count}})",
+    "hideOthers": "Hide other chats",
+    "doubleClickHint": "Click for actions · double-click to open the Teams briefing session"
   }
 }

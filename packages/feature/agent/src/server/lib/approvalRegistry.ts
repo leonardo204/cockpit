@@ -100,6 +100,9 @@ export function isParticipantDraftApproval(toolName: string | undefined): boolea
  * request cannot write such a rule either.
  */
 export function approvalMayRemember(approvalId: string, toolPattern: string): boolean {
+  // A Teams send speaks to other people in the user's name; each one is seen
+  // (teams-graph §7). Matched by suffix so an MCP-prefixed name is caught too.
+  if (/(^|__)naby_teams_send$/.test(toolPattern.trim())) return false;
   const registered = pendingApprovalToolName(approvalId);
   if (registered !== undefined && NEVER_REMEMBERED.has(registered)) return false;
   if (NEVER_REMEMBERED.has(toolPattern.trim())) return false;

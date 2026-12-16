@@ -22,10 +22,10 @@ function settings(init: Record<string, string> = {}) {
 }
 
 function fakeHost(over: Partial<TeamsHost> = {}): TeamsHost & { cache: string | null; opened: string[] } {
-  const h = {
+  const h: TeamsHost & { cache: string | null; opened: string[] } = {
     cache: null as string | null,
     opened: [] as string[],
-    readCache: async () => h.cache,
+    readCache: async (): Promise<string | null> => h.cache,
     writeCache: async (s: string) => {
       h.cache = s;
     },
@@ -213,7 +213,7 @@ describe('Graph calls (teams-graph §4)', () => {
     expect(sleeps).toEqual([2000]);
     expect(seen[0]!.auth).toBe('Bearer T');
     const bad = fakeFetch([{ status: 403, body: { error: { code: 'Forbidden', message: 'no' } } }]);
-    const err = await graphRequest({ token: async () => 'T', fetch: bad.f }, '/me').catch((e) => e);
+    const err = (await graphRequest({ token: async () => 'T', fetch: bad.f }, '/me').catch((e: unknown) => e)) as GraphError;
     expect(err).toBeInstanceOf(GraphError);
     expect(err.code).toBe('Forbidden');
     expect(retryDelayMs(null, 2)).toBe(4000);

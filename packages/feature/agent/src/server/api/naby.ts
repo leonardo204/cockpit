@@ -178,6 +178,10 @@ import type {
 import { getTeamsAccessToken, startTeamsLogin, teamsLogout, teamsStatus, type TeamsStatus } from '../lib/teams/auth';
 import { writeTeamsConfig } from '../lib/teams/config';
 import { probeTeams, type TeamsProbe } from '../lib/teams/graph';
+import { recentChats, type ChatSummary } from '../lib/teams/chats';
+import { setChatWatched } from '../lib/teams/watch';
+import { ensureTeamsBriefingSession, teamsAskPrompt } from '../lib/teams/briefing';
+import { announceProjectSessionsChanged } from '../lib/crossSession';
 import { AUTONOMY_STEP_CAP, resolveMaxSteps } from '../lib/autonomy';
 import {
   readPersonaAutonomy,
@@ -723,6 +727,10 @@ export type NabyAction =
   | { action: 'teams.login' }
   | { action: 'teams.logout' }
   | { action: 'teams.probe' }
+  | { action: 'teams.chats' }
+  | { action: 'teams.briefing.open' }
+  | { action: 'teams.watch.set'; chatId: string; name: string; watched: boolean }
+  | { action: 'teams.ask'; kind: 'summary' | 'reply' | 'todos' | 'catchup'; chatId?: string; name?: string; language?: string }
   // The todo list (teams-graph §5.3) — the sidebar's "Todos" popover.
   | { action: 'todos.list'; status?: 'open' | 'done' | 'all'; limit?: number }
   | { action: 'todos.add'; title: string; note?: string; dueAt?: string; projectCwd?: string }
@@ -1108,6 +1116,12 @@ export type NabyActionResult =
       message?: string;
       /** `teams.status` (teams-graph §3.3). */
       teams?: TeamsStatus;
+      /** `teams.chats` (teams-graph §5a.3). */
+      teamsChats?: ChatSummary[];
+      /** `teams.briefing.open`: the Teams project's briefing session. */
+      teamsBriefing?: { sessionId: string; cwd: string };
+      /** `teams.ask`: where the turn runs, so the screen can switch to it. */
+      teamsAsk?: { sessionId: string; cwd: string };
       /** `teams.probe` (named apart from `mcpOAuth.probe`'s `probe`). */
       teamsProbe?: TeamsProbe;
       /** `todos.list` (teams-graph §5.3). */
@@ -1582,6 +1596,55 @@ export async function runNabyAction(body: NabyAction, ctx: NabyActionContext = {
     }
     case 'teams.logout':
       return teamsLogout(store);
+    case 'teams.chats': {
+      try {
+        return { ok: true, teamsChats: await recentChats(store) };
+      } catch (err) {
+        return { ok: false, error: err instanceof Error ? err.message : String(err) };
+      }
+    }
+    case 'teams.briefing.open': {
+      const where = ensureTeamsBriefingSession(store, { announce: announceProjectSessionsChanged });
+      return { ok: true, teamsBriefing: { sessionId: where.sessionId, cwd: where.cwd } };
+    }
+    case 'teams.watch.set': {
+      if (typeof body.chatId !== 'string' || !body.chatId || typeof body.name !== 'string') {
+        return { ok: false, error: 'chatId and name are required' };
+      }
+      const r = setChatWatched(store, { id: body.chatId, name: body.name }, body.watched === true);
+      return r.ok ? { ok: true } : r;
+    }
+    case 'teams.ask': {
+      const kinds = ['summary', 'reply', 'todos', 'catchup'] as const;
+      if (!kinds.includes(body.kind)) return { ok: false, error: 'unknown kind' };
+      if (body.kind !== 'catchup' && (typeof body.chatId !== 'string' || !body.chatId)) {
+        return { ok: false, error: 'chatId is required' };
+      }
+      const where = ensureTeamsBriefingSession(store, { announce: announceProjectSessionsChanged });
+      const prompt = teamsAskPrompt(
+        body.kind,
+        body.chatId ? { id: body.chatId, name: typeof body.name === 'string' && body.name ? body.name : body.chatId } : undefined,
+        typeof body.language === 'string' && body.language.toLowerCase().startsWith('ko') ? 'ko' : 'en',
+      );
+      const [{ dispatchChat }, { nabySpec }] = await Promise.all([
+        import('../engines/orchestrator'),
+        import('../engines/naby'),
+      ]);
+      const outcome = await dispatchChat(nabySpec, {
+        source: 'teams-panel',
+        prompt,
+        sessionId: where.sessionId,
+        cwd: where.cwd,
+        engine: 'naby',
+      });
+      if (!outcome.ok) {
+        return {
+          ok: false,
+          error: outcome.status === 409 ? 'The Teams briefing session is still answering. Try again when it finishes.' : (outcome.error ?? 'could not start'),
+        };
+      }
+      return { ok: true, teamsAsk: { sessionId: where.sessionId, cwd: where.cwd } };
+    }
     case 'teams.probe': {
       try {
         const teamsProbe = await probeTeams({ token: () => getTeamsAccessToken(store) });

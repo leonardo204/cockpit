@@ -206,6 +206,8 @@ import {
 } from '../../../../../../../dist/naby-runtime.mjs';
 import { runningIndependentCheck, startIndependentCheck } from '../lib/independentCheck';
 import { buildBackgroundTaskTools } from '../lib/backgroundTask';
+import { teamsSignedIn } from '../lib/teams/auth';
+import { buildTeamsTools } from '../lib/teams/tools';
 
 // Re-exported so the session-browsing routes (Phase C-2) can type the store
 // data they map without each re-deriving the deep dist/ path. The store is the
@@ -2213,6 +2215,14 @@ export function createNabySpec(deps: NabyEngineDeps = {}): EngineSpec {
           }, sessionId);
           toolSchemas.push(...taskTools.toolSchemas);
           Object.assign(executors, taskTools.executors);
+        }
+        // ---- Microsoft Teams reads (specs/teams-graph.md §5.2) — only when an
+        // account is signed in, so a turn on a machine without Teams carries no
+        // Teams tools at all. Reads only; sending comes with its own approval.
+        if (await teamsSignedIn(store)) {
+          const teams = buildTeamsTools({ store });
+          toolSchemas.push(...teams.toolSchemas);
+          Object.assign(executors, teams.executors);
         }
         if (reviewLoopOffered && projectCwd) {
           toolSchemas.push(verifySchema);

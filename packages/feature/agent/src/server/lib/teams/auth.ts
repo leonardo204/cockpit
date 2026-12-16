@@ -54,6 +54,8 @@ export type TeamsSignInPhase = 'idle' | 'signing-in' | 'error';
 
 interface TeamsAuthState {
   phase: TeamsSignInPhase;
+  /** Cached "is an account signed in", for the per-turn tool registration. */
+  signedIn?: { at: number; value: boolean };
   error?: string;
   startedAt?: number;
   /** Scopes the last token actually carried — what the tenant really granted. */
@@ -222,6 +224,7 @@ export async function startTeamsLogin(
       if (state().startedAt !== startedAt) return;
       st.phase = 'idle';
       st.grantedScopes = result.scopes;
+      st.signedIn = { at: Date.now(), value: true };
     })
     .catch((err: unknown) => {
       if (state().startedAt !== startedAt) return;
@@ -232,6 +235,28 @@ export async function startTeamsLogin(
       if (timer) clearTimeout(timer);
     });
   return { ok: true, started: true };
+}
+
+const SIGNED_IN_TTL_MS = 60_000;
+
+/**
+ * Whether a Teams account is signed in, cached for a minute: every naby turn
+ * asks (to decide whether the Teams tools exist), and the honest answer needs a
+ * vault decrypt. Sign-in and sign-out reset it.
+ */
+export async function teamsSignedIn(store: Pick<Store, 'getSetting'>): Promise<boolean> {
+  const host = teamsHost();
+  if (!host) return false;
+  const st = state();
+  if (st.signedIn && Date.now() - st.signedIn.at < SIGNED_IN_TTL_MS) return st.signedIn.value;
+  let value = false;
+  try {
+    value = (await (await pcaFor(store, host)).getAllAccounts()).length > 0;
+  } catch {
+    value = false;
+  }
+  st.signedIn = { at: Date.now(), value };
+  return value;
 }
 
 export class TeamsAuthError extends Error {
@@ -288,5 +313,6 @@ export async function teamsLogout(store: Pick<Store, 'getSetting'>): Promise<{ o
   delete st.grantedScopes;
   delete st.startedAt;
   delete st.pca;
+  st.signedIn = { at: Date.now(), value: false };
   return { ok: true };
 }
