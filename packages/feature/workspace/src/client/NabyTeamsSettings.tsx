@@ -42,6 +42,123 @@ async function post<T>(body: Record<string, unknown>): Promise<({ ok: true } & T
   }
 }
 
+interface NotifyPrefsView {
+  enabled: boolean;
+  intervalMin: number;
+  delayMin: number;
+  oneOnOne: boolean;
+  mentions: boolean;
+  watched: boolean;
+}
+interface NotifyView {
+  prefs: NotifyPrefsView;
+  last?: { at: number; checkedChats: number; notified: number; error?: string; skipped?: string };
+  check?: { checkedChats: number; notified: number; skipped?: string };
+}
+
+/** Settings → Connections → Teams → missed-message banners (teams-graph §6). */
+function TeamsNotifySettings() {
+  const { t } = useTranslation();
+  const [view, setView] = useState<NotifyView | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [checkNote, setCheckNote] = useState<string | null>(null);
+
+  useEffect(() => {
+    void post<{ teamsNotify: NotifyView }>({ action: 'teams.notify.get' }).then((r) => {
+      if (r.ok) setView(r.teamsNotify);
+    });
+  }, []);
+
+  const set = useCallback(async (patch: Partial<NotifyPrefsView>) => {
+    setView((v) => (v ? { ...v, prefs: { ...v.prefs, ...patch } } : v));
+    const r = await post<{ teamsNotify: NotifyView }>({ action: 'teams.notify.set', ...patch });
+    if (r.ok) setView(r.teamsNotify);
+  }, []);
+
+  const checkNow = useCallback(async () => {
+    setChecking(true);
+    setCheckNote(null);
+    const r = await post<{ teamsNotify: NotifyView }>({ action: 'teams.notify.check' });
+    setChecking(false);
+    if (!r.ok) setCheckNote(r.error);
+    else if (r.teamsNotify.check?.skipped) setCheckNote(t(`teamsSettings.notify.skipped.${r.teamsNotify.check.skipped}`));
+    else
+      setCheckNote(
+        t('teamsSettings.notify.checked', {
+          chats: r.teamsNotify.check?.checkedChats ?? 0,
+          count: r.teamsNotify.check?.notified ?? 0,
+        }),
+      );
+  }, [t]);
+
+  if (!view) return null;
+  const p = view.prefs;
+  const box = (key: 'oneOnOne' | 'mentions' | 'watched') => (
+    <label className="flex items-center gap-2 text-xs text-foreground">
+      <input type="checkbox" checked={p[key]} disabled={!p.enabled} onChange={(e) => void set({ [key]: e.target.checked })} />
+      {t(`teamsSettings.notify.${key}`)}
+    </label>
+  );
+  return (
+    <div className="space-y-2 rounded border border-border p-2" data-testid="teams-notify-settings">
+      <label className="flex items-center gap-2 text-xs font-medium text-foreground">
+        <input type="checkbox" checked={p.enabled} onChange={(e) => void set({ enabled: e.target.checked })} />
+        {t('teamsSettings.notify.enabled')}
+      </label>
+      <p className="text-[0.714rem] text-muted-foreground leading-relaxed">{t('teamsSettings.notify.description')}</p>
+      <div className="flex flex-col gap-1 pl-5">
+        {box('oneOnOne')}
+        {box('mentions')}
+        {box('watched')}
+      </div>
+      <div className="flex flex-wrap items-center gap-3 pl-5 text-xs">
+        <label className="flex items-center gap-1">
+          {t('teamsSettings.notify.delay')}
+          <select
+            value={p.delayMin}
+            disabled={!p.enabled}
+            onChange={(e) => void set({ delayMin: Number(e.target.value) })}
+            className="text-xs px-1 py-0.5 rounded border border-border bg-background"
+          >
+            {[0, 5, 10, 30, 60].map((m) => (
+              <option key={m} value={m}>
+                {m === 0 ? t('teamsSettings.notify.immediately') : t('teamsSettings.notify.minutes', { count: m })}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="flex items-center gap-1">
+          {t('teamsSettings.notify.interval')}
+          <select
+            value={p.intervalMin}
+            disabled={!p.enabled}
+            onChange={(e) => void set({ intervalMin: Number(e.target.value) })}
+            className="text-xs px-1 py-0.5 rounded border border-border bg-background"
+          >
+            {[1, 2, 5, 10].map((m) => (
+              <option key={m} value={m}>
+                {t('teamsSettings.notify.minutes', { count: m })}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button
+          onClick={() => void checkNow()}
+          disabled={checking || !p.enabled}
+          className="text-xs px-2 py-0.5 rounded border border-border hover:bg-muted disabled:opacity-50"
+          data-testid="teams-notify-check"
+        >
+          {t('teamsSettings.notify.checkNow')}
+        </button>
+      </div>
+      {checkNote && <div className="pl-5 text-[0.714rem] text-muted-foreground">{checkNote}</div>}
+      {!checkNote && view.last?.error && (
+        <div className="pl-5 text-[0.714rem] text-destructive break-words">{t('teamsSettings.notify.lastError', { error: view.last.error })}</div>
+      )}
+    </div>
+  );
+}
+
 export function NabyTeamsSettings({ isOpen }: { isOpen: boolean }) {
   const { t } = useTranslation();
   const [status, setStatus] = useState<TeamsStatusView | null>(null);
@@ -200,6 +317,8 @@ export function NabyTeamsSettings({ isOpen }: { isOpen: boolean }) {
           )}
         </div>
       )}
+
+      {connected && <TeamsNotifySettings />}
 
       <p className="text-[0.714rem] text-muted-foreground leading-relaxed">{t('teamsSettings.dataNote')}</p>
 

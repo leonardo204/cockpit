@@ -7,7 +7,9 @@ import { htmlToText } from './text';
 import { chatDisplayName, listChatMessages, type FetchLike, type GraphDeps } from './graph';
 import { messageLine, resetTeamsChatCacheForTests } from './chats';
 import { buildTeamsTools, resolveChat, TEAMS_READ_CHAT_TOOL, TEAMS_LIST_CHATS_TOOL } from './tools';
-import { ensureTeamsBriefingSession, teamsAskPrompt, TEAMS_BRIEFING_SESSION_KEY } from './briefing';
+import { draftWithChatTag, ensureTeamsBriefingSession, teamsAskPrompt, TEAMS_BRIEFING_SESSION_KEY } from './briefing';
+import { runNabyAction } from '../../api/naby';
+import { getStore } from '../../engines/naby';
 import { isWatched, readWatchedChats, setChatWatched } from './watch';
 import { orderTeamsChats } from '../../../client/TeamsPanel';
 
@@ -176,7 +178,7 @@ describe('watched chats, briefing session, panel order (teams-graph §5.1, §5a)
 
   it('a double-click opens the briefing session through teams.briefing.open', () => {
     const panel = readFileSync(join(__dirname, '../../../client/TeamsPanel.tsx'), 'utf8');
-    expect(panel).toMatch(/onDoubleClick=\{\(\) => void openBriefing\(\)\}/);
+    expect(panel).toMatch(/onDoubleClick=\{\(\) => void openBriefing\(chat\)\}/);
     expect(panel).toMatch(/action: 'teams\.briefing\.open'/);
     const api = readFileSync(join(__dirname, '../../api/naby.ts'), 'utf8');
     expect(api).toMatch(/case 'teams\.briefing\.open': \{\s*const where = ensureTeamsBriefingSession/);
@@ -187,5 +189,21 @@ describe('watched chats, briefing session, panel order (teams-graph §5.1, §5a)
     expect(sidebar).toMatch(/<TeamsPanel collapsed=\{collapsed\} onSwitchProject=\{onSwitchProject\} \/>/);
     const engine = readFileSync(join(__dirname, '../../engines/naby.ts'), 'utf8');
     expect(engine).toMatch(/if \(await teamsSignedIn\(store\)\) \{\s*const teams = buildTeamsTools\(\{ store \}\);/);
+  });
+
+  it('a double-clicked chat becomes a tag in the briefing composer, appended and never doubled', async () => {
+    expect(draftWithChatTag(undefined, '프로젝트 A - DEV')).toBe('[Teams · 프로젝트 A - DEV] ');
+    expect(draftWithChatTag('요약해 줘', 'DS TF')).toBe('요약해 줘 [Teams · DS TF] ');
+    expect(draftWithChatTag('[Teams · DS TF] ', 'DS TF')).toBe('[Teams · DS TF] ');
+    const r = (await runNabyAction({ action: 'teams.briefing.open', chatName: '프로젝트 A - DEV' })) as {
+      ok: boolean;
+      teamsBriefing?: { sessionId: string };
+    };
+    expect(r.ok).toBe(true);
+    const draft = getStore().getSessionDraft(r.teamsBriefing!.sessionId);
+    expect(draft?.text).toBe('[Teams · 프로젝트 A - DEV] ');
+    // Announced as another screen's write, so a composer already showing the
+    // session picks it up instead of ignoring its own echo.
+    expect(draft?.screen).toBe('browser:naby-teams-panel');
   });
 });

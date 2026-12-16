@@ -159,8 +159,11 @@ export function TeamsPanel({
 
   // Double-click a chat: open the Teams project at its briefing session (the
   // server creates both on first use), without asking anything yet.
-  const openBriefing = useCallback(async () => {
-    const r = await post<{ teamsBriefing: { sessionId: string; cwd: string } }>({ action: 'teams.briefing.open' });
+  const openBriefing = useCallback(async (chat?: ChatRow) => {
+    const r = await post<{ teamsBriefing: { sessionId: string; cwd: string } }>({
+      action: 'teams.briefing.open',
+      ...(chat ? { chatName: chat.name } : {}),
+    });
     if (!r.ok) {
       setError(r.error);
       return;
@@ -176,7 +179,7 @@ export function TeamsPanel({
       <div
         className="group flex items-center gap-2 px-3 py-2 hover:bg-accent/60 cursor-pointer"
         onClick={() => setExpanded((id) => (id === chat.id ? null : chat.id))}
-        onDoubleClick={() => void openBriefing()}
+        onDoubleClick={() => void openBriefing(chat)}
         title={t('teamsPanel.doubleClickHint')}
       >
         <span className={`w-2 h-2 rounded-full flex-shrink-0 ${chat.unread ? 'bg-brand' : 'bg-transparent'}`} />

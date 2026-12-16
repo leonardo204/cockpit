@@ -36,6 +36,9 @@ export interface TeamsHost {
   clearCache(): void;
   secure(): boolean;
   openExternal(url: string): Promise<void>;
+  /** Raise the "missed Teams message" OS banner (§8.2). Optional: an older
+   *  desktop build without it simply has no banners. */
+  notify?(label: string, locale: 'ko' | 'en'): void;
 }
 
 type G = typeof globalThis & {

@@ -3672,7 +3672,26 @@
     "advanced": "Advanced: app registration",
     "default": "default",
     "saveIds": "Save",
-    "idsHint": "Only for a different Azure app registration. Leave empty to keep the default."
+    "idsHint": "Only for a different Azure app registration. Leave empty to keep the default.",
+    "notify": {
+      "enabled": "Tell me about missed messages",
+      "description": "A desktop notification for a Teams message that is still unread a while after it arrived — the one that slipped past Teams' own banner. Checked only while naby is open.",
+      "oneOnOne": "1:1 messages",
+      "mentions": "Messages that @mention me",
+      "watched": "Messages in chats I watch",
+      "delay": "Missed after",
+      "immediately": "right away",
+      "minutes": "{{count}} min",
+      "interval": "Check every",
+      "checkNow": "Check now",
+      "checked": "Checked {{chats}} unread chat(s) · {{count}} notification(s)",
+      "lastError": "Last check failed: {{error}}",
+      "skipped": {
+        "no-host": "Only in the desktop app.",
+        "signed-out": "Teams is not connected.",
+        "disabled": "Turned off."
+      }
+    }
   },
   "teamsPanel": {
     "justNow": "just now",

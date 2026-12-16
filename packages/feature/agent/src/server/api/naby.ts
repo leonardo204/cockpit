@@ -180,7 +180,15 @@ import { writeTeamsConfig } from '../lib/teams/config';
 import { probeTeams, type TeamsProbe } from '../lib/teams/graph';
 import { recentChats, type ChatSummary } from '../lib/teams/chats';
 import { setChatWatched } from '../lib/teams/watch';
-import { ensureTeamsBriefingSession, teamsAskPrompt } from '../lib/teams/briefing';
+import {
+  checkMissedTeamsMessages,
+  readTeamsNotifyPrefs,
+  teamsWatchStatus,
+  writeTeamsNotifyPrefs,
+  type TeamsCheckResult,
+  type TeamsNotifyPrefs,
+} from '../lib/teams/watcher';
+import { draftWithChatTag, ensureTeamsBriefingSession, teamsAskPrompt, TEAMS_PANEL_SCREEN } from '../lib/teams/briefing';
 import { announceProjectSessionsChanged } from '../lib/crossSession';
 import { AUTONOMY_STEP_CAP, resolveMaxSteps } from '../lib/autonomy';
 import {
@@ -728,7 +736,10 @@ export type NabyAction =
   | { action: 'teams.logout' }
   | { action: 'teams.probe' }
   | { action: 'teams.chats' }
-  | { action: 'teams.briefing.open' }
+  | { action: 'teams.briefing.open'; chatName?: string }
+  | { action: 'teams.notify.get' }
+  | { action: 'teams.notify.set'; enabled?: boolean; intervalMin?: number; delayMin?: number; oneOnOne?: boolean; mentions?: boolean; watched?: boolean }
+  | { action: 'teams.notify.check' }
   | { action: 'teams.watch.set'; chatId: string; name: string; watched: boolean }
   | { action: 'teams.ask'; kind: 'summary' | 'reply' | 'todos' | 'catchup'; chatId?: string; name?: string; language?: string }
   // The todo list (teams-graph §5.3) — the sidebar's "Todos" popover.
@@ -1118,6 +1129,8 @@ export type NabyActionResult =
       teams?: TeamsStatus;
       /** `teams.chats` (teams-graph §5a.3). */
       teamsChats?: ChatSummary[];
+      /** `teams.notify.*` (teams-graph §6): the missed-message settings and the last check. */
+      teamsNotify?: { prefs: TeamsNotifyPrefs; last?: ReturnType<typeof teamsWatchStatus>; check?: TeamsCheckResult };
       /** `teams.briefing.open`: the Teams project's briefing session. */
       teamsBriefing?: { sessionId: string; cwd: string };
       /** `teams.ask`: where the turn runs, so the screen can switch to it. */
@@ -1603,8 +1616,40 @@ export async function runNabyAction(body: NabyAction, ctx: NabyActionContext = {
         return { ok: false, error: err instanceof Error ? err.message : String(err) };
       }
     }
+    case 'teams.notify.get':
+      return { ok: true, teamsNotify: { prefs: readTeamsNotifyPrefs(store), last: teamsWatchStatus() } };
+    case 'teams.notify.set': {
+      writeTeamsNotifyPrefs(store, {
+        ...(typeof body.enabled === 'boolean' ? { enabled: body.enabled } : {}),
+        ...(typeof body.intervalMin === 'number' ? { intervalMin: body.intervalMin } : {}),
+        ...(typeof body.delayMin === 'number' ? { delayMin: body.delayMin } : {}),
+        ...(typeof body.oneOnOne === 'boolean' ? { oneOnOne: body.oneOnOne } : {}),
+        ...(typeof body.mentions === 'boolean' ? { mentions: body.mentions } : {}),
+        ...(typeof body.watched === 'boolean' ? { watched: body.watched } : {}),
+      });
+      return { ok: true, teamsNotify: { prefs: readTeamsNotifyPrefs(store), last: teamsWatchStatus() } };
+    }
+    case 'teams.notify.check': {
+      try {
+        const check = await checkMissedTeamsMessages(store);
+        return { ok: true, teamsNotify: { prefs: readTeamsNotifyPrefs(store), check } };
+      } catch (err) {
+        return { ok: false, error: err instanceof Error ? err.message : String(err) };
+      }
+    }
     case 'teams.briefing.open': {
       const where = ensureTeamsBriefingSession(store, { announce: announceProjectSessionsChanged });
+      // A double-clicked chat lands in the composer as a tag (teams-graph §5a.3).
+      if (typeof body.chatName === 'string' && body.chatName.trim()) {
+        const before = store.getSessionDraft(where.sessionId);
+        runSessionDraftAction(store, {
+          action: 'session.draft.set',
+          sessionId: where.sessionId,
+          text: draftWithChatTag(before?.text, body.chatName.trim()),
+          files: before?.files ?? [],
+          screen: TEAMS_PANEL_SCREEN,
+        });
+      }
       return { ok: true, teamsBriefing: { sessionId: where.sessionId, cwd: where.cwd } };
     }
     case 'teams.watch.set': {

@@ -3672,7 +3672,26 @@
     "advanced": "고급: 앱 등록 정보",
     "default": "기본값",
     "saveIds": "저장",
-    "idsHint": "다른 Azure 앱을 쓸 때만 바꾸세요. 비워 두면 기본값을 써요."
+    "idsHint": "다른 Azure 앱을 쓸 때만 바꾸세요. 비워 두면 기본값을 써요.",
+    "notify": {
+      "enabled": "놓친 메시지 알려 주기",
+      "description": "도착하고 시간이 지나도 아직 안 읽은 Teams 메시지를 데스크톱 알림으로 알려 줘요. Teams 자체 알림을 놓친 경우를 위한 거예요. 나비가 켜져 있을 때만 확인해요.",
+      "oneOnOne": "1:1 메시지",
+      "mentions": "나를 멘션한 메시지",
+      "watched": "지켜보는 대화방의 메시지",
+      "delay": "놓친 것으로 볼 시간",
+      "immediately": "바로",
+      "minutes": "{{count}}분",
+      "interval": "확인 간격",
+      "checkNow": "지금 확인",
+      "checked": "안 읽은 채팅 {{chats}}개 확인 · 알림 {{count}}개",
+      "lastError": "마지막 확인 실패: {{error}}",
+      "skipped": {
+        "no-host": "데스크톱 앱에서만 돼요.",
+        "signed-out": "Teams가 연결돼 있지 않아요.",
+        "disabled": "꺼져 있어요."
+      }
+    }
   },
   "teamsPanel": {
     "justNow": "방금",

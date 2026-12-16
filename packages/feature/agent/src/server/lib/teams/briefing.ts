@@ -93,3 +93,29 @@ export function teamsAskPrompt(
       return 'Go through the unread messages in my watched Teams chats and tell me first about requests to me and anything I must not miss.';
   }
 }
+
+/** The tag a double-clicked chat puts into the briefing composer. Exact chat
+ *  name, so naby's tools resolve it without guessing. */
+export function teamsChatTag(name: string): string {
+  return `[Teams · ${name.replace(/[\[\]\n\r]/g, ' ').trim()}]`;
+}
+
+/**
+ * The briefing draft after a double-click on `name`: the tag appended to what is
+ * already there (never replacing what the user typed), and not added twice.
+ */
+export function draftWithChatTag(existing: string | undefined, name: string): string {
+  const tag = teamsChatTag(name);
+  const text = (existing ?? '').replace(/\s+$/, '');
+  if (text.includes(tag)) return existing ?? '';
+  return text ? `${text} ${tag} ` : `${tag} `;
+}
+
+/**
+ * Who wrote the draft, as far as the draft sync is concerned. Deliberately NOT
+ * the desktop's own key (`app`): a composer ignores pushes from its own screen,
+ * and the briefing session may already be the one on screen — so the server's
+ * write is announced as coming from elsewhere, and an untouched composer takes
+ * it. A well-formed browser-style key, so draftScreenOf keeps it.
+ */
+export const TEAMS_PANEL_SCREEN = 'browser:naby-teams-panel';

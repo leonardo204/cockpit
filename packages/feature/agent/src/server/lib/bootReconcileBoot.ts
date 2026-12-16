@@ -11,6 +11,7 @@ import { kickRecommendationSweep } from './participantRecommend';
 import { ensureMemoryPagesReady } from './memoryPagesReady';
 import { refreshOrgMemoryPages } from './orgMemoryPages';
 import { resumeEmbeddings } from './memoryEmbeddings';
+import { startTeamsWatch } from './teams/watcher';
 
 /** Settle what an unclean shutdown left behind. Never throws — a boot that
  *  cannot tidy is still a boot. */
@@ -48,4 +49,7 @@ export function runBootReconcile(): void {
   } catch (e) {
     console.warn(`[boot] recommendation sweep not started: ${e instanceof Error ? e.message : String(e)}`);
   }
+  // Missed Teams messages (teams-graph §6). A no-op outside the desktop app
+  // and while Teams is not signed in; never throws.
+  startTeamsWatch(getStore);
 }
