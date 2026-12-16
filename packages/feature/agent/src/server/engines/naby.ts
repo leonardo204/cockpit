@@ -313,6 +313,7 @@ import { stageInstruction } from '../lib/stageTurn';
 import { fastGrowthInstruction } from '../lib/fastGrowth';
 import { handoffInstruction } from '../lib/sessionHandoff';
 import { JOB_REPORT_SOURCE, makeJobSink } from '../lib/backgroundJobReport';
+import { touchProjectAnnounced } from '../lib/projectsChanged';
 import { makeReviewLoopTool, REVIEW_LOOP_TOOL_NAME, REVIEW_LOOP_RULE } from '../lib/reviewLoopRun';
 import { makeCrossSessionTools, readCrossSessionEnabled, type CrossSessionDeps } from '../lib/crossSession';
 import { speechMetaFrom } from '../lib/speechCorrection';
@@ -962,7 +963,7 @@ export function createNabySpec(deps: NabyEngineDeps = {}): EngineSpec {
           // (multi-agent-chat §8.16) — seated before routing reads the roster.
           seatPinnedParticipants(store, sessionId);
         }
-        if (projectCwd) store.touchProject(projectCwd);
+        if (projectCwd) touchProjectAnnounced(store, projectCwd);
         // THIS TURN STARTS THE CONVERSATION — not "this turn minted the row". A
         // session can exist before its first message (a participant added to a
         // new chat mints it; so does a fast-growth session), and that first turn

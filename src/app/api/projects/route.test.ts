@@ -16,6 +16,15 @@ import { join } from 'node:path';
 
 const dir = mkdtempSync(join(tmpdir(), 'naby-projects-route-'));
 let route: typeof import('./route');
+let stateRoute: typeof import('../project-state/route');
+
+/** The user removing a project: the one path that deletes (plan-naby 2.0). */
+const removeProject = async (cwd: string) => {
+  const res = await stateRoute.DELETE(
+    new Request(`http://127.0.0.1/api/project-state?cwd=${encodeURIComponent(cwd)}`, { method: 'DELETE' }),
+  );
+  expect(res.ok).toBe(true);
+};
 let store: { listProjects(): Array<{ cwd: string }>; getSetting(k: string): string | undefined };
 
 const post = async (body: unknown) => {
@@ -35,6 +44,7 @@ beforeAll(async () => {
   // resolves the path once and caches the handle for the process.
   process.env.NABY_DB_PATH = join(dir, 'app.db');
   route = await import('./route');
+  stateRoute = await import('../project-state/route');
   const naby = await import('@cockpit/feature-agent/server/engines/naby');
   store = naby.getStore() as unknown as typeof store;
 
@@ -95,11 +105,14 @@ describe('POST /api/projects — an absent field means "leave it alone"', () => 
     expect(store.listProjects().map((p) => p.cwd).sort()).toEqual(['/work/alpha', '/work/beta']);
   });
 
-  it('still reconciles the project list when the body does carry one', async () => {
+  it('a list save never removes a project; removing one is DELETE /api/project-state', async () => {
     const widthBefore = store.getSetting('ui.sidebarWidth');
 
+    // A window that only knows alpha saves: beta stays (plan-naby 2.0).
     await post({ projects: [{ cwd: '/work/alpha' }], activeIndex: 0, collapsed: false });
+    expect(store.listProjects().map((p) => p.cwd).sort()).toEqual(['/work/alpha', '/work/beta']);
 
+    await removeProject('/work/beta');
     expect(store.listProjects().map((p) => p.cwd)).toEqual(['/work/alpha']);
     expect(store.getSetting('ui.collapsed')).toBe('false');
     // …and the widths it never mentioned are still there.
@@ -154,7 +167,7 @@ describe('/api/projects — sidebar project groups (project-groups §3)', () => 
   });
 
   it('removing a project takes it out of its group, in storage too', async () => {
-    await post({ projects: [{ cwd: '/work/beta' }, { cwd: '/work/gamma' }] });
+    await removeProject('/work/alpha');
 
     const groups = await getGroups();
     expect(groups?.find((x) => x.id === 'g_one')?.cwds).toEqual([]);
@@ -278,12 +291,66 @@ describe('the sidebar order is the order the list save sent (project-groups §9)
         { cwd: '/order/b', lastOpenedAt: 2 },
       ],
     });
-    expect(JSON.parse(store.getSetting('sidebar.projectOrder')!)).toEqual(['/order/c', '/order/a', '/order/b']);
-    expect(await getProjects()).toEqual(['/order/c', '/order/a', '/order/b']);
+    // The sender's projects first, in its order; the projects it did not send
+    // keep their place after them.
+    expect(JSON.parse(store.getSetting('sidebar.projectOrder')!).slice(0, 3)).toEqual(['/order/c', '/order/a', '/order/b']);
+    expect((await getProjects()).slice(0, 3)).toEqual(['/order/c', '/order/a', '/order/b']);
   });
 
   it('a save without `projects` leaves the order alone', async () => {
+    const before = await getProjects();
     await post({ sidebarWidth: 250 });
-    expect(await getProjects()).toEqual(['/order/c', '/order/a', '/order/b']);
+    expect(await getProjects()).toEqual(before);
+  });
+});
+
+describe('a window holding an older list cannot delete what it does not know (plan-naby 2.0)', () => {
+  const getAll = async () => {
+    const res = await route.GET(new Request('http://127.0.0.1/api/projects'));
+    const json = (await res.json()) as { data?: unknown } & Record<string, unknown>;
+    return (json.data ?? json) as { projects: { cwd: string }[]; groups: { id: string; cwds: string[] }[] };
+  };
+
+  it('keeps a project added elsewhere, with its sessions, its place and its group', async () => {
+    const naby = await import('@cockpit/feature-agent/server/engines/naby');
+    const s = naby.getStore();
+    // Window A loaded this list.
+    await post({ projects: [{ cwd: '/stale/one' }, { cwd: '/stale/two' }] });
+    const windowA = (await getAll()).projects.map((p) => ({ cwd: p.cwd }));
+    // Meanwhile another window (or Teams, or sync) adds a project, with a
+    // conversation, and puts it in a group.
+    await post({ projects: [...windowA, { cwd: '/stale/new' }], groups: [{ id: 'g_new', name: 'Elsewhere', cwds: ['/stale/new'] }] });
+    const session = s.createSession('p', 'Talk', '/stale/new');
+
+    // Window A, still holding its old list, reorders and regroups.
+    const reordered = [...windowA].reverse();
+    await post({ projects: reordered, groups: [{ id: 'g_a', name: 'Mine', cwds: ['/stale/one'] }] });
+
+    const after = await getAll();
+    expect(after.projects.map((p) => p.cwd)).toContain('/stale/new');
+    expect(s.getSession(session.sessionId)).toBeDefined();
+    // A's own order first, the project it did not know after it.
+    const order = JSON.parse(store.getSetting('sidebar.projectOrder')!) as string[];
+    expect(order.slice(0, reordered.length)).toEqual(reordered.map((p) => p.cwd));
+    expect(order.indexOf('/stale/new')).toBeGreaterThanOrEqual(reordered.length);
+    // A's grouping applies to what A knows; the other project keeps its group.
+    expect(after.groups.find((g) => g.id === 'g_a')?.cwds).toEqual(['/stale/one']);
+    expect(after.groups.find((g) => g.id === 'g_new')?.cwds).toEqual(['/stale/new']);
+  });
+
+  it('tells every open window when a save adds a project', async () => {
+    const g = globalThis as unknown as { __cockpitGlobalStateClients?: Set<unknown> };
+    const before = g.__cockpitGlobalStateClients;
+    const pushed: string[] = [];
+    g.__cockpitGlobalStateClients = new Set([{ readyState: 1, send: (d: string) => pushed.push(d) }]);
+    try {
+      const known = (await getAll()).projects.map((p) => ({ cwd: p.cwd }));
+      await post({ projects: known });
+      expect(pushed).toEqual([]);
+      await post({ projects: [...known, { cwd: '/stale/another' }] });
+      expect(pushed.map((d) => JSON.parse(d).type)).toEqual(['projects-changed']);
+    } finally {
+      g.__cockpitGlobalStateClients = before;
+    }
   });
 });

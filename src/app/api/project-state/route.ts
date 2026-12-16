@@ -31,6 +31,15 @@
  * loop both end in, and the state read back. This file keeps the HTTP: parse,
  * map a refusal to ValidationError, wrap the store work, broadcast.
  */
+import {
+  parseStoredGroups,
+  parseStoredProjectOrder,
+  PROJECT_GROUPS_SETTING_KEY,
+  PROJECT_ORDER_SETTING_KEY,
+  serializeGroups,
+  serializeProjectOrder,
+} from "@cockpit/feature-workspace/server"
+import { announceProjectsChanged } from "@cockpit/feature-agent/server/lib/projectsChanged"
 import { Effect } from "effect"
 import { handler, ok, parseJsonRaw } from "@cockpit/effect-runtime/server"
 import { FSError, ValidationError } from "@cockpit/effect-core"
@@ -120,12 +129,30 @@ export const DELETE = handler((req) =>
       )
     }
     yield* Effect.try({
-      try: () => getStore().removeProject(cwd),
+      try: () => {
+        const store = getStore()
+        store.removeProject(cwd)
+        // The sidebar order and groups stop naming it too. The list save used
+        // to do this as a side effect of removing; it no longer removes.
+        const known = store.listProjects().map((p) => p.cwd)
+        const order = store.getSetting(PROJECT_ORDER_SETTING_KEY)
+        if (order) {
+          const next = serializeProjectOrder(parseStoredProjectOrder(order).filter((c) => c !== cwd))
+          if (next !== order) store.setSetting(PROJECT_ORDER_SETTING_KEY, next)
+        }
+        const groups = store.getSetting(PROJECT_GROUPS_SETTING_KEY)
+        if (groups) {
+          const next = serializeGroups(parseStoredGroups(groups, known))
+          if (next !== groups) store.setSetting(PROJECT_GROUPS_SETTING_KEY, next)
+        }
+      },
       catch: (cause) => new FSError({ path: "app.db:project-state", op: "rm", cause }),
     })
-    yield* Effect.sync(() =>
+    yield* Effect.sync(() => {
       broadcastToGlobalState({ type: "project-state-changed", cwd, closedSessionIds: [] })
-    )
+      // Every window drops it from its list (plan-naby 2.0).
+      announceProjectsChanged()
+    })
     return ok({ deleted: true })
   })
 )

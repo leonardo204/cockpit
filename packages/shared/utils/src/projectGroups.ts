@@ -235,3 +235,63 @@ export function orderProjects<P extends { cwd: string }>(
   const rest = projects.filter((p) => !rank.has(p.cwd));
   return [...named, ...rest];
 }
+
+// ─────────────────────────────────────────────────────────
+// A SAVE FROM A WINDOW THAT MAY BE BEHIND (plan-naby 2.0, 2026-12-17).
+//
+// A window sends the project list, order and groups it holds. Another window,
+// Teams, a new chat project or (later) device sync may have added a project
+// since that window last loaded. A save is never a delete: what the sender does
+// not know about keeps its place at the end of the order and keeps its group.
+// Removing a project is DELETE /api/project-state, and nothing else.
+// ─────────────────────────────────────────────────────────
+
+/**
+ * The order to store after a save: the sender's projects in the sender's order,
+ * then every other project the store holds, in the order stored before.
+ */
+export function mergeSavedProjectOrder(
+  sent: ReadonlyArray<string>,
+  storedOrder: ReadonlyArray<string>,
+  knownCwds: ReadonlyArray<string>,
+): string[] {
+  const known = new Set(knownCwds);
+  const out: string[] = [];
+  const seen = new Set<string>();
+  const push = (c: string) => {
+    if (!c || seen.has(c) || !known.has(c)) return;
+    seen.add(c);
+    out.push(c);
+  };
+  for (const c of sent) push(c);
+  for (const c of storedOrder) push(c);
+  for (const c of knownCwds) push(c);
+  return out;
+}
+
+/**
+ * The groups to store after a save that carried groups. The sender decides for
+ * every project it knows. A project it does not know keeps the group it had: in
+ * the same group if the sender still has that group, otherwise in that group
+ * kept as it was, holding only those projects.
+ */
+export function mergeSavedGroups(
+  sent: unknown,
+  stored: ReadonlyArray<ProjectGroup>,
+  senderCwds: ReadonlyArray<string>,
+  knownCwds: ReadonlyArray<string>,
+): ProjectGroup[] {
+  const groups = normalizeGroups(sent, knownCwds).map((g) => ({ ...g, cwds: [...g.cwds] }));
+  const senderKnows = new Set(senderCwds);
+  const known = new Set(knownCwds);
+  const claimed = new Set(groups.flatMap((g) => g.cwds));
+  for (const g of stored) {
+    const keep = g.cwds.filter((c) => !senderKnows.has(c) && known.has(c) && !claimed.has(c));
+    if (keep.length === 0) continue;
+    for (const c of keep) claimed.add(c);
+    const same = groups.find((x) => x.id === g.id);
+    if (same) same.cwds.push(...keep);
+    else groups.push({ id: g.id, name: g.name, collapsed: g.collapsed, cwds: keep });
+  }
+  return groups;
+}

@@ -9,7 +9,8 @@ import {
   SIDEBAR_MAX_WIDTH,
   SIDEBAR_MIN_WIDTH,
 } from './ProjectSidebar';
-import { ResizeHandle, ServerDisconnectedBanner, useReloadOnNewBuild } from '@cockpit/shared-ui';
+import { ResizeHandle, ServerDisconnectedBanner, toast, useReloadOnNewBuild, useWebSocket } from '@cockpit/shared-ui';
+import { activeIndexAfter, reconcileProjectList } from './projectListReconcile';
 import { EmptyState } from './EmptyState';
 import { SessionBrowser } from './SessionBrowser';
 import { useProjectFolderMenu } from './ProjectFolderMenu';
@@ -204,6 +205,33 @@ export function Workspace({ initialCwd, initialSessionId }: WorkspaceProps) {
       setIsLoaded(true);
     }
   }, [projectsQuery]);
+
+  // ── The list follows the server (plan-naby 2.0) ──────────────────────────
+  //
+  // A project can appear or go away without this window asking: another
+  // window, the Teams project, a new chat project, a turn run in a new folder.
+  // The server pushes `projects-changed`; the window reads the list again and
+  // merges it into the one it holds, so it never keeps (or saves) an old list.
+  const projectsRef = useRef(projects);
+  useEffect(() => { projectsRef.current = projects; });
+  const activeIndexRef = useRef(activeIndex);
+  useEffect(() => { activeIndexRef.current = activeIndex; });
+  const refreshProjectList = useCallback(async () => {
+    const [{ Effect }, { BrowserRuntime }] = await Promise.all([import('effect'), import('@cockpit/effect-runtime')]);
+    const exit = await BrowserRuntime.runPromise(fetchProjects.pipe(Effect.either));
+    if (exit._tag === 'Left') return;
+    const data = exit.right;
+    const held = projectsRef.current;
+    const activeCwd = held[activeIndexRef.current]?.cwd;
+    const next = reconcileProjectList(held, data.projects || []);
+    setProjects(next);
+    setActiveIndex(activeIndexAfter(next, activeCwd, activeIndexRef.current));
+    if (Array.isArray(data.groups)) setProjectGroups(data.groups);
+  }, []);
+  const onGlobalPush = useCallback((raw: unknown) => {
+    if ((raw as { type?: unknown } | null)?.type === 'projects-changed') void refreshProjectList();
+  }, [refreshProjectList]);
+  useWebSocket({ url: '/ws/global-state', onMessage: onGlobalPush });
 
   // Save project list — fire-and-forget; failures only logged.
   const saveProjects = useCallback(
@@ -566,22 +594,31 @@ export function Workspace({ initialCwd, initialSessionId }: WorkspaceProps) {
     setActiveIndex(newActiveIndex);
     saveProjects(newProjects, newActiveIndex, collapsed);
 
-    // Removing a project also discards its session history — otherwise the
-    // sessions linger as ghosts in the session browsers. Fire-and-forget and
-    // idempotent server-side, so a project that never had a state file is fine.
+    // THE REMOVAL ITSELF. Saving the list no longer deletes anything
+    // (plan-naby 2.0): DELETE /api/project-state is the one path, and it drops
+    // the project with its session history. If it fails, the project is still
+    // there, so the list goes back and the user is told instead of being shown
+    // a removal that did not happen.
     if (removed?.cwd) {
+      const before = projects;
+      const beforeIndex = activeIndex;
       void (async () => {
         const [{ BrowserRuntime }, { deleteProjectState }] = await Promise.all([
           import('@cockpit/effect-runtime'),
           import('./effect/stateClient'),
         ]);
         const { Effect } = await import('effect');
-        await BrowserRuntime.runPromise(
-          deleteProjectState(removed.cwd).pipe(Effect.catchAll(() => Effect.void))
-        );
+        const exit = await BrowserRuntime.runPromise(deleteProjectState(removed.cwd).pipe(Effect.either));
+        if (exit._tag === 'Left') {
+          console.error('Failed to remove project:', exit.left);
+          setProjects(before);
+          setActiveIndex(beforeIndex);
+          saveProjects(before, beforeIndex, collapsed);
+          toast(t('workspace.removeProjectFailed', { defaultValue: 'Could not remove the project. It is still in the list.' }), 'error');
+        }
       })();
     }
-  }, [projects, activeIndex, collapsed, saveProjects]);
+  }, [projects, activeIndex, collapsed, saveProjects, t]);
 
   // Open a project by path — the shared body behind every "add/open this
   // folder" affordance (sidebar project browser, home screen Open/Create, a

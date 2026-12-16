@@ -31,7 +31,8 @@ import type { ProjectsData } from "@cockpit/feature-workspace/server"
 import {
   customProjectTitle,
   folderNameOf,
-  normalizeGroups,
+  mergeSavedGroups,
+  mergeSavedProjectOrder,
   orderProjects,
   parseStoredGroups,
   parseStoredProjectOrder,
@@ -42,6 +43,7 @@ import {
 } from "@cockpit/feature-workspace/server"
 import { getStore } from "@cockpit/feature-agent/server/engines/naby"
 import { isChatOnlyProject } from "@cockpit/feature-agent/server/lib/chatProjects"
+import { announceProjectsChanged } from "@cockpit/feature-agent/server/lib/projectsChanged"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -134,6 +136,7 @@ export const GET = handler(() =>
 export const POST = handler((req) =>
   Effect.gen(function* () {
     const body = (yield* parseJsonRaw(req)) as Partial<ProjectsData>
+    let addedProject = false
     yield* Effect.try({
       try: () => {
         const store = getStore()
@@ -155,14 +158,13 @@ export const POST = handler((req) =>
 
           const existingCwds = new Set(store.listProjects().map((p) => p.cwd))
 
-          // Drop projects the client no longer lists. removeProject CASCADEs the
-          // project's sessions (and their messages/memory/usage) — this unifies
-          // the old delete-purge: removing a project from recents discards its
-          // session history, same product decision as before, now atomic in-store.
-          for (const cwd of existingCwds) {
-            if (!incomingCwds.has(cwd)) store.removeProject(cwd)
-          }
-
+          // A SAVE IS NEVER A DELETE (plan-naby 2.0, 2026-12-17). This used to
+          // remove every project the sent list did not name, CASCADING its
+          // sessions, messages and memory away. A window holding an older list
+          // (opened before the Teams project, a chat project or another window's
+          // project appeared) then deleted that project the next time it saved
+          // anything as small as an order change. Removing a project is
+          // DELETE /api/project-state?cwd=, the user's own action, and only that.
           // Upsert each incoming project. A NEW row gets the folder name as its
           // title; an existing row keeps whatever title it has. This used to
           // write the folder name on every save, which would erase a rename the
@@ -184,10 +186,18 @@ export const POST = handler((req) =>
           // The order the screen holds, as sent (project-groups §9 R33). The
           // table cannot carry it — its order is the last-opened stamp — and the
           // sidebar numbers naby resolves are counted in THIS order.
+          // Projects the sender does not know keep their place after its own.
           store.setSetting(
             PROJECT_ORDER_SETTING_KEY,
-            serializeProjectOrder(incoming.map((p) => p.cwd).filter((c): c is string => !!c))
+            serializeProjectOrder(
+              mergeSavedProjectOrder(
+                incoming.map((p) => p.cwd).filter((c): c is string => !!c),
+                parseStoredProjectOrder(store.getSetting(PROJECT_ORDER_SETTING_KEY)),
+                store.listProjects().map((p) => p.cwd)
+              )
+            )
           )
+          if ([...incomingCwds].some((c) => !existingCwds.has(c))) addedProject = true
         }
 
         // Rename one project. A cwd the store does not know is ignored rather
@@ -210,9 +220,22 @@ export const POST = handler((req) =>
         // storage as well as on screen. Absent otherwise → untouched.
         const knownCwds = () => store.listProjects().map((p) => p.cwd)
         if (Array.isArray(body?.groups)) {
+          // The sender decides for the projects it knows; a project it does not
+          // know keeps its group (mergeSavedGroups). Without a project list in
+          // the body the sender is taken to know every project, as before.
+          const senderCwds = Array.isArray(body?.projects)
+            ? body.projects.map((p) => p.cwd).filter((c): c is string => !!c)
+            : knownCwds()
           store.setSetting(
             PROJECT_GROUPS_KEY,
-            serializeGroups(normalizeGroups(body.groups, knownCwds()))
+            serializeGroups(
+              mergeSavedGroups(
+                body.groups,
+                parseStoredGroups(store.getSetting(PROJECT_GROUPS_KEY), knownCwds()),
+                senderCwds,
+                knownCwds()
+              )
+            )
           )
         } else if (Array.isArray(body?.projects)) {
           const raw = store.getSetting(PROJECT_GROUPS_KEY)
@@ -246,6 +269,8 @@ export const POST = handler((req) =>
       },
       catch: (cause) => new FSError({ path: "app.db:projects", op: "write", cause }),
     })
+    // Other windows read the list again, so none keeps an older one.
+    if (addedProject) yield* Effect.sync(() => announceProjectsChanged())
     return ok({ success: true })
   })
 )

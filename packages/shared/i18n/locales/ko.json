@@ -128,6 +128,7 @@
     "worktreeUnlocked": "잠금 해제됨"
   },
   "workspace": {
+    "removeProjectFailed": "프로젝트를 제거하지 못했어요. 목록에 그대로 있어요.",
     "selectProject": "시작할 프로젝트를 선택하세요",
     "searchProjectPath": "프로젝트 경로 검색...",
     "loadingProjects": "프로젝트 불러오는 중...",

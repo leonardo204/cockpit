@@ -26,6 +26,7 @@
  * value.
  */
 
+import { touchProjectAnnounced } from '../lib/projectsChanged';
 import { Effect } from 'effect';
 import { handler, ok, parseJsonRaw } from '@cockpit/effect-runtime/server';
 import {
@@ -2629,7 +2630,7 @@ export async function runNabyAction(body: NabyAction, ctx: NabyActionContext = {
         }
         const cwd = typeof body.cwd === 'string' && body.cwd ? body.cwd : undefined;
         sessionId = store.createSession('', undefined, cwd).sessionId;
-        if (cwd) store.touchProject(cwd);
+        if (cwd) touchProjectAnnounced(store, cwd);
         minted = true;
       }
       // The cap check and the upsert are shared with naby's approved drafts.

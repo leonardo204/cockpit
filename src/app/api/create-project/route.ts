@@ -20,6 +20,7 @@
  * and refuses anything that would escape the picked parent — the request body
  * carries a name, not a path.
  */
+import { announceProjectsChanged } from "@cockpit/feature-agent/server/lib/projectsChanged"
 import { mkdir, readdir, stat } from "fs/promises"
 import { dirname, isAbsolute, join, resolve } from "path"
 import { Effect } from "effect"
@@ -75,7 +76,10 @@ export const POST = handler((req) =>
         try: () => createChatProjectDir(name),
         catch: (cause) => new FSError({ path: name, op: "write", cause }),
       })
-      yield* Effect.sync(() => getStore().upsertProject(dir, { title: name }))
+      yield* Effect.sync(() => {
+        getStore().upsertProject(dir, { title: name })
+        announceProjectsChanged()
+      })
       return ok({ ok: true as const, path: dir })
     }
 

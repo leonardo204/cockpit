@@ -10,6 +10,7 @@
 // Created on the first explicit Teams action, and recreated by one: if the user
 // deleted the project, a later click on "summarize" is the user asking again.
 
+import { announceProjectsChanged } from '../projectsChanged';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { nabyHomeDir } from '../../../../../../../../dist/naby-runtime.mjs';
@@ -37,6 +38,7 @@ export function ensureTeamsBriefingSession(
   mkdirSync(join(cwd, 'briefings'), { recursive: true });
   if (!store.listProjects().some((p) => p.cwd === cwd)) {
     store.upsertProject(cwd, { title: TEAMS_PROJECT_TITLE });
+    announceProjectsChanged();
   }
   const existing = store.getSetting(TEAMS_BRIEFING_SESSION_KEY);
   if (existing) {
@@ -167,7 +169,10 @@ export function ensureTeamsChatSession(
 ): { sessionId: string; cwd: string; created: boolean } {
   const cwd = teamsProjectCwd(opts.home);
   mkdirSync(join(cwd, 'briefings'), { recursive: true });
-  if (!store.listProjects().some((p) => p.cwd === cwd)) store.upsertProject(cwd, { title: TEAMS_PROJECT_TITLE });
+  if (!store.listProjects().some((p) => p.cwd === cwd)) {
+    store.upsertProject(cwd, { title: TEAMS_PROJECT_TITLE });
+    announceProjectsChanged();
+  }
   const map = readChatSessions(store);
   const known = map[chat.id];
   if (known) {

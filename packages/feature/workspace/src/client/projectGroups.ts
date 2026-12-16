@@ -19,11 +19,15 @@
 // here so every existing import keeps working.
 import {
   cleanGroupName,
+  mergeSavedGroups,
+  mergeSavedProjectOrder,
   type ProjectGroup,
 } from '@cockpit/shared-utils';
 export {
   buildSidebarModel,
   cleanGroupName,
+  mergeSavedGroups,
+  mergeSavedProjectOrder,
   normalizeGroups,
   orderProjects,
   parseStoredGroups,
