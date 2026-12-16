@@ -140,6 +140,7 @@ import {
   ALWAYS_ON_HARNESS_BUNDLES,
   subagentAllowedForEngine,
   delegationPolicyFor,
+  PROGRESS_NARRATION_RULE,
   seedBuiltinHarness,
   seedBuiltinPersona,
   selectEngine,
@@ -2821,6 +2822,10 @@ export function createNabySpec(deps: NabyEngineDeps = {}): EngineSpec {
             // write which switch is holding it back, so it can name that switch
             // instead of reporting a refusal it cannot explain.
             readOnly ? readOnlyTurnNotice(readOnly) : undefined,
+            // ---- SAY WHAT YOU ARE DOING (naby-speed-and-delegation §4b) ------
+            // A long stretch of tool calls with no word to the user is the worst
+            // wait there is. Not in a round: a round's speech is one short turn.
+            roundMode ? undefined : PROGRESS_NARRATION_RULE,
             // ---- WHEN TO HAND WORK TO A SUBAGENT (subagent-delegation §4.2)
             //
             // POLICY, AND THEREFORE HERE — after the handoff, which is context and

@@ -29,14 +29,17 @@ import { Effect } from "effect"
 import { handler, ok } from "@cockpit/effect-runtime/server"
 import {
   getJob,
+  isChildSession,
   listJobRecords,
   listRunningJobs,
   readJobOutput,
 } from "../../../../../dist/naby-runtime.mjs"
 import {
+  activityFromTranscript,
   backgroundTaskDetail,
   listBackgroundTaskRows,
 } from "@cockpit/feature-agent/server/lib/backgroundTask"
+import { getStore } from "@cockpit/feature-agent/server/engines/naby"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -58,11 +61,24 @@ export const GET = handler((req) =>
   Effect.gen(function* () {
     // DETAIL: `?id=` answers "what is it doing" for one row the reader opened —
     // a naby task's activity lines, or a shell job's latest output.
-    const id = new URL(req.url).searchParams.get("id")
+    const params = new URL(req.url).searchParams
+    const id = params.get("id")
     if (id) {
       const detail = yield* Effect.sync(() => {
         const task = backgroundTaskDetail(id)
         if (task) return { kind: "task" as const, task }
+        // A naby task this process no longer holds (restart, or long ended):
+        // its own session is the record. `session` comes from the start call's
+        // result; only a child session is read this way.
+        const child = params.get("session")
+        if (id.startsWith("task-") && child) {
+          const ref = getStore().getSession(child)
+          if (!ref || !isChildSession(ref)) return undefined
+          return {
+            kind: "transcript" as const,
+            activity: activityFromTranscript(getStore().getMessages(child)),
+          }
+        }
         const job = getJob(id) ?? listJobRecords(RECENT_LIMIT).find((j) => j.id === id)
         if (!job) return undefined
         const out = readJobOutput(id, DETAIL_OUTPUT_CHARS)

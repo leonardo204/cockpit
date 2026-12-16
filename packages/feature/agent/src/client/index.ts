@@ -18,6 +18,7 @@ export {
   type JobRow,
   type JobsSnapshot,
 } from './jobStore';
+export { TaskActivityList } from './TaskActivityList';
 export {
   insertFileRef,
   insertFileRefWhenReady,

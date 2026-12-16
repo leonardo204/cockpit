@@ -291,6 +291,10 @@ interface ToolSegmentRowProps {
   calls: ToolCallInfo[];
   cwd?: string;
   sessionId?: string | null;
+  /** This run of calls is the newest part of the turn running now. Folded, it
+   *  still shows its latest call, so a long silent stretch of work says what it
+   *  is doing instead of only "25 tool calls" (2026-12-17). */
+  live?: boolean;
 }
 
 /**
@@ -305,7 +309,7 @@ interface ToolSegmentRowProps {
  * paragraph does not also open the one under the third.
  */
 const ToolSegmentRow = memo(
-  function ToolSegmentRow({ calls, cwd, sessionId }: ToolSegmentRowProps) {
+  function ToolSegmentRow({ calls, cwd, sessionId, live = false }: ToolSegmentRowProps) {
     const { t } = useTranslation();
     // A long run of calls starts folded; a short one has no header to fold at all
     // (see toolCallDisplay).
@@ -336,6 +340,11 @@ const ToolSegmentRow = memo(
                 ))}
               </div>
             )}
+            {!expanded && live && calls.length > 0 && (
+              <div className="mt-0.5" data-testid="tool-calls-live-peek">
+                <ToolCallModal toolCall={calls[calls.length - 1]!} cwd={cwd} sessionId={sessionId} />
+              </div>
+            )}
           </>
         ) : (
           calls.map((toolCall, index) => (
@@ -354,6 +363,7 @@ const ToolSegmentRow = memo(
   (prev, next) =>
     prev.cwd === next.cwd &&
     prev.sessionId === next.sessionId &&
+    prev.live === next.live &&
     prev.calls.length === next.calls.length &&
     prev.calls.every((c, i) => c === next.calls[i])
 );
@@ -1080,7 +1090,7 @@ export const MessageBubble = memo(function MessageBubble({ message, cwd, session
             so "let me look", "now I will fix it" and the explanation all arrived
             as one merged paragraph with the work hidden below it. */}
         {!isUser &&
-          renderSegments.map((seg) => {
+          renderSegments.map((seg, segIndex) => {
             if (seg.kind === 'text') {
               // A TIME UNDER EVERY BUBBLE THAT IS NOT THE TURN'S LAST — when that
               // run of prose was written. The last bubble keeps the turn's own
@@ -1122,7 +1132,15 @@ export const MessageBubble = memo(function MessageBubble({ message, cwd, session
               );
             }
             if (seg.kind === 'tools') {
-              return <ToolSegmentRow key={seg.id} calls={seg.calls} cwd={cwd} sessionId={sessionId} />;
+              return (
+                <ToolSegmentRow
+                  key={seg.id}
+                  calls={seg.calls}
+                  cwd={cwd}
+                  sessionId={sessionId}
+                  live={inFlightTurn && segIndex === renderSegments.length - 1}
+                />
+              );
             }
             // One block per BACKGROUND JOB, at the call that launched it: the
             // row that reports for as long as the job runs.

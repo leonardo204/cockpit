@@ -71,6 +71,12 @@ export interface BackgroundJob {
   /** The call that launched it — folded in here so it stops sitting in the
    *  generic batch looking like an ordinary command that already finished. */
   spawningCall?: ToolCallInfo;
+  /** `task`: a naby background task (`naby_start_task`) — an agent, not a
+   *  command, whose steps the block shows. */
+  kind?: 'task';
+  /** The task's own session, from the start call's result: the record of its
+   *  steps once the task is no longer in the app's memory. */
+  childSessionId?: string;
 }
 
 export interface BackgroundPartition {
@@ -185,9 +191,25 @@ export function statusFromStore(status: StoredJobState['status']): BackgroundJob
  * store how it went — days later, in a different window, after a restart.
  */
 export function nabyJobIdOf(call: ToolCallInfo | undefined): string | undefined {
-  if (!call || call.name !== NABY_START_JOB_TOOL) return undefined;
+  if (!call) return undefined;
+  if (call.name === NABY_START_TASK_TOOL) return nabyTaskOf(call)?.taskId;
+  if (call.name !== NABY_START_JOB_TOOL) return undefined;
   const id = (call.resultData as { jobId?: unknown } | undefined)?.jobId;
   return typeof id === 'string' && id.startsWith('job-') ? id : undefined;
+}
+
+/** The naby tool that starts a background TASK (an agent run of its own). */
+export const NABY_START_TASK_TOOL = 'naby_start_task';
+
+/** The task a `naby_start_task` call started: its id and its own session.
+ *  Read from the structured result, like `nabyJobIdOf`. */
+export function nabyTaskOf(call: ToolCallInfo | undefined): { taskId: string; childSessionId?: string } | undefined {
+  if (!call || call.name !== NABY_START_TASK_TOOL) return undefined;
+  const data = call.resultData as { taskId?: unknown; childSessionId?: unknown } | undefined;
+  const taskId = data?.taskId;
+  if (typeof taskId !== 'string' || !taskId.startsWith('task-')) return undefined;
+  const child = data?.childSessionId;
+  return { taskId, ...(typeof child === 'string' && child ? { childSessionId: child } : {}) };
 }
 
 /**
@@ -337,6 +359,7 @@ export function partitionBackgroundJobs(
       continue;
     }
     if (task) claimedTaskIds.add(task.id);
+    const nabyTask = nabyTaskOf(call);
     const command = formatJobCommand(call.input?.command);
     const description = descriptionOf(call);
     const stored = nabyJobId ? store?.[nabyJobId] : undefined;
@@ -349,7 +372,7 @@ export function partitionBackgroundJobs(
         ? claim(task.status, nabyJobId)
         : stored
           ? statusFromStore(stored.status)
-          : nabyJobId
+          : nabyJobId && !(nabyTask && turnEnded)
             ? 'running'
             : 'unknown',
       ...(command ? { command } : {}),
@@ -365,6 +388,7 @@ export function partitionBackgroundJobs(
           ? { endedAt: stored.endedAt }
           : {}),
       spawningCall: call,
+      ...(nabyTask ? { kind: 'task' as const, ...(nabyTask.childSessionId ? { childSessionId: nabyTask.childSessionId } : {}) } : {}),
     });
   }
 

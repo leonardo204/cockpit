@@ -9,11 +9,64 @@ import {
   CircleAlert,
   CircleSlash,
   Terminal,
+  Bot,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { ToolCallModal } from './ToolCallModal';
 import { formatElapsed } from './elapsed';
-import { type BackgroundJob, jobElapsedSeconds } from './backgroundJobs';
+import { type BackgroundJob, jobElapsedSeconds, statusFromStore } from './backgroundJobs';
+import { fetchJobDetail, type JobActivity } from './jobStore';
+import { TaskActivityList } from './TaskActivityList';
+
+/** How often an open, running task block re-reads its steps. */
+const TASK_POLL_MS = 4000;
+/** Steps shown under a running task without opening it. */
+const TASK_PEEK_LINES = 3;
+
+/**
+ * A naby task's steps and state, read from /api/jobs — the live task while this
+ * process holds it, otherwise its own session's transcript.
+ *
+ * WHY THE BLOCK READS IT ITSELF (2026-12-17). The task runs in a session of its
+ * own and the conversation that started it showed nothing more than the launch
+ * call: the user waited with no idea what was happening. What the task writes
+ * now shows here, under the call, as it happens.
+ *
+ * Re-read only while the task runs and this tab is on screen; a finished task is
+ * read once.
+ */
+function useTaskDetail(job: BackgroundJob, isActive: boolean) {
+  const isTask = job.kind === 'task' && job.id.startsWith('task-');
+  const [activity, setActivity] = useState<readonly JobActivity[] | null>(null);
+  const [live, setLive] = useState<Pick<BackgroundJob, 'status' | 'startedAt' | 'endedAt'> | null>(null);
+  const running = (live?.status ?? job.status) === 'running';
+  useEffect(() => {
+    if (!isTask) return;
+    let cancelled = false;
+    const read = async () => {
+      const d = await fetchJobDetail(job.id, job.childSessionId);
+      if (cancelled || !d) return;
+      if (d.kind === 'task') {
+        setActivity(d.task.activity);
+        setLive({
+          status: statusFromStore(d.task.status),
+          startedAt: d.task.startedAt,
+          ...(d.task.endedAt ? { endedAt: d.task.endedAt } : {}),
+        });
+      } else if (d.kind === 'transcript') {
+        setActivity(d.activity);
+      }
+    };
+    void read();
+    if (!running || !isActive) return () => { cancelled = true; };
+    const id = setInterval(() => void read(), TASK_POLL_MS);
+    return () => {
+      cancelled = true;
+      clearInterval(id);
+    };
+  }, [isTask, job.id, job.childSessionId, running, isActive]);
+  return { isTask, activity, live };
+}
 
 /**
  * ONE BACKGROUND JOB, AS ONE ROW THAT KEEPS TALKING.
@@ -85,13 +138,16 @@ interface BackgroundJobBlockProps {
 }
 
 export const BackgroundJobBlock = memo(function BackgroundJobBlock({
-  job,
+  job: jobIn,
   cwd,
   sessionId,
   isActive = true,
 }: BackgroundJobBlockProps) {
   const { t } = useTranslation();
   const [expanded, setExpanded] = useState(false);
+  const taskDetail = useTaskDetail(jobIn, isActive);
+  // The task's own state, when /api/jobs has it, over what the transcript knew.
+  const job: BackgroundJob = taskDetail.live ? { ...jobIn, ...taskDetail.live } : jobIn;
   const elapsed = useJobElapsed(job, isActive);
 
   // The call that launched it. It is the only row this block has to show —
@@ -120,9 +176,15 @@ export const BackgroundJobBlock = memo(function BackgroundJobBlock({
         ) : (
           <ChevronRight className="w-3 h-3 opacity-60 flex-shrink-0" />
         )}
-        <Terminal className="w-3 h-3 opacity-60 flex-shrink-0" />
+        {taskDetail.isTask ? (
+          <Bot className="w-3 h-3 opacity-60 flex-shrink-0" />
+        ) : (
+          <Terminal className="w-3 h-3 opacity-60 flex-shrink-0" />
+        )}
         <span className="flex-shrink-0">
-          {t('chat.backgroundJob', { defaultValue: 'Background job' })}
+          {taskDetail.isTask
+            ? t('chat.backgroundTask', { defaultValue: 'Background task' })
+            : t('chat.backgroundJob', { defaultValue: 'Background job' })}
         </span>
         {job.status === 'unknown' ? (
           // NOT A SPINNER, AND NOT A VERDICT. Either the transcript was reloaded
@@ -158,9 +220,12 @@ export const BackgroundJobBlock = memo(function BackgroundJobBlock({
         )}
         {/* The command last and truncated: it is free text and the most likely
             to be long. `formatJobCommand` already put it on one line. */}
-        {label && <span className="truncate opacity-60 text-left font-mono">· {label}</span>}
+        {label && (
+          <span className={`truncate opacity-60 text-left ${taskDetail.isTask ? '' : 'font-mono'}`}>· {label}</span>
+        )}
       </button>
-      {expanded && rows.length > 0 && (
+      {taskDetail.isTask && <TaskSteps activity={taskDetail.activity} expanded={expanded} running={job.status === 'running'} />}
+      {expanded && !taskDetail.isTask && rows.length > 0 && (
         <div className="ml-3 border-l border-border/50 pl-2">
           {rows.map((toolCall, index) => (
             <ToolCallModal
@@ -175,3 +240,29 @@ export const BackgroundJobBlock = memo(function BackgroundJobBlock({
     </div>
   );
 });
+
+/**
+ * A task's steps under its row. While it runs, the newest few show without a
+ * click, so the conversation is never silent while work goes on; opened, the
+ * whole list.
+ */
+function TaskSteps({ activity, expanded, running }: { activity: readonly JobActivity[] | null; expanded: boolean; running: boolean }) {
+  const { t } = useTranslation();
+  if (!expanded && !running) return null;
+  if (!activity || activity.length === 0) {
+    if (!running && !expanded) return null;
+    return (
+      <div className="ml-5 text-[0.688rem] text-muted-foreground" data-testid="task-steps-empty">
+        {activity === null
+          ? t('jobs.detailLoading', { defaultValue: 'Reading…' })
+          : t('jobs.activityNone', { defaultValue: 'Nothing yet — the task is starting.' })}
+      </div>
+    );
+  }
+  const shown = expanded ? activity : activity.slice(-TASK_PEEK_LINES);
+  return (
+    <div className="ml-5 mt-0.5" data-testid={expanded ? 'task-steps-all' : 'task-steps-peek'}>
+      <TaskActivityList activity={shown} maxHeightClass={expanded ? 'max-h-80' : 'max-h-24'} />
+    </div>
+  );
+}

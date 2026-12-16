@@ -39,7 +39,7 @@ import {
   type ToolCall,
   type ToolSchema,
 } from '../../../../../../../dist/naby-runtime.mjs';
-import { runNestedTurn, type NestedRunDeps } from './delegation';
+import { delegatedSessionTitle, runNestedTurn, type NestedRunDeps } from './delegation';
 import { reserveRun, releaseRun } from '../sessionRunHub';
 import { JOB_REPORT_SOURCE, REPORT_LANGUAGE_LINE } from './backgroundJobReport';
 
@@ -243,9 +243,25 @@ export async function startBackgroundTask(
     ...(worktree ? { worktree } : {}),
     ...(input.model ? { model: input.model } : {}),
   };
+  // THE TASK'S SESSION EXISTS BEFORE THE TOOL RETURNS (2026-12-17). Its id goes
+  // into the tool result, which the transcript keeps, so the conversation can
+  // show what the task wrote — live, and again after a restart, when this
+  // process's task map is gone and the child transcript is the only record.
+  if (!deps.runTask) {
+    try {
+      task.childSessionId = deps.nested.store.createSession(
+        deps.nested.model.providerId,
+        delegatedSessionTitle('background-task', input.prompt),
+        cwd,
+        { parentSessionId: deps.sessionId },
+      ).sessionId;
+    } catch {
+      /* runNestedTurn opens one itself */
+    }
+  }
   tasks.set(id, task);
   logActivity('background_task', { sessionId: deps.sessionId, taskId: id, event: 'started', description: task.description, worktree: !!worktree, ...(input.model ? { model: input.model } : {}) });
-  void runTask(deps, task, briefFor(input.prompt, task));
+  void runTask(deps, task, briefFor(input.prompt, task), task.childSessionId);
   return { ok: true, task };
 }
 
@@ -421,6 +437,7 @@ function outputText(output: unknown): string {
   if (typeof output === 'string') return output;
   const o = output as { text?: unknown; content?: unknown } | undefined;
   if (typeof o?.text === 'string') return o.text;
+  if (typeof o?.content === 'string') return o.content;
   try {
     return JSON.stringify(output ?? '');
   } catch {
@@ -470,6 +487,34 @@ export function backgroundTaskDetail(id: string): (TaskJobRow & { activity: Task
   const t = tasks.get(id);
   if (!t) return undefined;
   return { ...taskRow(t), activity: t.activity.slice(), ...(t.reportPath ? { reportPath: t.reportPath } : {}), ...(t.worktree ? { worktree: t.worktree.path } : {}) };
+}
+
+/**
+ * A task's steps read back from its own session, for when the task is no longer
+ * in this process (the app restarted, or it ended long ago). The same lines the
+ * live view shows: each tool call, each thing the agent said, each error. The
+ * first user row is the brief, which the conversation already holds, so it is
+ * left out.
+ */
+export function activityFromTranscript(messages: readonly unknown[]): TaskActivity[] {
+  const out: TaskActivity[] = [];
+  for (const raw of messages) {
+    const m = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+    const at = typeof m.at === 'number' ? m.at : 0;
+    if (m.role === 'assistant') {
+      const text = typeof m.content === 'string' ? m.content.trim() : '';
+      if (text) out.push({ at, kind: 'text', text: text.slice(0, 600) });
+      const calls = Array.isArray(m.toolCalls) ? m.toolCalls : [];
+      for (const c of calls) {
+        const call = (c && typeof c === 'object' ? c : {}) as Record<string, unknown>;
+        out.push({ at, kind: 'tool', text: toolActivityLine(String(call.toolName ?? 'tool'), call.input) });
+      }
+    } else if (m.role === 'tool') {
+      const o = (m.output && typeof m.output === 'object' ? m.output : {}) as Record<string, unknown>;
+      if (o.isError === true) out.push({ at, kind: 'error', text: `${String(m.toolName ?? 'tool')}: ${outputText(o).slice(0, 300)}` });
+    }
+  }
+  return out.slice(-TASK_ACTIVITY_MAX);
 }
 
 const REPORT_MAX_ATTEMPTS = 20;
@@ -554,7 +599,11 @@ export function buildBackgroundTaskTools(deps: () => BackgroundTaskDeps, session
         content:
           `Started background task ${t.id} ("${t.description}")` +
           (t.worktree ? ` in worktree ${t.worktree.path} (branch ${t.worktree.branch})` : '') +
-          '. It reports back with a turn of its own when it ends. Tell the user it is running — and that they can follow every step it takes in the Background jobs panel (the activity icon at the top right; click the task to see its steps) — then end your turn; do not wait for it or redo its work.',
+          '. It reports back with a turn of its own when it ends. Its steps show live in this conversation, under this call, and in the Background jobs panel. Tell the user in one line what is running, then end your turn; do not wait for it or redo its work.',
+        // What the conversation's task block reads (client backgroundJobs.ts):
+        // the id to ask /api/jobs about, and the child session whose transcript
+        // is the record once the task is no longer in memory.
+        data: { taskId: t.id, ...(t.childSessionId ? { childSessionId: t.childSessionId } : {}) },
       };
     },
     [CHECK_TASK_TOOL]: async (raw) => {

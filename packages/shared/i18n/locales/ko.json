@@ -717,6 +717,7 @@
     "subagentEmpty": "서브에이전트 기록을 찾을 수 없습니다",
     "subagentViewTitle": "서브에이전트 기록 보기",
     "backgroundJob": "백그라운드 작업",
+    "backgroundTask": "나비 작업",
     "backgroundJobRunning": "진행 중",
     "backgroundJobCompleted": "완료",
     "backgroundJobFailed": "실패",

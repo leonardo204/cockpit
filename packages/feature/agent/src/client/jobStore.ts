@@ -51,12 +51,15 @@ export interface JobActivity {
 /** What `/api/jobs?id=` answers for one opened row. */
 export type JobDetail =
   | { kind: 'task'; task: JobRow & { activity: JobActivity[]; reportPath?: string; worktree?: string } }
-  | { kind: 'job'; job: JobRow; output: string; skippedBytes: number };
+  | { kind: 'job'; job: JobRow; output: string; skippedBytes: number }
+  /** A naby task no longer in memory, read back from its own session. */
+  | { kind: 'transcript'; activity: JobActivity[] };
 
 /** Read one row's detail: a task's activity, or a shell job's latest output. */
-export async function fetchJobDetail(id: string): Promise<JobDetail | null> {
+export async function fetchJobDetail(id: string, childSessionId?: string): Promise<JobDetail | null> {
   try {
-    const res = await fetch(`/api/jobs?id=${encodeURIComponent(id)}`);
+    const q = `id=${encodeURIComponent(id)}${childSessionId ? `&session=${encodeURIComponent(childSessionId)}` : ''}`;
+    const res = await fetch(`/api/jobs?${q}`);
     if (!res.ok) return null;
     const data = (await res.json()) as { detail?: JobDetail | null };
     return data.detail ?? null;

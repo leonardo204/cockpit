@@ -717,6 +717,7 @@
     "subagentEmpty": "No subagent transcript found",
     "subagentViewTitle": "View subagent transcript",
     "backgroundJob": "Background job",
+    "backgroundTask": "Naby task",
     "backgroundJobRunning": "running",
     "backgroundJobCompleted": "done",
     "backgroundJobFailed": "failed",

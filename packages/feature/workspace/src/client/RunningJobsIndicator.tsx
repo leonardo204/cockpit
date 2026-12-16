@@ -66,6 +66,7 @@ import {
   getJobsSnapshot,
   refreshJobs,
   subscribeJobs,
+  TaskActivityList,
   type JobDetail,
   type JobRow,
 } from '@cockpit/feature-agent';
@@ -423,11 +424,6 @@ function jobLine(
   return t('jobs.succeeded', { defaultValue: 'finished' });
 }
 
-function clock(ms: number): string {
-  const d = new Date(ms);
-  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')}`;
-}
-
 /**
  * An opened row: for a naby task, every step it took (tool calls, what it said,
  * errors), newest at the bottom; for a shell job, its latest output.
@@ -435,7 +431,7 @@ function clock(ms: number): string {
 function JobDetailView({ detail, loading, now }: { detail: JobDetail | null; loading: boolean; now: number }) {
   const { t } = useTranslation();
   const endRef = useRef<HTMLDivElement | null>(null);
-  const size = detail?.kind === 'task' ? detail.task.activity.length : detail?.kind === 'job' ? detail.output.length : 0;
+  const size = detail?.kind === 'job' ? detail.output.length : 0;
   useEffect(() => {
     endRef.current?.scrollIntoView({ block: 'nearest' });
   }, [size]);
@@ -456,36 +452,24 @@ function JobDetailView({ detail, loading, now }: { detail: JobDetail | null; loa
       </div>
     );
   }
-  const task = detail.task;
+  const activity = detail.kind === 'task' ? detail.task.activity : detail.activity;
+  const task = detail.kind === 'task' ? detail.task : undefined;
   return (
     <div className="px-3 pb-2">
-      {task.activity.length === 0 ? (
+      {activity.length === 0 ? (
         <div className="text-[0.688rem] text-muted-foreground">{t('jobs.activityNone', { defaultValue: 'Nothing yet — the task is starting.' })}</div>
       ) : (
-        <ol className="max-h-64 overflow-auto rounded bg-muted/60 p-2 space-y-1">
-          {task.activity.map((a, i) => (
-            <li key={i} className="flex gap-2 text-[0.625rem] leading-snug">
-              <span className="shrink-0 tabular-nums text-muted-foreground">{clock(a.at)}</span>
-              <span
-                className={`min-w-0 break-words ${
-                  a.kind === 'tool' ? 'font-mono text-muted-foreground' : a.kind === 'error' ? 'text-destructive' : 'text-foreground'
-                }`}
-              >
-                {a.kind === 'tool' ? '🔧 ' : a.kind === 'error' ? '⚠ ' : ''}
-                {a.text}
-              </span>
-            </li>
-          ))}
-          <div ref={endRef} />
-        </ol>
+        <TaskActivityList activity={activity} />
       )}
-      <div className="mt-1 text-[0.625rem] text-muted-foreground">
-        {t('jobs.toolCalls', { defaultValue: '{{count}} tool calls', count: task.toolCalls ?? 0 })}
-        {task.status === 'running' && task.lastOutputAt
-          ? ` · ${t('jobs.lastOutput', { defaultValue: 'last output {{ago}} ago', ago: elapsed(task.lastOutputAt, now) })}`
-          : ''}
-        {task.worktree ? ` · ${task.worktree}` : ''}
-      </div>
+      {task && (
+        <div className="mt-1 text-[0.625rem] text-muted-foreground">
+          {t('jobs.toolCalls', { defaultValue: '{{count}} tool calls', count: task.toolCalls ?? 0 })}
+          {task.status === 'running' && task.lastOutputAt
+            ? ` · ${t('jobs.lastOutput', { defaultValue: 'last output {{ago}} ago', ago: elapsed(task.lastOutputAt, now) })}`
+            : ''}
+          {task.worktree ? ` · ${task.worktree}` : ''}
+        </div>
+      )}
     </div>
   );
 }
