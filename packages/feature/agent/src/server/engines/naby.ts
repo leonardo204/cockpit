@@ -1857,6 +1857,8 @@ export function createNabySpec(deps: NabyEngineDeps = {}): EngineSpec {
           checkinSink,
           delegationSink,
           projectCwd ? { cwd: projectCwd, sink: makeJobSink(), sessionId } : undefined,
+          // The todo list (teams-graph §5.3): on every turn, project or not.
+          { store, sessionId, ...(projectCwd ? { cwd: projectCwd } : {}) },
         ));
 
         // ---- MCP tools (F1-08) -------------------------------------------

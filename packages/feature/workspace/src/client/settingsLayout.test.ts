@@ -209,12 +209,15 @@ describe('every settings block is a section', () => {
   // access left `connections` for a `remote` tab of their own — a move, so the
   // total is unchanged (connections 5 → 2, remote 0 → 3). Connections had become
   // the longest tab, and "where can I open naby" is not "what is naby wired to".
+  //
+  // THE 2026-12-16 ADDITION. `connections` grew by one, new UI: Microsoft Teams
+  // (teams-graph §3.3) — what naby is wired to, beside MCP and Telegram.
   const EXPECTED: Record<string, number> = {
     general: 4, // theme + language (merged) + fonts (2026-08-06) + project folder (2026-10-13)
     provider: 1, // engine choice + API keys; MCP moved to connections
     // browser support in the app, browser notifications in a browser: one of
     // the two renders, but the source carries both.
-    connections: 2, // MCP servers / telegram
+    connections: 3, // MCP servers / telegram / Microsoft Teams (2026-12-16)
     remote: 3, // remote access / browser support | browser notifications (moved 2026-12-08)
     voice: 2, // voice input + correction glossary (speech-input §8, 2026-12-10)
     agents: 2, // standing instructions (2026-11-12) + the naby agent list

@@ -176,3 +176,7 @@ export {
 
 // Voice input settings (specs/speech-input.md §8), mounted by the Settings modal.
 export { SpeechSettingsPanel, SpeechGlossaryPanel } from './speech/SpeechSettingsPanel';
+// The todo list popover (specs/teams-graph.md §5a.3 R-S12).
+export { TodosPanel } from './TodosPanel';
+export { useTodos } from './useTodos';
+export * from './todoList';

@@ -113,6 +113,9 @@ const nextConfig = {
     // tokenizer is large — resolved from node_modules, never bundled.
     'onnxruntime-web',
     '@huggingface/tokenizers',
+    // teams-graph §3: MSAL runs a loopback HTTP server for the browser sign-in;
+    // Node-only, resolved from node_modules like web-push.
+    '@azure/msal-node',
   ],
   // For webpack (used by `next build --webpack`), use the standard fallback
   // mechanism. `false` = "this module is unavailable, drop the import."

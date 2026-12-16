@@ -173,7 +173,11 @@ import type {
   ParticipantExportReport,
   AgyStatus,
   AgyTestResult,
+  Todo,
 } from '../../../../../../../dist/naby-runtime.mjs';
+import { getTeamsAccessToken, startTeamsLogin, teamsLogout, teamsStatus, type TeamsStatus } from '../lib/teams/auth';
+import { writeTeamsConfig } from '../lib/teams/config';
+import { probeTeams, type TeamsProbe } from '../lib/teams/graph';
 import { AUTONOMY_STEP_CAP, resolveMaxSteps } from '../lib/autonomy';
 import {
   readPersonaAutonomy,
@@ -713,6 +717,17 @@ export async function readNabyState(
 
 export type NabyAction =
   | { action: 'settings.set'; enginePreference?: string; selectedProvider?: string }
+  // Teams (teams-graph §3): connection status, app ids, sign-in, sign-out, first-login probe.
+  | { action: 'teams.status' }
+  | { action: 'teams.config.set'; clientId?: string; tenantId?: string }
+  | { action: 'teams.login' }
+  | { action: 'teams.logout' }
+  | { action: 'teams.probe' }
+  // The todo list (teams-graph §5.3) — the sidebar's "Todos" popover.
+  | { action: 'todos.list'; status?: 'open' | 'done' | 'all'; limit?: number }
+  | { action: 'todos.add'; title: string; note?: string; dueAt?: string; projectCwd?: string }
+  | { action: 'todos.update'; id: string; status?: 'open' | 'done' | 'dropped'; title?: string; note?: string | null; dueAt?: string | null }
+  | { action: 'todos.delete'; id: string }
   | { action: 'gate.set'; allowChanges: boolean }
   // The bottom-bar ModelSwitcher's pick for one engine scope. `model` '' clears it.
   // With `sessionId`, the pick is pinned to that session (and also becomes the
@@ -1091,6 +1106,16 @@ export type NabyActionResult =
   | {
       ok: true;
       message?: string;
+      /** `teams.status` (teams-graph §3.3). */
+      teams?: TeamsStatus;
+      /** `teams.probe` (named apart from `mcpOAuth.probe`'s `probe`). */
+      teamsProbe?: TeamsProbe;
+      /** `todos.list` (teams-graph §5.3). */
+      todos?: Todo[];
+      /** `todos.add` / `todos.update`. */
+      todo?: Todo;
+      /** `todos.delete`. */
+      deleted?: boolean;
       /** `session.draft.*` (device-handoff R11): the draft after the call. */
       draft?: SessionDraftView | null;
       /** `agy.get` / `agy.set` (agy-subagent §4.1). */
@@ -1540,6 +1565,66 @@ export async function runNabyAction(body: NabyAction, ctx: NabyActionContext = {
   const store = getStore();
 
   switch (body.action) {
+    // -- Teams (teams-graph §3) ---------------------------------------------
+    case 'teams.status':
+      return { ok: true, teams: await teamsStatus(store) };
+    case 'teams.config.set': {
+      const r = writeTeamsConfig(store, {
+        ...(typeof body.clientId === 'string' ? { clientId: body.clientId } : {}),
+        ...(typeof body.tenantId === 'string' ? { tenantId: body.tenantId } : {}),
+      });
+      if (!r.ok) return r;
+      return { ok: true, teams: await teamsStatus(store) };
+    }
+    case 'teams.login': {
+      const r = await startTeamsLogin(store);
+      return r.ok ? { ok: true, started: r.started } : r;
+    }
+    case 'teams.logout':
+      return teamsLogout(store);
+    case 'teams.probe': {
+      try {
+        const teamsProbe = await probeTeams({ token: () => getTeamsAccessToken(store) });
+        return { ok: true, teamsProbe };
+      } catch (err) {
+        return { ok: false, error: err instanceof Error ? err.message : String(err) };
+      }
+    }
+
+    // -- the todo list (teams-graph §5.3) -----------------------------------
+    case 'todos.list': {
+      const status = body.status === 'done' || body.status === 'all' ? body.status : 'open';
+      const limit = typeof body.limit === 'number' && body.limit > 0 ? Math.min(500, Math.floor(body.limit)) : 200;
+      return { ok: true, todos: store.listTodos({ status, limit }) };
+    }
+    case 'todos.add': {
+      const title = typeof body.title === 'string' ? body.title.trim() : '';
+      if (!title) return { ok: false, error: 'title is required' };
+      const { todo } = store.addTodo({
+        title,
+        ...(typeof body.note === 'string' && body.note.trim() ? { note: body.note } : {}),
+        ...(typeof body.dueAt === 'string' && body.dueAt ? { dueAt: body.dueAt } : {}),
+        ...(typeof body.projectCwd === 'string' && body.projectCwd ? { projectCwd: body.projectCwd } : {}),
+        sourceKind: 'manual',
+      });
+      return { ok: true, todo };
+    }
+    case 'todos.update': {
+      if (typeof body.id !== 'string' || !body.id) return { ok: false, error: 'id is required' };
+      const status = body.status === 'open' || body.status === 'done' || body.status === 'dropped' ? body.status : undefined;
+      const todo = store.updateTodo(body.id, {
+        ...(status ? { status } : {}),
+        ...(typeof body.title === 'string' ? { title: body.title } : {}),
+        ...(body.note === null || typeof body.note === 'string' ? { note: body.note } : {}),
+        ...(body.dueAt === null || typeof body.dueAt === 'string' ? { dueAt: body.dueAt || null } : {}),
+      });
+      return todo ? { ok: true, todo } : { ok: false, error: 'no such todo' };
+    }
+    case 'todos.delete': {
+      if (typeof body.id !== 'string' || !body.id) return { ok: false, error: 'id is required' };
+      return { ok: true, deleted: store.deleteTodo(body.id) };
+    }
+
     case 'settings.set': {
       // An empty string is a deliberate CLEAR (back to automatic) — see
       // runtime/settings.ts — so it is passed through rather than filtered out.

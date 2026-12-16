@@ -2724,7 +2724,10 @@
     "dismiss": "닫기"
   },
   "participants": {
-    "quickWrapup": {"toggle": "참가자 답변 뒤 짧게 마무리", "toggleHint": "참가자가 답을 끝냈고 나비가 더할 일이 없으면, 요약 대신 한 줄로 마칩니다. 약 20초가 줄어듭니다. 남은 일이나 정할 것이 있으면 나비가 지금처럼 이어서 답합니다."},
+    "quickWrapup": {
+      "toggle": "참가자 답변 뒤 짧게 마무리",
+      "toggleHint": "참가자가 답을 끝냈고 나비가 더할 일이 없으면, 요약 대신 한 줄로 마칩니다. 약 20초가 줄어듭니다. 남은 일이나 정할 것이 있으면 나비가 지금처럼 이어서 답합니다."
+    },
     "rosterLabel": "참가자",
     "fixed": "고정",
     "nabyFixedTitle": "나비는 모든 대화에 있고 뺄 수 없어요",
@@ -3626,5 +3629,49 @@
       "saved": "용어 사전을 저장했습니다."
     },
     "openingMic": "마이크를 여는 중입니다… 잠시 후 말씀하세요."
+  },
+  "todos": {
+    "title": "할 일",
+    "openCount": "{{count}}개 남음",
+    "addPlaceholder": "할 일을 적고 Enter",
+    "dueLabel": "마감일",
+    "empty": "할 일이 없어요. 나비에게 기억해 달라고 하면 여기에 추가돼요.",
+    "markDone": "완료",
+    "reopen": "다시 열기",
+    "delete": "삭제",
+    "overdue": "지남 · {{date}}",
+    "dueToday": "오늘까지",
+    "due": "{{date}}까지",
+    "fromNaby": "나비가 추가",
+    "showDone": "완료한 것 보기 ({{count}})",
+    "hideDone": "완료한 것 숨기기"
+  },
+  "teamsSettings": {
+    "title": "Microsoft Teams",
+    "loading": "불러오는 중…",
+    "desktopOnly": "Teams는 나비 데스크톱 앱에서만 연결할 수 있어요. 로그인 정보를 이 컴퓨터의 보안 저장소에 두기 때문이에요.",
+    "description": "회사 계정으로 로그인하면 나비가 고른 대화방을 읽고 요약하고, 할 일을 챙기고, 놓친 메시지를 알려 줘요. 메시지는 내가 승인해야만 보내요.",
+    "signingIn": "로그인 중…",
+    "signingInHint": "열린 브라우저 창에서 로그인을 마쳐 주세요. 이 화면은 저절로 바뀌어요.",
+    "connected": "연결됨 · {{account}}",
+    "notConnected": "연결 안 됨",
+    "insecure": "이 컴퓨터에는 보안 저장소가 없어서 Teams 로그인 정보를 안전하게 둘 수 없어요.",
+    "signInFailed": "로그인 실패: {{error}}",
+    "signIn": "Microsoft로 로그인",
+    "signOut": "로그아웃",
+    "check": "연결 확인",
+    "channels": "채널",
+    "channelsOn": "읽기 가능 (관리자 동의 완료)",
+    "channelsOff": "아직 권한 없음",
+    "probeMe": "로그인 계정: {{name}} {{mail}}",
+    "probeChats": "최근 채팅 {{sampled}}개 · 읽음 표시 있음 {{marker}}개 · 안 읽음 {{unread}}개",
+    "probeTeams": "소속 팀 {{count}}개",
+    "probeTeamsFailed": "팀 목록을 못 읽었어요: {{error}}",
+    "probeNoMarker": "채팅에 읽음 표시가 없어요. 나비가 확인한 시각을 따로 기록해 안 읽은 메시지를 판단할게요.",
+    "dataNote": "요약이나 검색을 위해 나비가 읽은 메시지는 그 대화에서 모델로 전달돼요.",
+    "advanced": "고급: 앱 등록 정보",
+    "default": "기본값",
+    "saveIds": "저장",
+    "idsHint": "다른 Azure 앱을 쓸 때만 바꾸세요. 비워 두면 기본값을 써요."
   }
 }

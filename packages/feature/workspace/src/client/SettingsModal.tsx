@@ -46,6 +46,7 @@ import { NabyUserInstructions } from './NabyUserInstructions';
 // Phase 3 (P3-M3). The Telegram escalation channel config — how an agent reaches
 // the user for a critical decision and sends its final report.
 import { NabyTelegramSettings } from './NabyTelegramSettings';
+import { NabyTeamsSettings } from './NabyTeamsSettings';
 // org-harness-sync M2. The org harness card — version, Skill Hub key status, the
 // org skills and the §4.5 same-name copy choices (no on/off switch: the org
 // harness is mandatory, §4.8). Sits at
@@ -512,6 +513,10 @@ export function SettingsModal({ isOpen, onClose, sessionId, cwd, requestedSectio
                   title={t('telegramSettings.title', { defaultValue: 'Telegram escalation' })}
                 >
                   <NabyTelegramSettings isOpen={isOpen} />
+                </SettingsSection>
+                {/* Microsoft Teams (specs/teams-graph.md §3.3). */}
+                <SettingsSection title={t('teamsSettings.title')}>
+                  <NabyTeamsSettings isOpen={isOpen} />
                 </SettingsSection>
               </>
             ) : null}

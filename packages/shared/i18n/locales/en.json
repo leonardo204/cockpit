@@ -2724,7 +2724,10 @@
     "dismiss": "Dismiss"
   },
   "participants": {
-    "quickWrapup": {"toggle": "Short close after a participant answers", "toggleHint": "When a participant has answered and nothing is left for naby, naby ends with one line instead of a summary. Saves about 20 seconds; naby still steps in when there is work or a decision left."},
+    "quickWrapup": {
+      "toggle": "Short close after a participant answers",
+      "toggleHint": "When a participant has answered and nothing is left for naby, naby ends with one line instead of a summary. Saves about 20 seconds; naby still steps in when there is work or a decision left."
+    },
     "rosterLabel": "Participants",
     "fixed": "pinned",
     "nabyFixedTitle": "naby is in every conversation and cannot be removed",
@@ -3626,5 +3629,49 @@
       "saved": "Glossary saved."
     },
     "openingMic": "Opening the microphone… start talking in a moment."
+  },
+  "todos": {
+    "title": "Todos",
+    "openCount": "{{count}} open",
+    "addPlaceholder": "Add a todo and press Enter",
+    "dueLabel": "Due date",
+    "empty": "Nothing to do. naby adds items here when you ask it to remember something.",
+    "markDone": "Mark done",
+    "reopen": "Reopen",
+    "delete": "Delete",
+    "overdue": "Overdue · {{date}}",
+    "dueToday": "Due today",
+    "due": "Due {{date}}",
+    "fromNaby": "from naby",
+    "showDone": "Show finished ({{count}})",
+    "hideDone": "Hide finished"
+  },
+  "teamsSettings": {
+    "title": "Microsoft Teams",
+    "loading": "Loading…",
+    "desktopOnly": "Teams can be connected only in the naby desktop app, which keeps the sign-in in this computer's secure store.",
+    "description": "Sign in with your work account so naby can read the chats you choose, summarize them, keep todos and tell you about messages you missed. naby sends a message only after you approve it.",
+    "signingIn": "Signing in…",
+    "signingInHint": "Finish the sign-in in the browser window that opened. This screen updates by itself.",
+    "connected": "Connected · {{account}}",
+    "notConnected": "Not connected",
+    "insecure": "This computer has no secure credential store, so the Teams sign-in cannot be kept safely.",
+    "signInFailed": "Sign-in failed: {{error}}",
+    "signIn": "Sign in to Microsoft",
+    "signOut": "Sign out",
+    "check": "Check connection",
+    "channels": "Channels",
+    "channelsOn": "readable (admin consent granted)",
+    "channelsOff": "not granted yet",
+    "probeMe": "Signed in as {{name}} {{mail}}",
+    "probeChats": "Recent chats: {{sampled}} · with a read marker: {{marker}} · unread: {{unread}}",
+    "probeTeams": "Teams you belong to: {{count}}",
+    "probeTeamsFailed": "Could not list teams: {{error}}",
+    "probeNoMarker": "Chats carry no read marker, so naby will track what you have seen itself.",
+    "dataNote": "Messages naby reads for a summary or a search are sent to the model in that turn.",
+    "advanced": "Advanced: app registration",
+    "default": "default",
+    "saveIds": "Save",
+    "idsHint": "Only for a different Azure app registration. Leave empty to keep the default."
   }
 }

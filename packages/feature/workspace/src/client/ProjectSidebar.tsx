@@ -36,6 +36,7 @@ import { customProjectTitle, projectDisplayName } from './projectTitle';
 import { GlobalSessionMonitor, GlobalSession } from '@cockpit/feature-agent';
 import { PinnedSessionsPanel } from '@cockpit/feature-agent';
 import { ScheduledTasksPanel } from '@cockpit/feature-agent';
+import { TodosPanel } from '@cockpit/feature-agent';
 import { usePinnedSessions } from '@cockpit/feature-agent';
 import { useScheduledTasks } from '@cockpit/feature-agent';
 import { withoutRecentSession } from '@cockpit/feature-agent';
@@ -803,6 +804,8 @@ export function ProjectSidebar({
           onUpdateTask={updateScheduledTask}
           onReorder={reorderTasks}
         />
+        {/* Todos (teams-graph §5a.3 R-S12) */}
+        <TodosPanel collapsed={collapsed} />
         {/* Browse all sessions — opens the machine-wide SessionBrowser modal
             (scans every project on disk). Icon-only when collapsed, like its
             neighbours. Distinct from the top "Open Project" button, which is
