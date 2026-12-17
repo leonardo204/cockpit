@@ -206,7 +206,15 @@ export function SyncSettingsPanel({ initial }: { initial?: SyncStatusView }) {
         </div>
       )}
 
-      {status.phase === 'revoked' && <p className="text-sm text-muted-foreground">{t('sync.revoked')}</p>}
+      {status.phase === 'revoked' && (
+        <div className="space-y-2" data-testid="sync-revoked">
+          {head}
+          <p className="text-sm text-muted-foreground">{t('sync.revoked')}</p>
+          <button className={btn} disabled={busy} onClick={() => void act({ action: 'requestDevice' })}>
+            {t('sync.requestJoin')}
+          </button>
+        </div>
+      )}
 
       {status.phase === 'active' && (
         <div className="space-y-3">

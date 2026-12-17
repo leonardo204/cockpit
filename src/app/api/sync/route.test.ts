@@ -139,16 +139,48 @@ describe('/api/sync', () => {
     expect((await post({ action: 'login' })).status.phase).toBe('active');
   });
 
+  it('a removed device that signs in again is told so, and can ask to join again', async () => {
+    useDevice('A');
+    const list = await post({ action: 'devices' });
+    const b = (list.devices as { id: string; thisDevice: boolean; status: string }[]).find((d) => !d.thisDevice && d.status === 'active')!;
+    await post({ action: 'revoke', deviceId: b.id });
+    useDevice('B');
+    await post({ action: 'signOut' });
+    const back = await post({ action: 'login' });
+    expect(back.status.phase).toBe('revoked');
+    expect(JSON.parse(vaults.B!.value!).keys).toBeUndefined();
+    expect((await post({ action: 'requestDevice' })).status.phase).toBe('pending');
+  });
+
   it('no answer carried a token, device secret, private key or data key', () => {
     const secrets: string[] = [];
     for (const v of Object.values(vaults)) {
       const s = JSON.parse(v.value!);
       secrets.push(s.tokens.accessToken, s.tokens.refreshToken, s.device.secret, s.device.privateKey);
-      const k = sync.parseKeyBundle(s.keys);
-      secrets.push(sync.b64u.enc(k.idKey), ...[...k.dataKeys.values()].map((x) => sync.b64u.enc(x)));
+      if (s.keys) {
+        const k = sync.parseKeyBundle(s.keys);
+        secrets.push(sync.b64u.enc(k.idKey), ...[...k.dataKeys.values()].map((x) => sync.b64u.enc(x)));
+      }
     }
     const all = answers.join('\n');
     expect(secrets.filter((x) => x && all.includes(x))).toEqual([]);
-    expect(secrets.length).toBeGreaterThanOrEqual(12);
+    expect(secrets.length).toBeGreaterThanOrEqual(10);
+  });
+});
+
+describe('syncConfig', () => {
+  it('the contract by default; a local Skill Hub by issuer, and the resource on its own', async () => {
+    const { syncConfig } = await import('@cockpit/feature-agent/server/lib/syncService');
+    expect(syncConfig({}).issuer).toBe('https://skills.altimedia.com');
+    expect(syncConfig({ NABY_SYNC_ISSUER: 'http://127.0.0.1:54390' })).toMatchObject({
+      issuer: 'http://127.0.0.1:54390',
+      resource: 'http://127.0.0.1:54390/api/naby',
+      apiBase: 'http://127.0.0.1:54390/api/naby/v1',
+    });
+    expect(syncConfig({ NABY_SYNC_ISSUER: 'http://127.0.0.1:54390/', NABY_SYNC_RESOURCE: 'http://127.0.0.1:54391/api/naby' })).toMatchObject({
+      issuer: 'http://127.0.0.1:54390',
+      resource: 'http://127.0.0.1:54391/api/naby',
+      apiBase: 'http://127.0.0.1:54391/api/naby/v1',
+    });
   });
 });

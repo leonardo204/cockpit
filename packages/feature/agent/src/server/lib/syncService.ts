@@ -86,11 +86,19 @@ const state: State = ((globalThis as { __nabySyncState?: State }).__nabySyncStat
 
 const host = (): SyncHost | undefined => (globalThis as { __nabySyncHost?: SyncHost }).__nabySyncHost;
 
-/** The contract's issuer, or a local Skill Hub for development (plan-naby 2.5 step 1). */
+/**
+ * The contract's issuer and resource, or a local Skill Hub for development
+ * (plan-naby 2.5 step 1): `NABY_SYNC_ISSUER=http://127.0.0.1:54390`, and
+ * `NABY_SYNC_RESOURCE` when the resource is not `<issuer>/api/naby`. The API
+ * base is always `<resource>/v1`.
+ */
 export function syncConfig(env: NodeJS.ProcessEnv = process.env): sync.SyncOAuthConfig {
   const issuer = env.NABY_SYNC_ISSUER?.replace(/\/+$/, '');
-  if (!issuer) return sync.SKILL_HUB_SYNC;
-  return { ...sync.SKILL_HUB_SYNC, issuer, resource: `${issuer}/api/naby`, apiBase: `${issuer}/api/naby/v1` };
+  const resource = env.NABY_SYNC_RESOURCE?.replace(/\/+$/, '');
+  if (!issuer && !resource) return sync.SKILL_HUB_SYNC;
+  const iss = issuer ?? sync.SKILL_HUB_SYNC.issuer;
+  const res = resource ?? (issuer ? `${issuer}/api/naby` : sync.SKILL_HUB_SYNC.resource);
+  return { ...sync.SKILL_HUB_SYNC, issuer: iss, resource: res, apiBase: `${res}/v1` };
 }
 
 const nodeFetch: sync.SyncFetch = async (url, init) => {
@@ -179,6 +187,7 @@ export async function syncStatus(store: Pick<Store, 'getSetting'>, forWindow: bo
     return { ...base, phase: 'recovery-code', ...(forWindow ? { recoveryCode: sync.formatCode(s.setup.recoveryCode) } : {}) };
   }
   if (!s.tokens) return { ...base, phase: state.relogin ? 'relogin' : 'signed-out' };
+  if (s.revokedAt && !s.device) return { ...base, phase: 'revoked' };
   if (s.device?.status === 'active' && s.keys) return { ...base, phase: 'active' };
   if (s.device?.status === 'pending') return { ...base, phase: 'pending', ...(state.pairingCode ? { awaitingApproval: true } : {}) };
   try {
@@ -216,8 +225,12 @@ export async function syncLogin(): Promise<void> {
       const r = await client.resumeDevice(s.device.id, s.device.secret);
       s.device.status = r.status === 'active' ? 'active' : 'pending';
     } catch (e) {
-      // Revoked or gone on the server: this device starts over, keys dropped.
+      // Removed by another device (410 device_revoked) or unknown to the
+      // server: the device and its keys are dropped — they no longer open
+      // anything new — and a removal is SAID, not shown as a fresh device.
+      // Local conversations stay.
       if (e instanceof sync.SyncApiError && (e.action === 'stop' || e.action === 'register')) {
+        if (e.code === 'device_revoked') s.revokedAt = Date.now();
         delete s.device;
         delete s.keys;
       } else throw e;
@@ -253,6 +266,7 @@ export async function syncRequestDevice(): Promise<void> {
   const client = syncClient();
   s.userId ??= (await client.account()).user_id;
   s.device = await sync.requestDevice(client, { name: h.deviceName(), platform: h.platform() });
+  delete s.revokedAt;
   await save(s);
 }
 
