@@ -65,6 +65,8 @@ import { ProjectFolderSettingsPanel } from './ProjectFolderSettingsPanel';
 // the full-width rule between them (`divide-y`). Cards were tried first and made
 // the multi-panel sections (Agents, Harness, About) boxes-inside-boxes.
 import { SettingsSection } from './SettingsSection';
+import { SyncSettingsPanel } from './SyncSettingsPanel';
+import { syncAction, type SyncStatusView } from './effect/syncClient';
 import { SpeechSettingsPanel, SpeechGlossaryPanel, MobileSideRail } from '@cockpit/feature-agent';
 import { ChevronLeft, X } from 'lucide-react';
 import { clearSettingsFocus, requestSettingsFocus } from './settingsFocus';
@@ -98,6 +100,7 @@ type SettingsSectionId =
   | 'provider'
   | 'connections'
   | 'remote'
+  | 'sync'
   | 'voice'
   | 'agents'
   | 'memory'
@@ -149,6 +152,10 @@ const NAV_SECTIONS: { id: SettingsSectionId; labelKey: string; icon: ReactNode }
   { id: 'provider', labelKey: 'settings.aiProvider', icon: '🤖' },
   { id: 'connections', labelKey: 'settings.connections', icon: '🔌' },
   { id: 'remote', labelKey: 'settings.remote', icon: '📱' },
+  // ACCOUNT AND SYNC (plan-naby 2.2): the company account and this device's
+  // place among the others. Listed only while the preview switch is on
+  // (labs.deviceSync) until device sync ships (plan-naby 2.5).
+  { id: 'sync', labelKey: 'sync.title', icon: '🔄' },
   // VOICE (specs/speech-input.md §8, 2026-12-10): voice input in the composer —
   // its switch, the model, the microphone, and the correction glossary. Its own
   // row: none of the others answers "how do I talk to naby".
@@ -188,6 +195,15 @@ export function SettingsModal({ isOpen, onClose, sessionId, cwd, requestedSectio
   // out); this state is per-mount rather than persisted, so a rename simply
   // starts at the first tab instead of restoring an id nothing renders.
   const [section, setSection] = useState<SettingsSectionId>('general');
+  // Device sync's section exists only while its preview switch is on.
+  const [syncStatus, setSyncStatus] = useState<SyncStatusView | undefined>();
+  useEffect(() => {
+    if (!isOpen) return;
+    void BrowserRuntime.runPromiseExit(syncAction({ action: 'status' })).then((exit) => {
+      if (exit._tag === 'Success' && exit.value.status) setSyncStatus(exit.value.status);
+    });
+  }, [isOpen]);
+  const navSections = NAV_SECTIONS.filter((s) => s.id !== 'sync' || syncStatus?.preview === true);
   // One-pane phone: the section list until a section is picked.
   const [mobileListOpen, setMobileListOpen] = useState(true);
   useEffect(() => {
@@ -354,7 +370,7 @@ export function SettingsModal({ isOpen, onClose, sessionId, cwd, requestedSectio
         {showMobileList ? (
           // The one-pane phone's first screen: every section as a tall row.
           <ul className="min-h-0 flex-1 overflow-y-auto py-1 pb-[env(safe-area-inset-bottom)]" data-testid="settings-mobile-list">
-            {NAV_SECTIONS.map((s) => (
+            {navSections.map((s) => (
               <li key={s.id}>
                 <button
                   type="button"
@@ -376,7 +392,7 @@ export function SettingsModal({ isOpen, onClose, sessionId, cwd, requestedSectio
           {mobile !== 'one' && (
           <nav className={mobile === 'two' ? 'shrink-0 w-44 bg-sidebar border-r border-border overflow-y-auto [&>ul]:flex-col' : 'shrink-0 sm:w-48 bg-sidebar border-b sm:border-b-0 sm:border-r border-border overflow-x-auto sm:overflow-y-auto'}>
             <ul className="flex sm:flex-col p-2 gap-1">
-              {NAV_SECTIONS.map((s) => (
+              {navSections.map((s) => (
                 <li key={s.id} className="shrink-0">
                   <button
                     onClick={() => setSection(s.id)}
@@ -519,6 +535,13 @@ export function SettingsModal({ isOpen, onClose, sessionId, cwd, requestedSectio
                   <NabyTeamsSettings isOpen={isOpen} />
                 </SettingsSection>
               </>
+            ) : null}
+
+            {/* ACCOUNT AND SYNC — sign-in and device registration (plan-naby 2.2). */}
+            {section === 'sync' ? (
+              <SettingsSection title={t('sync.title')}>
+                <SyncSettingsPanel {...(syncStatus ? { initial: syncStatus } : {})} />
+              </SettingsSection>
             ) : null}
 
             {/* VOICE — voice input and its correction glossary (speech-input §8). */}
