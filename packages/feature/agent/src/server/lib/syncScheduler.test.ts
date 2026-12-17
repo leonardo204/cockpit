@@ -63,6 +63,7 @@ describe('the schedule', () => {
     expect(calls).toHaveLength(1);
     await advance(m.SYNC_TIMING.pollMs);
     expect(calls).toHaveLength(2);
+    await advance(20_000);
     runEnded.at(-1)!('s-1');
     await advance(m.SYNC_TIMING.afterTurnMs - 1);
     expect(calls).toHaveLength(2);
@@ -70,10 +71,37 @@ describe('the schedule', () => {
     expect(calls).toHaveLength(3);
   });
 
+  it('wakes and turn ends right after a pass wait for the 15 s gap (the account API allows 60 calls a minute)', async () => {
+    const m = await load();
+    m.startSyncScheduler(() => store);
+    await advance(m.SYNC_TIMING.firstRunMs);
+    expect(calls).toHaveLength(1);
+    for (let i = 0; i < 10; i++) m.wakeSync();
+    runEnded.at(-1)!('s-1');
+    await advance(m.SYNC_TIMING.minGapMs - 1);
+    expect(calls).toHaveLength(1);
+    await advance(1);
+    expect(calls).toHaveLength(2);
+  });
+
   it('a turn on one device reaches another within 1 min 30 s', async () => {
     const m = await load();
-    // Sender: 5 s after the turn. Receiver: at most one poll interval later.
-    expect(m.SYNC_TIMING.afterTurnMs + m.SYNC_TIMING.pollMs).toBeLessThanOrEqual(90_000 - 20_000);
+    // Sender: 5 s after the turn, or the 15 s gap at worst. Receiver: one poll later.
+    const send = Math.max(m.SYNC_TIMING.afterTurnMs, m.SYNC_TIMING.minGapMs);
+    expect(send + m.SYNC_TIMING.pollMs).toBeLessThanOrEqual(90_000 - 10_000);
+  });
+
+  it('a 503 with Retry-After 300 waits 300 s, not the usual 30 s', async () => {
+    const m = await load();
+    nextResult = { error: 'api:disabled', retryAfterMs: 300_000 } as never;
+    m.startSyncScheduler(() => store);
+    await advance(m.SYNC_TIMING.firstRunMs);
+    expect(calls).toHaveLength(1);
+    await advance(299_000);
+    expect(calls).toHaveLength(1);
+    nextResult = {};
+    await advance(1_000);
+    expect(calls).toHaveLength(2);
   });
 
   it('backs off while unreachable (30 s, 60 s, …, at most 15 min); a wake runs at once and resets it', async () => {
@@ -91,7 +119,7 @@ describe('the schedule', () => {
     expect(calls).toHaveLength(3);
     nextResult = {};
     m.wakeSync();
-    await advance(300);
+    await advance(m.SYNC_TIMING.minGapMs);
     expect(calls).toHaveLength(4);
     expect(pushed.at(-1)?.state).toBe('ok');
   });

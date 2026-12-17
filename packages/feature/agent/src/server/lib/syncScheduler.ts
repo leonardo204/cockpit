@@ -27,6 +27,9 @@ import { syncMirrorRegistration, syncPendingCount, syncRunNow, syncStatus, type 
 export const SYNC_AUTO_SETTING = 'sync.auto';
 
 export const SYNC_TIMING = {
+  /** Wakes and turn ends closer than this share one pass: the account API
+   *  allows 60 calls a minute, and every pass makes one. */
+  minGapMs: 15_000,
   firstRunMs: 4_000,
   afterTurnMs: 5_000,
   pollMs: 60_000,
@@ -54,6 +57,7 @@ type Sched = {
   stopped: boolean;
   indicator: SyncIndicator;
   lastOkAt?: number;
+  lastStartAt?: number;
   getStore?: () => Store;
 };
 const g = globalThis as { __nabySyncScheduler?: Sched };
@@ -90,8 +94,11 @@ export function syncAutoOn(store: Store): boolean {
 }
 
 function schedule(ms: number): void {
+  // Not sooner than minGapMs after the last automatic pass started.
+  const since = sched.lastStartAt ? Date.now() - sched.lastStartAt : Infinity;
+  const wait = Math.max(ms, SYNC_TIMING.minGapMs - since);
   if (sched.timer) clearTimeout(sched.timer);
-  sched.timer = setTimeout(() => void runPass('timer'), ms);
+  sched.timer = setTimeout(() => void runPass('timer'), Math.max(0, wait));
   sched.timer.unref?.();
 }
 
@@ -135,12 +142,16 @@ async function runPass(reason: 'timer' | 'poll' | 'turn' | 'wake' | 'manual'): P
     return undefined;
   }
   setIndicator({ state: 'running' });
+  sched.lastStartAt = Date.now();
   const summary = await syncRunNow(store, (done, total) => setIndicator({ state: 'running', done, total }));
   if (!summary.error) {
     sched.lastOkAt = summary.at;
     sched.backoffMs = 0;
   } else if (RETRYABLE(summary.error)) {
     sched.backoffMs = sched.backoffMs ? Math.min(sched.backoffMs * 2, SYNC_TIMING.backoffMaxMs) : SYNC_TIMING.backoffStartMs;
+    // The server's Retry-After (503 disabled: storage full, 300 s; 429) is a
+    // floor: never ask again sooner than it said.
+    if (summary.retryAfterMs) sched.backoffMs = Math.min(Math.max(sched.backoffMs, summary.retryAfterMs), SYNC_TIMING.backoffMaxMs);
     schedule(sched.backoffMs);
   }
   await settleIndicator(store, summary);
@@ -189,5 +200,14 @@ export async function refreshSyncIndicator(fallback?: Store): Promise<void> {
 export function resetSyncSchedulerForTests(): void {
   if (sched.timer) clearTimeout(sched.timer);
   if (sched.poll) clearInterval(sched.poll);
-  Object.assign(sched, { started: false, timer: undefined, poll: undefined, backoffMs: 0, stopped: false, indicator: { state: 'hidden' }, lastOkAt: undefined });
+  Object.assign(sched, {
+    started: false,
+    timer: undefined,
+    poll: undefined,
+    backoffMs: 0,
+    stopped: false,
+    indicator: { state: 'hidden' },
+    lastOkAt: undefined,
+    lastStartAt: undefined,
+  });
 }

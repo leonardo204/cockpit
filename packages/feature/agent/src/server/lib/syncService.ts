@@ -426,6 +426,8 @@ export type SyncRunSummary = {
   deferred: number;
   error?: string;
   quotaExceeded?: boolean;
+  /** The server's Retry-After (429, 503), in ms. */
+  retryAfterMs?: number;
 };
 
 async function git(cwd: string, args: string[]): Promise<string | undefined> {
@@ -559,7 +561,15 @@ async function doRun(store: SyncCapableStore, onProgress?: (done: number, total:
       delete s.keys;
       await save(s);
     }
-    summary = { at: Date.now(), received: 0, sent: 0, forked: 0, deferred: 0, error: syncErrorCode(e) };
+    summary = {
+      at: Date.now(),
+      received: 0,
+      sent: 0,
+      forked: 0,
+      deferred: 0,
+      error: syncErrorCode(e),
+      ...(e instanceof sync.SyncApiError && e.retryAfterMs ? { retryAfterMs: e.retryAfterMs } : {}),
+    };
   }
   runState.last = summary;
   return summary;
