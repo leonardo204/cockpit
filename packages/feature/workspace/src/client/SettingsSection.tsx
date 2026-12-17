@@ -40,7 +40,7 @@ interface SettingsSectionProps {
 export function SettingsSection({ title, subtitle, children }: SettingsSectionProps) {
   return (
     <section className="py-5 first:pt-0 last:pb-0">
-      <h3 className="text-sm font-semibold text-foreground">{title}</h3>
+      <h3 className="text-[1.071rem] font-semibold text-foreground">{title}</h3>
       {subtitle ? (
         <p className="mt-0.5 text-xs text-muted-foreground">{subtitle}</p>
       ) : null}

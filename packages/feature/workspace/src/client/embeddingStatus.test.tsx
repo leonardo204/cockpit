@@ -41,3 +41,17 @@ describe('semantic search status', () => {
     expect(html).toContain('embedding-disable');
   });
 });
+
+describe('where the embedding model lives (settings-ia-reorg §3.8)', () => {
+  it('the AI model page has its own section; memory keeps a pointer to it', async () => {
+    const { readFileSync } = await import('node:fs');
+    const { join } = await import('node:path');
+    const modal = readFileSync(join(__dirname, 'SettingsModal.tsx'), 'utf8');
+    const provider = modal.slice(modal.indexOf("{section === 'provider'"), modal.indexOf("{section === 'connections'"));
+    expect(provider).toContain("t('embeddings.sectionTitle')");
+    expect(provider).toContain('<EmbeddingModelPanel />');
+    const memory = readFileSync(join(__dirname, 'NabyMemoryReview.tsx'), 'utf8');
+    expect(memory).not.toContain('<EmbeddingStatusRow');
+    expect(memory).toContain("section: 'provider', focus: EMBEDDING_MODEL_ANCHOR");
+  });
+});

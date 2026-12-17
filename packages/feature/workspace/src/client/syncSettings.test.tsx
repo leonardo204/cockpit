@@ -49,8 +49,9 @@ describe('SyncSettingsPanel', () => {
 describe('SettingsModal wiring', () => {
   const src = readFileSync(join(__dirname, 'SettingsModal.tsx'), 'utf8');
   it('lists the section only while the preview switch is on', () => {
-    expect(src).toContain("NAV_SECTIONS.filter((s) => s.id !== 'sync' || syncStatus?.preview === true)");
-    expect(src).not.toMatch(/\{NAV_SECTIONS\.map/);
+    expect(src).toContain("(id) => id !== 'sync' || syncStatus?.preview === true");
+    // Every nav renderer gets the filtered groups, never the full list.
+    expect(src).not.toMatch(/SETTINGS_NAV\.map|groups=\{SETTINGS_NAV\}/);
   });
 });
 

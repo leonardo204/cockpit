@@ -21,7 +21,7 @@
 // bundle cannot externalize node:sqlite in dev, and createRequire would pin the
 // build machine's path (CLAUDE.md, packaging-path-resolution).
 
-import { existsSync, mkdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, rmSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { deflateRawSync, inflateRawSync } from 'node:zlib';
 import { nabyHomeDir } from '../../../../../../../../dist/naby-runtime.mjs';
@@ -432,6 +432,78 @@ export class TeamsDb {
     }
   }
 
+  /** Bytes each room's messages and conversation chunks take (text, raw JSON, vectors). */
+  roomBytes(): Map<string, number> {
+    const out = new Map<string, number>();
+    const add = (rows: unknown[]) => {
+      for (const r of rows as { room_id: string; b: number }[]) out.set(r.room_id, (out.get(r.room_id) ?? 0) + Number(r.b ?? 0));
+    };
+    add(this.db.prepare('SELECT room_id, SUM(length(text) + IFNULL(length(raw), 0)) AS b FROM messages GROUP BY room_id').all());
+    add(this.db.prepare('SELECT room_id, SUM(length(text) + IFNULL(length(vector), 0)) AS b FROM chunks GROUP BY room_id').all());
+    return out;
+  }
+
+  /** Rooms with stored data, watched or not, and the name they were stored under. */
+  storedRooms(): { roomId: string; name: string }[] {
+    return (this.db
+      .prepare(
+        `SELECT DISTINCT m.room_id AS room_id, COALESCE(r.display_name, m.room_id) AS name
+         FROM (SELECT room_id FROM messages UNION SELECT room_id FROM chunks) m LEFT JOIN rooms r ON r.room_id = m.room_id`,
+      )
+      .all() as { room_id: string; name: string }[]).map((r) => ({ roomId: r.room_id, name: r.name }));
+  }
+
+  /**
+   * CLEAR THE SEARCH INDEX — the stored messages, their full-text rows and the
+   * conversation chunks with their vectors — for one room, for what is older
+   * than a date, or for everything. The rooms, their notes (room_items) and
+   * what has been synced up to stay: new messages keep arriving, and what was
+   * cleared is not fetched again unless the user asks for older history.
+   * Returns how many messages went. Run `compact()` after to give the space back.
+   */
+  clearIndex(opts: { roomId?: string; beforeIso?: string } = {}): number {
+    const where: string[] = [];
+    const args: string[] = [];
+    if (opts.roomId) {
+      where.push('room_id = ?');
+      args.push(opts.roomId);
+    }
+    const mWhere = [...where, ...(opts.beforeIso ? ['created_at < ?'] : [])];
+    const mArgs = [...args, ...(opts.beforeIso ? [opts.beforeIso] : [])];
+    const cWhere = [...where, ...(opts.beforeIso ? ['last_at < ?'] : [])];
+    const sqlWhere = (w: string[]) => (w.length ? ` WHERE ${w.join(' AND ')}` : '');
+    this.db.exec('BEGIN');
+    try {
+      const gone = this.db.prepare(`SELECT room_id, message_id FROM messages${sqlWhere(mWhere)}`).all(...mArgs) as {
+        room_id: string;
+        message_id: string;
+      }[];
+      if (!opts.roomId && !opts.beforeIso) this.db.exec('DELETE FROM messages_fts');
+      else {
+        const ftsDel = this.db.prepare('DELETE FROM messages_fts WHERE room_id = ? AND message_id = ?');
+        for (const g of gone) ftsDel.run(g.room_id, g.message_id);
+      }
+      this.db.prepare(`DELETE FROM messages${sqlWhere(mWhere)}`).run(...mArgs);
+      this.db.prepare(`DELETE FROM chunks${sqlWhere(cWhere)}`).run(...mArgs);
+      this.db.exec('COMMIT');
+      return gone.length;
+    } catch (e) {
+      this.db.exec('ROLLBACK');
+      throw e;
+    }
+  }
+
+  /** Give the cleared space back to the disk. */
+  compact(): void {
+    try {
+      this.db.exec("INSERT INTO messages_fts(messages_fts) VALUES('optimize')");
+    } catch {
+      /* an empty index has nothing to optimize */
+    }
+    this.db.exec('VACUUM');
+    this.db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
+  }
+
   /** Drop everything stored for one room (unwatching with "delete", R-D3). */
   deleteRoom(roomId: string): void {
     for (const t of ['messages', 'messages_fts', 'chunks', 'room_items', 'rooms']) {
@@ -644,6 +716,20 @@ export function teamsDb(): TeamsDb {
 /** Whether anything has been stored yet (without creating the file). */
 export function teamsDbExists(): boolean {
   return existsSync(teamsDbPath());
+}
+
+/** Bytes the Teams store takes on disk (the file and its WAL siblings). */
+export function teamsDbFileBytes(): number {
+  const path = teamsDbPath();
+  let total = 0;
+  for (const f of [path, `${path}-wal`, `${path}-shm`]) {
+    try {
+      total += statSync(f).size;
+    } catch {
+      /* not there */
+    }
+  }
+  return total;
 }
 
 /** "Delete Teams data": close and remove the file and its WAL siblings. */

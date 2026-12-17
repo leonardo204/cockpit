@@ -27,7 +27,8 @@ describe('CrossProjectToggle', () => {
     expect(html).toContain('checked=""');
     expect(html).toContain('다른 프로젝트 보기');
     // 0.2.0: the hint no longer says the same group is read without asking.
-    expect(html).toContain('그룹 안이든 밖이든 먼저 묻습니다.');
+    // Shortened 2026-12-17: still says it asks first and never edits.
+    expect(html).toContain('다른 프로젝트를 읽기 전에 먼저 묻고, 고치지는 않습니다.');
     expect(html).not.toContain('바로 읽고');
     // R18a: the list sits under it, empty at first.
     expect(html).toContain('아직 항상 허용한 프로젝트가 없습니다.');

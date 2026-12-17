@@ -381,12 +381,12 @@
   "agentManager": {
     "crossSession": {
       "toggle": "Hand work to other tabs",
-      "hint": "When you ask, naby sends a request to another tab of the same project, and that tab’s answer comes back here.",
+      "hint": "Naby can hand work to another tab of the same project and bring the answer back.",
       "failed": "Could not save: {{error}}"
     },
     "crossProject": {
       "toggle": "Look into other projects",
-      "hint": "naby knows which projects share this one’s sidebar group. Before it reads another project or asks its tabs — in the group or not — it asks you first. It only reads — it never changes another project.",
+      "hint": "Naby asks before reading another project, and never changes it.",
       "failed": "Could not save: {{error}}",
       "approvalsTitle": "Always allowed",
       "approvalsEmpty": "No project is always allowed yet.",
@@ -420,8 +420,8 @@
     "maxSteps": "Max autonomous steps",
     "noLimit": "off (1 turn)",
     "stepsHint": "Empty or 1 = a single turn. 2+ lets the agent keep working on its own (hard cap 20); it stops when it reports done, uses no tool, or spends the budget.",
-    "personaReadOnly": "This is naby itself — it cannot be edited or removed. It grows by learning from you, not by being rewritten.",
-    "personaDescription": "naby — your personal agent. Learns how you decide and acts on your behalf.",
+    "personaReadOnly": "Cannot be edited or deleted; it grows by learning you.",
+    "personaDescription": "Your personal agent: it learns you and works on your behalf.",
     "toolRefs": "Allowed tools (from the import, not editable here): {{tools}}",
     "cancel": "Cancel",
     "save": "Save",
@@ -431,10 +431,10 @@
     "empty": "No agents yet.",
     "error": "Something went wrong.",
     "delegationTitle": "How you delegate",
-    "delegationHint": "These are your settings, not naby’s: how much of your work it may carry on its own, and where it reaches you.",
+    "delegationHint": "How much Naby handles alone, and how it reaches you.",
     "delegationEscalation": "Reach me via",
     "delegationMaxSteps": "Steps it may take alone",
-    "delegationStepsHint": "1 = one turn per message (off). 2+ lets it keep working on its own, up to {{cap}} steps; it stops when it reports done, uses no tool, or spends the budget.",
+    "delegationStepsHint": "1 answers once; 2 or more lets it keep working for up to {{cap}} steps.",
     "delegationError": "Could not save the delegation settings.",
     "kindParticipant": "Participant"
   },
@@ -454,7 +454,7 @@
     "compactionFolded": "Older parts of this conversation were folded into a summary ({{count}} messages).",
     "compactionTruncated": "Older parts of this conversation were dropped to fit the window ({{count}} messages). No summary could be written.",
     "orgHarness": "org harness",
-    "orgUnauthorized": "Skill Hub did not accept your key, so the org harness is off. Enter the key again in Settings → Connections.",
+    "orgUnauthorized": "Skill Hub did not accept your key, so the org harness is off. Enter the key again in Settings → MCP servers.",
     "orgCopyNotice": "Your own {{skill}} ({{copyKind}}) is used instead of the org version, so it does not get org updates. Choose in Settings → Harness.",
     "atlassianRequired": "This message was not sent: the org harness needs an Atlassian sign-in first. Log in under Settings → Harness → Org harness, then send it again.",
     "atlassianGrace": "Atlassian is not connected yet. Log in under Settings → Harness → Org harness — new conversations are blocked in {{days}} day(s).",
@@ -498,7 +498,7 @@
   },
   "telegramSettings": {
     "title": "Telegram escalation",
-    "description": "How an agent reaches you when it hits a critical decision, and where it sends its final report.",
+    "description": "Reaches you when a decision is needed, and sends the result when work is done.",
     "setupNote": "naby uses its OWN dedicated bot: create one with @BotFather, paste its token, message the bot once, then tap Detect. Reply or tap a button to approve remotely.",
     "enable": "Enable Telegram escalation",
     "ready": "ready",
@@ -516,9 +516,9 @@
     "testSent": "Test message sent — check Telegram.",
     "syncMode": "Delivery mode",
     "syncManual": "On demand",
-    "syncManualHint": "Only escalations, check-ins and final reports — the current behavior.",
+    "syncManualHint": "Only escalations, check-ins and final reports.",
     "syncAlways": "Always sync",
-    "syncAlwaysHint": "Mirror every finished turn (request + answer) to Telegram; reply to one to continue that session."
+    "syncAlwaysHint": "Every answer also goes to Telegram; reply to continue in that session."
   },
   "policyManager": {
     "title": "Permissions",
@@ -934,7 +934,7 @@
   },
   "claudeAccounts": {
     "title": "Claude accounts",
-    "body": "Keep more than one Claude subscription and choose which one answers. Signing in happens in Claude Code, in a folder of its own per account; naby never reads or stores the sign-in itself. The terminal `claude` command is unaffected.",
+    "body": "Keep several subscriptions and pick which one answers. Naby does not store the sign-ins.",
     "machineDefault": "This computer's sign-in",
     "machineDefaultHint": "The Claude Code sign-in already on this computer.",
     "add": "Add an account",
@@ -1350,7 +1350,7 @@
       "jetbrains": "JetBrains Mono",
       "firaCode": "Fira Code"
     },
-    "installHint": "A preset is used only when that font is installed on this machine, and falls back to the system font otherwise.",
+    "installHint": "A font that is not installed shows as the system font.",
     "preview": "Preview",
     "previewText": "가나다 ABC 123",
     "previewCode": "mono",
@@ -1358,6 +1358,15 @@
     "reset": "Reset to defaults"
   },
   "settings": {
+    "aboutDescription": "Your personal agent that learns how you work. Your keys and history stay on this computer.",
+    "navProvider": "AI model",
+    "navMcp": "MCP servers",
+    "navTeams": "Teams",
+    "navTelegram": "Telegram",
+    "groupAgent": "Agent",
+    "groupConnect": "Connections",
+    "search": "Search",
+    "searchNone": "No matching settings.",
     "title": "Settings",
     "moreDetails": "Details",
     "theme": "Theme",
@@ -1432,7 +1441,7 @@
     "mcpServers": "MCP servers",
     "cancel": "cancel",
     "add": "+ add",
-    "mcpDescription": "Tools from these servers are offered to the model, and every call one makes is checked by the approval gate before it runs — the same as Naby's own tools.",
+    "mcpDescription": "Tools connected here also ask for approval before they run.",
     "noMcpServers": "No MCP servers configured.",
     "mcpProposed": "proposed",
     "mcpProposedHint": "The assistant added this server. Review it and approve to let it run.",
@@ -1458,7 +1467,7 @@
   },
   "systemMcp": {
     "title": "System MCP",
-    "description": "In-house servers Naby already knows how to reach — fill in what only you can know.",
+    "description": "The address is already set; add only your own value.",
     "detailsNote": "The address, the transport and the header names are handled for you, and their tools go through the approval gate like every other tool.",
     "secretKept": "Leave blank to keep what is stored.",
     "connect": "Connect",
@@ -1491,11 +1500,11 @@
       },
       "atlassian": {
         "title": "Atlassian (Confluence · Jira)",
-        "description": "Confluence and Jira through Atlassian's official remote MCP. Sign in once in the browser — there is no token to paste."
+        "description": "Use Confluence and Jira. Sign in once in the browser."
       },
       "cic": {
         "title": "CIC (Confluence index)",
-        "description": "Searches the in-house Confluence index. Paste the token you were given. Connecting it also switches on the built-in Confluence research skill and its subagent.",
+        "description": "Search the company Confluence index. Paste the token you were given.",
         "fields": {
           "token": {
             "label": "Token",
@@ -1505,7 +1514,7 @@
       },
       "aside": {
         "title": "Aside (browser)",
-        "description": "Opens pages, clicks and takes screenshots in the browser you are already signed in to, through the local Aside CLI. Nothing is added until you press Connect."
+        "description": "Opens pages, clicks and takes screenshots in your signed-in browser."
       }
     },
     "oauthUseLogin": "This server signs in through the browser. Use the log-in button.",
@@ -1518,7 +1527,7 @@
     "cli": {
       "missing": "The Aside CLI was not found on this machine.",
       "installHint": "Install it from the Aside app: Settings › Developers. On Windows, use the official PowerShell install script.",
-      "remoteHint": "To use it on another PC or a remote machine, run aside login --email … there and approve the device code in the Aside app. Naby does not run this for you.",
+      "remoteHint": "On another PC, run aside login --email … there first.",
       "ready": "The Aside CLI is installed. Press Connect to add it.",
       "checking": "Looking for the Aside CLI…",
       "checkAgain": "Check again",
@@ -1931,12 +1940,12 @@
   },
   "harnessReview": {
     "title": "Harness",
-    "description": "Bring in and manage skills, subagents, and commands made elsewhere — for example a Claude config folder.",
+    "description": "Import and manage skills, subagents and commands made elsewhere.",
     "advancedSets": "Advanced — share a set (export / import a bundle)",
-    "reviewNote": "Items brought in from another product's folder stay off until you review and enable them.",
-    "autoScanHint": "Skills installed into ~/.naby/skills appear here and are active right away, ready to use under \"/\".",
+    "reviewNote": "Imported items stay off until you review and turn them on.",
+    "autoScanHint": "Skills in ~/.naby/skills appear here on their own, ready to use.",
     "autoEnableLabel": "Turn on skills installed into your naby harness home",
-    "autoEnableHint": "On by default, because you asked for that install in chat. Turn it off to have new skills arrive disabled instead. Items imported from another product's folder always arrive disabled, and this never changes a skill you have already turned off.",
+    "autoEnableHint": "When off, new skills installed from a chat arrive turned off.",
     "scope": "Scope",
     "scopeUser": "You (~/.naby)",
     "scopeProject": "This project (.naby)",
@@ -2534,7 +2543,7 @@
     "drillTag": "practice",
     "fastSession": {
       "button": "Fast-growth session",
-      "hint": "A fast-growth session is a conversation of its own, where naby asks about you and sets practice decisions so it learns faster than ordinary work allows.",
+      "hint": "A chat where Naby asks questions and practice problems to learn faster.",
       "weight": "Practice answers count for less than real check-ins, and they can never start the measurement.",
       "sessionTitle": "Fast-growth session",
       "opening": "Opening…",
@@ -2590,7 +2599,7 @@
   "orgHarness": {
     "title": "Org harness",
     "loading": "Loading…",
-    "description": "The company's shared harness (altimedia-harness) from Skill Hub, required and always on, which updates itself when a new version is published.",
+    "description": "The company harness, always on and updated automatically.",
     "status": {
       "on": "On — org skills are offered in every session.",
       "envOff": "Off — turned off by the NABY_ORG_HARNESS=0 environment variable.",
@@ -2599,8 +2608,8 @@
     },
     "activation": {
       "ok": "Skill Hub key accepted.",
-      "needsKey": "Skill Hub rejected the key. Enter it again in Settings → Connections.",
-      "noKey": "Enter a Skill Hub key in Settings → Connections to turn the org harness on.",
+      "needsKey": "Skill Hub rejected the key. Enter it again in Settings → MCP servers.",
+      "noKey": "Enter a Skill Hub key in Settings → MCP servers to turn the org harness on.",
       "unchecked": "Skill Hub key not checked yet."
     },
     "version": "Version {{version}}",
@@ -2671,7 +2680,7 @@
     "clickSettings": "Click to open Settings → Harness.",
     "atlassianOther": "A server you defined yourself is named atlassian. The org harness needs the browser sign-in; signing in replaces it.",
     "syncing": "Downloading the org harness…",
-    "clickSettingsKey": "Click to open Settings → Connections at the Skill Hub key."
+    "clickSettingsKey": "Click to open Settings → MCP servers at the Skill Hub key."
   },
   "orgUpdate": {
     "title": "The org harness was updated",
@@ -2684,7 +2693,7 @@
   "participants": {
     "quickWrapup": {
       "toggle": "Short close after a participant answers",
-      "toggleHint": "When a participant has answered and nothing is left for naby, naby ends with one line instead of a summary. Saves about 20 seconds; naby still steps in when there is work or a decision left."
+      "toggleHint": "When Naby has nothing to add, it closes with one line instead of a summary."
     },
     "rosterLabel": "Participants",
     "fixed": "pinned",
@@ -2792,7 +2801,7 @@
     "settings": {
       "title": "Participants",
       "count": "{{count}}",
-      "description": "Conversational agents naby hands work to after checking. Only naby speaks to participants.",
+      "description": "Chat agents Naby hands work to after checking.",
       "limitPerSession": "{{n}} per session",
       "add": "+ Add",
       "import": "Import",
@@ -2920,7 +2929,7 @@
       "savedNotAdded": "Saved, but could not add it to the conversation: {{error}}",
       "gone": "That suggestion is no longer waiting.",
       "toggle": "naby's participant suggestions",
-      "toggleHint": "When the same specialised work keeps coming up in a conversation, naby suggests a participant for it. Reading the conversation costs one small model call every few messages.",
+      "toggleHint": "Suggests a participant when the same specialist work keeps coming up. It costs one small model call every few messages.",
       "savedNotClosed": "Saved, but the suggestion could not be closed: {{error}}",
       "listTitle": "naby's suggestions",
       "more": "+{{count}} suggested",
@@ -3109,7 +3118,7 @@
   },
   "userInstructions": {
     "title": "Instructions for every session",
-    "hint": "naby reads this on every turn, in every project and every session. Use it for rules you would otherwise repeat each time — language, tone, how to report, what to check first. It does not lift permissions or switches you turned off.",
+    "hint": "Rules Naby reads in every chat. For example: tone, how to report.",
     "placeholder": "e.g. Answer in Korean. Show the command before running it. Keep summaries to three lines.",
     "save": "Save",
     "saving": "Saving…",
@@ -3124,7 +3133,7 @@
   "agySetup": {
     "section": "External agent",
     "title": "Antigravity CLI",
-    "subtitle": "Connects the Antigravity CLI (agy) on this computer. Once connected, a participant's editor can choose it as the runner.",
+    "subtitle": "Connect agy to pick it as a participant runner.",
     "stateReady": "Connected",
     "stateSignedOut": "Sign-in needed",
     "stateNotInstalled": "Not installed",
@@ -3343,6 +3352,10 @@
     }
   },
   "embeddings": {
+    "sectionTitle": "Embedding model",
+    "local": "Runs on this computer · about {{mb}} MB",
+    "usedFor": "Finds memories and Teams messages by meaning.",
+    "manageInModel": "Manage in AI model",
     "title": "Semantic search",
     "off": "Off — word match only",
     "offDetail": "Turn it on to also find memories with a similar meaning. Downloads a model once (about {{mb}} MB). It runs on this computer; nothing leaves it.",
@@ -3364,7 +3377,7 @@
     "badgeOn": "Semantic search on",
     "badgeOff": "Word match only",
     "badgeError": "Semantic search failing",
-    "brokeToast": "Semantic search stopped — word match is used instead. See Settings › Memory for details."
+    "brokeToast": "Semantic search stopped — word match is used instead. See Settings › AI model for details."
   },
   "memoryMarkdown": {
     "export": "Export as Markdown",
@@ -3561,7 +3574,7 @@
       "modelDownloading": "Downloading… {{pct}}%",
       "modelMissing": "Not downloaded ({{size}})",
       "modelDeleted": "The speech model was removed.",
-      "intro": "Speak into the mic in the message box and this computer transcribes it. Audio never leaves the computer; before sending, Haiku fixes recognition errors only.",
+      "intro": "Speak into the mic and this computer transcribes it. Audio never leaves it.",
       "enabled": "Voice input",
       "enabledHint": "Shows the mic button in the message box.",
       "model": "Speech model",
@@ -3579,7 +3592,7 @@
     },
     "glossary": {
       "title": "Correction glossary",
-      "intro": "Names the transcription keeps getting wrong. Correction uses these spellings. Skill, MCP server and project names are included automatically.",
+      "intro": "List names transcription gets wrong, and corrections use your spelling.",
       "written": "Spelling (e.g. Confluence)",
       "heard": "Heard as, comma separated (e.g. 콘플루언스)",
       "remove": "Remove",
@@ -3687,6 +3700,19 @@
       "weekdaysOnly": "Weekdays only"
     },
     "storage": {
+      "onDisk": "{{size}} on disk",
+      "clearRoom": "Clear",
+      "clearRoomConfirm": "Clear the stored messages and search index of {{name}}? Sign-in, watching and the room notes stay, and new messages keep arriving.",
+      "clearTitle": "Clear stored messages",
+      "olderThan": "older than {{count}} days",
+      "clearOlder": "Clear",
+      "clearOlderConfirm": "Clear messages and search index older than {{count}} days in every room?",
+      "clearAll": "Reset all",
+      "clearAllConfirm": "Clear all stored Teams messages and the search index? Sign-in, the watched rooms and the room notes stay, and new messages keep arriving. Cleared history can be fetched again per room.",
+      "clearing": "Clearing",
+      "cleared": "Cleared {{count}} message(s) and freed the space.",
+      "clearNote": "Clearing keeps the sign-in, the watched rooms and the room notes. Cleared history can be fetched again per room.",
+      "unwatchedTitle": "Data left from rooms no longer watched",
       "title": "Stored for search",
       "description": "Messages of watched chats and channels are kept on this computer for search and room notes. Unwatched rooms are not stored.",
       "retention": "Keep",
@@ -3695,7 +3721,7 @@
       "syncing": "Working…",
       "total": "{{count}} messages",
       "embedded": "meaning index {{done}}/{{total}}",
-      "semanticOff": "Search by meaning needs semantic search on (Settings › Memory). Word search works now.",
+      "semanticOff": "Search by meaning needs the embedding model on (Settings › AI model). Word search works now.",
       "noRooms": "No watched rooms yet. Star a chat or channel in the Teams panel.",
       "roomCount": "{{count}} msgs",
       "backfill": "30 more days",

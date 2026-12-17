@@ -206,7 +206,7 @@ import {
 import { allChannels, type ChannelSummary } from '../lib/teams/channels';
 import { searchTeams } from '../lib/teams/search';
 import { fullBackfillStates, readRetentionDays, startFullBackfill, stopKeepAll, syncRoom, syncWatchedRooms, TEAMS_RETENTION_KEY } from '../lib/teams/sync';
-import { teamsDb, teamsDbExists, type RoomItem } from '../lib/teams/db';
+import { teamsDb, teamsDbExists, teamsDbFileBytes, type RoomItem } from '../lib/teams/db';
 import { readWatchedChats } from '../lib/teams/watch';
 import { readAppLanguage } from '../lib/appLanguage';
 import { announceProjectSessionsChanged } from '../lib/crossSession';
@@ -759,6 +759,7 @@ export type NabyAction =
   | { action: 'teams.channels' }
   | { action: 'teams.search'; query: string; roomIds?: string[] }
   | { action: 'teams.storage' }
+  | { action: 'teams.storage.clear'; scope: 'room' | 'older' | 'all'; roomId?: string; olderThanDays?: number }
   | { action: 'teams.note.get'; roomId: string }
   | { action: 'teams.note.item.set'; roomId: string; itemId: string; state: 'wrong' | 'done' | 'open' }
   | { action: 'teams.storage.set'; retentionDays: number }
@@ -1179,12 +1180,19 @@ export type NabyActionResult =
           count: number;
           oldest: string | null;
           keepAll: boolean;
+          bytes: number;
           external: number;
           backfill?: { state: string; fetched: number; error?: string };
         }[];
         total: number;
         chunks: { total: number; embedded: number } | null;
+        /** The store's size on disk (file + WAL). */
+        fileBytes: number;
+        /** Rooms still holding data although no longer watched. */
+        unwatched: { roomId: string; name: string; count: number; bytes: number }[];
       };
+      /** `teams.storage.clear`: how many messages were removed. */
+      cleared?: number;
       /** `teams.channels`: every channel of the user's teams. */
       teamsChannels?: ChannelSummary[];
       /** `teams.briefing.schedule.*` (teams-graph §5.4). */
@@ -1732,6 +1740,27 @@ export async function runNabyAction(body: NabyAction, ctx: NabyActionContext = {
       if (body.keep === false) stopKeepAll(w.id, w.name);
       else startFullBackfill(store, w);
       return { ok: true, teamsStorage: teamsStorageView(store) };
+    }
+    case 'teams.storage.clear': {
+      // Settings > Teams > Storage: clear the search index — one room, what is
+      // older than N days, or all of it — and give the space back. The sign-in,
+      // the watched rooms and the room notes stay.
+      try {
+        if (!teamsDbExists()) return { ok: true, teamsStorage: teamsStorageView(store), cleared: 0 };
+        const db = teamsDb();
+        let cleared = 0;
+        if (body.scope === 'room' && typeof body.roomId === 'string' && body.roomId) cleared = db.clearIndex({ roomId: body.roomId });
+        else if (body.scope === 'older') {
+          const days = Math.round(Number(body.olderThanDays));
+          if (!(days >= 1 && days <= 3650)) return { ok: false, error: 'olderThanDays must be 1..3650' };
+          cleared = db.clearIndex({ beforeIso: new Date(Date.now() - days * 86_400_000).toISOString() });
+        } else if (body.scope === 'all') cleared = db.clearIndex({});
+        else return { ok: false, error: 'scope must be room, older or all' };
+        db.compact();
+        return { ok: true, teamsStorage: teamsStorageView(store), cleared };
+      } catch (err) {
+        return { ok: false, error: err instanceof Error ? err.message : String(err) };
+      }
     }
     case 'teams.storage':
     case 'teams.storage.set':
@@ -3902,6 +3931,8 @@ function teamsStorageView(store: { getSetting(k: string): string | undefined }) 
   const exists = teamsDbExists();
   const db = exists ? teamsDb() : undefined;
   const stats = new Map((db?.roomStats() ?? []).map((r) => [r.roomId, r]));
+  const bytes = db?.roomBytes() ?? new Map<string, number>();
+  const watchedIds = new Set(watched.map((w) => w.id));
   let chunks: { total: number; embedded: number } | null = null;
   if (db) {
     // The embedded count is per model; any model id with vectors counts here.
@@ -3920,11 +3951,17 @@ function teamsStorageView(store: { getSetting(k: string): string | undefined }) 
         count: stats.get(w.id)?.count ?? 0,
         oldest: stats.get(w.id)?.oldest ?? null,
         keepAll: room?.keepAll === true,
+        bytes: bytes.get(w.id) ?? 0,
         external: (room?.members ?? []).filter((m) => m.external).length,
         ...(bf ? { backfill: { state: bf.state, fetched: bf.fetched, ...(bf.error ? { error: bf.error } : {}) } } : {}),
       };
     }),
     total: db?.countMessages() ?? 0,
     chunks,
+    // On disk, and the rooms still holding data although no longer watched.
+    fileBytes: exists ? teamsDbFileBytes() : 0,
+    unwatched: (db?.storedRooms() ?? [])
+      .filter((r) => !watchedIds.has(r.roomId))
+      .map((r) => ({ roomId: r.roomId, name: r.name, count: stats.get(r.roomId)?.count ?? 0, bytes: bytes.get(r.roomId) ?? 0 })),
   };
 }

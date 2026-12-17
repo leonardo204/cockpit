@@ -35,7 +35,8 @@ describe('the labels quoted in the reasons are the UI labels', () => {
   const cases: Array<[string, string]> = [
     ['policyManager.title', 'Settings → Permissions'],
     ['policyManager.effect_ask', '"Ask each time"'],
-    ['settings.connections', 'Settings → Connections'],
+    // The Telegram page's nav label since the 2026-12-17 nav rework.
+    ['settings.navTelegram', 'Settings → Telegram'],
     ['telegramSettings.enable', '"Enable Telegram escalation"'],
     ['participants.permission.label', '"What it may do"'],
     ['participants.permission.always', '"Ask me every time it uses a tool"'],

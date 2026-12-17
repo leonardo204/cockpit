@@ -23,7 +23,7 @@ export function approvalTimeoutReason(toolName: string, minutes = 10): string {
   return (
     `Nobody approved ${toolName} within ${minutes} minutes, so it did not run. Do not retry it. ` +
     'Tell the user it is waiting on their approval: they can send the request again while watching the chat, ' +
-    'turn on Telegram escalation (Settings → Connections → "Enable Telegram escalation" / 설정 → 연결 → "텔레그램 에스컬레이션 사용") ' +
+    'turn on Telegram escalation (Settings → Telegram → "Enable Telegram escalation" / 설정 → 텔레그램 → "텔레그램 에스컬레이션 사용") ' +
     'so approvals reach their phone, or change the "Ask each time" (매번 확인) rule for this tool in Settings → Permissions (설정 → 권한).'
   );
 }

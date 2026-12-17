@@ -1579,10 +1579,15 @@ export function NabyEngineSelector({
           <ClaudeAccountsCard block={state.claudeAccounts} onChanged={reload} />
         )}
       {/* The runtime's own sentence about what will actually happen — kept as
-          the single source of truth rather than re-derived in the UI. */}
-      <p className={`text-xs ${state.engine.ok ? 'text-muted-foreground' : 'text-warning'}`}>
-        {state.engine.summary}
-      </p>
+          the single source of truth rather than re-derived in the UI — but only
+          when something is WRONG. When it is fine, the selected option above
+          (with its own one-line description) already says the same thing, and
+          the runtime writes this sentence in English only (2026-12-17). */}
+      {!state.engine.ok && (
+        <p className="text-xs text-warning" data-testid="engine-summary">
+          {state.engine.summary}
+        </p>
+      )}
       {/* …AND WHAT THIS SHELL IS QUIETLY DOING TO IT (subagent-delegation §4.4).
           The engine inherits the environment naby was launched from, so a
           `CLAUDE_CODE_SUBAGENT_MODEL` or an `ANTHROPIC_API_KEY` left in a shell

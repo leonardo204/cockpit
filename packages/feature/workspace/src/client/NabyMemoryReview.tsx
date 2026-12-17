@@ -67,7 +67,9 @@ import { MemoryPagesPanel } from './MemoryPagesModal';
 import { MemoryMarkdownButtons } from './MemoryMarkdown';
 import { MEMORY_TABS, MEMORY_TAB_STORAGE_KEY, initialMemoryTab, memoryTotals, type MemoryTabId } from './memoryTabLayout';
 import { AsideImportButton } from './AsideImport';
-import { EmbeddingBadge, EmbeddingStatusRow } from './EmbeddingStatus';
+import { EMBEDDING_MODEL_ANCHOR, EmbeddingBadge, EmbeddingPointer } from './EmbeddingStatus';
+import { publishTopic } from '@cockpit/effect-react';
+import { Topics } from '@cockpit/effect-services';
 
 // ---------------------------------------------------------------------------
 // Wire helpers.
@@ -1310,9 +1312,11 @@ export function NabyMemoryReview({
             </details>
           </div>
 
-          {/* memory-pages §9a R58a: semantic search, working or not, always shown. */}
+          {/* memory-pages §9a R58a: semantic search, working or not, always shown —
+              as a pointer since 2026-12-17. The model itself is managed on the
+              AI model page (settings-ia-reorg §3.8), since Teams uses it too. */}
           <div className="border-t border-border/60 pt-3">
-            <EmbeddingStatusRow />
+            <EmbeddingPointer onOpen={() => publishTopic(Topics.OpenSettings, { section: 'provider', focus: EMBEDDING_MODEL_ANCHOR })} />
           </div>
 
           {/* Bring memory in, take it out. */}

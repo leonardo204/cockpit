@@ -17,6 +17,7 @@ import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import { toast } from '@cockpit/shared-ui';
+import { claimSettingsFocus } from './settingsFocus';
 
 export type EmbeddingsWire = {
   state: 'off' | 'downloading' | 'indexing' | 'ready' | 'degraded' | 'error';
@@ -47,6 +48,9 @@ async function post(body: Record<string, unknown>): Promise<EmbeddingsWire | nul
 }
 
 const mb = (bytes: number) => Math.round(bytes / 1_000_000);
+
+/** The settings-focus anchor of the embedding model panel. */
+export const EMBEDDING_MODEL_ANCHOR = 'embedding-model';
 
 /** The words for a status (R58a table). `tone` colours the label. */
 export function embeddingStatusCopy(s: EmbeddingsWire, t: TFunction, now = Date.now()): { label: string; tone: 'muted' | 'ok' | 'warn' | 'bad'; detail?: string } {
@@ -161,6 +165,55 @@ export const EmbeddingStatusRowView = memo(function EmbeddingStatusRowView({
     </div>
   );
 });
+
+/**
+ * Settings > AI model > Embedding model (settings-ia-reorg §3.8, 2026-12-17).
+ *
+ * The one local embedding model serves memory search AND Teams search, so it
+ * is a model setting, not a memory one. It sat as a single row deep in the
+ * memory tab, where the user could not find it ("기억 쪽에 가 있어서 잘
+ * 모르는데"). Here it says which model, what it is used for, and its state.
+ */
+export function EmbeddingModelPanel() {
+  const { t } = useTranslation();
+  const [s, act] = useEmbeddings();
+  const ref = useRef<HTMLDivElement>(null);
+  // The memory tab's "Manage in AI model" lands here (settingsFocus.ts).
+  const loaded = s !== null;
+  useEffect(() => {
+    if (!loaded || !claimSettingsFocus(EMBEDDING_MODEL_ANCHOR, ref.current)) return;
+    // The provider panel above loads on its own and grows after this one
+    // mounts, pushing it down; center it again once that has settled.
+    const again = setTimeout(() => ref.current?.scrollIntoView({ block: 'center' }), 600);
+    return () => clearTimeout(again);
+  }, [loaded]);
+  if (!s) return null;
+  return (
+    <div ref={ref} className="space-y-2" data-testid="embedding-model-panel">
+      <div className="flex flex-wrap items-baseline gap-x-2">
+        <span className="text-sm font-medium text-foreground" data-testid="embedding-model-name">{s.model}</span>
+        <span className="text-xs text-muted-foreground">{t('embeddings.local', { mb: mb(s.bytes) })}</span>
+      </div>
+      <p className="text-xs text-muted-foreground">{t('embeddings.usedFor')}</p>
+      <EmbeddingStatusRowView status={s} onAction={(b) => void act(b)} />
+    </div>
+  );
+}
+
+/** The memory tab's pointer: the state at a glance, managed on the AI model page. */
+export function EmbeddingPointer({ onOpen }: { onOpen: () => void }) {
+  const { t } = useTranslation();
+  return (
+    <div className="flex flex-wrap items-center gap-2" data-testid="embedding-pointer">
+      <span className="text-xs font-semibold text-foreground">{t('embeddings.title')}</span>
+      <EmbeddingBadge />
+      <span className="flex-1" />
+      <button type="button" onClick={onOpen} className={BTN} data-testid="embedding-open-model-settings">
+        {t('embeddings.manageInModel')}
+      </button>
+    </div>
+  );
+}
 
 export function EmbeddingStatusRow() {
   const [s, act] = useEmbeddings();

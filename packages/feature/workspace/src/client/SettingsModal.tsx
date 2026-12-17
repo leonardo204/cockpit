@@ -1,9 +1,9 @@
 'use client';
 
-import { useState, useEffect, useCallback, type ReactNode } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
-import { NabyAvatar, useTheme } from '@cockpit/shared-ui';
-import { APP_DESCRIPTION, APP_TITLE, desktopBridge, isDesktopApp, isRemoteScreen } from '@cockpit/shared-utils';
+import { useTheme } from '@cockpit/shared-ui';
+import { APP_TITLE, desktopBridge, isDesktopApp, isRemoteScreen } from '@cockpit/shared-utils';
 import { toast } from '@cockpit/shared-ui';
 import { BrowserRuntime } from '@cockpit/effect-runtime';
 import { Effect } from 'effect';
@@ -65,6 +65,16 @@ import { ProjectFolderSettingsPanel } from './ProjectFolderSettingsPanel';
 // the full-width rule between them (`divide-y`). Cards were tried first and made
 // the multi-panel sections (Agents, Harness, About) boxes-inside-boxes.
 import { SettingsSection } from './SettingsSection';
+import { EmbeddingModelPanel } from './EmbeddingStatus';
+import {
+  filterSettingsNav,
+  isSettingsSectionId,
+  SETTINGS_NAV,
+  SETTINGS_NAV_ITEMS,
+  SettingsNavList,
+  SettingsNavSearch,
+  type SettingsSectionId,
+} from './settingsNav';
 import { SyncSettingsPanel } from './SyncSettingsPanel';
 import { syncAction, type SyncStatusView } from './effect/syncClient';
 import { SpeechSettingsPanel, SpeechGlossaryPanel, MobileSideRail } from '@cockpit/feature-agent';
@@ -95,78 +105,9 @@ interface SettingsModalProps {
   mobileRail?: boolean;
 }
 
-type SettingsSectionId =
-  | 'general'
-  | 'provider'
-  | 'connections'
-  | 'remote'
-  | 'sync'
-  | 'voice'
-  | 'agents'
-  | 'memory'
-  | 'harness'
-  | 'permissions'
-  | 'about';
-
-// Left-nav sections, GROUPED BY INTENT (settings-ia-reorg §3.1). `icon` is
-// decorative only.
-//
-// WHAT MOVED, AND WHY THE ROWS ARE THESE EIGHT. Settings grew by accretion: each
-// new feature landed on the nearest existing tab, so "AI provider" ended up
-// holding an engine choice, five key accordions, two in-house MCP presets and an
-// unbounded server list, while Telegram — a connection setting — sat under the
-// agent tab and memory was a third section under it.
-//
-//   theme + language → GENERAL. Two one-control tabs, merged: each was a single
-//     row of three tiles, and a nav entry per control is a menu that describes
-//     itself rather than the work.
-//   AI PROVIDER keeps what the name promises — which model answers, and with
-//     whose key. Every MCP surface left it.
-//   CONNECTIONS (new) is what this machine is wired to: the System MCP presets
-//     and the user-added servers (one component, unchanged), plus Telegram.
-//   NABY is the agent itself — its list, its delegation settings, its growth
-//     summary. The growth REPORT is an overlay off that summary, not a section.
-//   MEMORY (new) is what the agent has learned, including the decisions waiting
-//     on the user. It was the third section of the agent tab, where the one
-//     thing on this screen that needs answering was also the least visible. It
-//     carried a count on its nav row for one build; the count lives on the tab's
-//     own inbox heading now (§3.3a).
-//   REMOTE (2026-12-08) is "using this naby from another screen": browser
-//     support (browser-access) and remote access over Tailscale (remote-access).
-//     Both had landed on Connections, which made that tab the longest on the
-//     screen; they answer a different question ("where can I open naby?") from
-//     MCP and Telegram ("what is naby wired to?").
-//   HARNESS / PERMISSIONS / ABOUT are unchanged.
-//
-// NO "ADVANCED" AND NO "OTHER". A label has to predict what is behind it
-// (NN/g information scent); a bucket named for its own vagueness predicts
-// nothing and becomes wherever the next feature goes.
-//
-// SINGLE-CODEPOINT ICONS ONLY. `agents` used 🧑‍🚀 (person + ZWJ + rocket), the
-// one ZWJ sequence in the codebase: Windows does not compose it and renders TWO
-// glyphs side by side, so the nav row read as a typo. The naby row was 🦋
-// (U+1F98B); since MAC-M3b it is naby's own avatar, the same mark as its chat
-// bubble — an inline SVG, so it renders identically on every platform.
-const NAV_SECTIONS: { id: SettingsSectionId; labelKey: string; icon: ReactNode }[] = [
-  { id: 'general', labelKey: 'settings.general', icon: '🎨' },
-  { id: 'provider', labelKey: 'settings.aiProvider', icon: '🤖' },
-  { id: 'connections', labelKey: 'settings.connections', icon: '🔌' },
-  { id: 'remote', labelKey: 'settings.remote', icon: '📱' },
-  // ACCOUNT AND SYNC (plan-naby 2.2): the company account and this device's
-  // place among the others. Listed only while the preview switch is on
-  // (labs.deviceSync) until device sync ships (plan-naby 2.5).
-  { id: 'sync', labelKey: 'sync.title', icon: '🔄' },
-  // VOICE (specs/speech-input.md §8, 2026-12-10): voice input in the composer —
-  // its switch, the model, the microphone, and the correction glossary. Its own
-  // row: none of the others answers "how do I talk to naby".
-  { id: 'voice', labelKey: 'settings.voice', icon: '🎤' },
-  { id: 'agents', labelKey: 'agentManager.title', icon: <NabyAvatar size={18} bare className="-my-0.5" /> },
-  { id: 'memory', labelKey: 'memoryReview.title', icon: '🧠' },
-  { id: 'harness', labelKey: 'harnessReview.title', icon: '🧩' },
-  { id: 'permissions', labelKey: 'policyManager.title', icon: '🛡️' },
-  { id: 'about', labelKey: 'settings.about', icon: 'ℹ️' },
-];
-
+// The section list, its groups, icons and search live in ./settingsNav
+// (settings-ia-reorg §3.6, 2026-12-17). Earlier history of this list — why the
+// rows are what they are — is in that spec's §3.1–§3.3.
 export function SettingsModal({ isOpen, onClose, sessionId, cwd, requestedSection, mobile, mobileRail = false }: SettingsModalProps) {
   const { t, i18n } = useTranslation();
   const { theme, setTheme } = useTheme();
@@ -203,7 +144,14 @@ export function SettingsModal({ isOpen, onClose, sessionId, cwd, requestedSectio
       if (exit._tag === 'Success' && exit.value.status) setSyncStatus(exit.value.status);
     });
   }, [isOpen]);
-  const navSections = NAV_SECTIONS.filter((s) => s.id !== 'sync' || syncStatus?.preview === true);
+  // Device sync's row exists only while its preview switch is on.
+  const [navQuery, setNavQuery] = useState('');
+  const navGroups = filterSettingsNav(
+    SETTINGS_NAV,
+    navQuery,
+    (i) => t(i.labelKey),
+    (id) => id !== 'sync' || syncStatus?.preview === true,
+  );
   // One-pane phone: the section list until a section is picked.
   const [mobileListOpen, setMobileListOpen] = useState(true);
   useEffect(() => {
@@ -218,8 +166,8 @@ export function SettingsModal({ isOpen, onClose, sessionId, cwd, requestedSectio
   // popup → Harness). Keyed on the nonce so asking twice lands twice.
   useEffect(() => {
     const id = requestedSection?.section;
-    if (id && NAV_SECTIONS.some((s) => s.id === id)) {
-      setSection(id as SettingsSectionId);
+    if (id && isSettingsSectionId(id)) {
+      setSection(id);
       setMobileListOpen(false);
     }
   }, [requestedSection?.section, requestedSection?.nonce]);
@@ -296,7 +244,7 @@ export function SettingsModal({ isOpen, onClose, sessionId, cwd, requestedSectio
   const railOn = mobile === 'one' && mobileRail;
   const mobileBack = mobile === 'one' && !mobileListOpen;
   const sectionLabel = (() => {
-    const nav = NAV_SECTIONS.find((s) => s.id === section);
+    const nav = SETTINGS_NAV_ITEMS.find((s) => s.id === section);
     return nav ? t(nav.labelKey) : t('settings.title');
   })();
 
@@ -369,60 +317,26 @@ export function SettingsModal({ isOpen, onClose, sessionId, cwd, requestedSectio
             horizontal strip), splits side-by-side from `sm` up. */}
         {showMobileList ? (
           // The one-pane phone's first screen: every section as a tall row.
-          <ul className="min-h-0 flex-1 overflow-y-auto py-1 pb-[env(safe-area-inset-bottom)]" data-testid="settings-mobile-list">
-            {navSections.map((s) => (
-              <li key={s.id}>
-                <button
-                  type="button"
-                  onClick={() => pickSection(s.id)}
-                  className="flex min-h-[52px] w-full items-center gap-3 px-4 text-left text-sm text-foreground active:bg-accent"
-                >
-                  <span aria-hidden className="w-6 text-center">{s.icon}</span>
-                  <span className="flex-1">{t(s.labelKey)}</span>
-                  <svg className="h-4 w-4 text-muted-foreground" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden>
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-                  </svg>
-                </button>
-              </li>
-            ))}
-          </ul>
+          <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-2 py-3 pb-[env(safe-area-inset-bottom)]" data-testid="settings-mobile-list">
+            <SettingsNavSearch value={navQuery} onChange={setNavQuery} />
+            <SettingsNavList groups={navGroups} onPick={pickSection} variant="phone" />
+          </div>
         ) : (
         <div className={mobile === 'two' ? 'flex flex-row flex-1 min-h-0' : 'flex flex-col sm:flex-row flex-1 min-h-0'}>
           {/* Left section nav */}
           {mobile !== 'one' && (
-          <nav className={mobile === 'two' ? 'shrink-0 w-44 bg-sidebar border-r border-border overflow-y-auto [&>ul]:flex-col' : 'shrink-0 sm:w-48 bg-sidebar border-b sm:border-b-0 sm:border-r border-border overflow-x-auto sm:overflow-y-auto'}>
-            <ul className="flex sm:flex-col p-2 gap-1">
-              {navSections.map((s) => (
-                <li key={s.id} className="shrink-0">
-                  <button
-                    onClick={() => setSection(s.id)}
-                    className={`w-full flex items-center gap-2 px-3 py-2 rounded-md text-sm text-left whitespace-nowrap transition-colors ${
-                      section === s.id
-                        ? 'bg-accent text-brand-foreground font-semibold'
-                        : 'text-muted-foreground hover:text-foreground hover:bg-secondary'
-                    }`}
-                  >
-                    <span aria-hidden>{s.icon}</span>
-                    <span>{t(s.labelKey)}</span>
-                    {/* NO BADGE ON ANY ROW, and the memory row least of all
-                        (settings-ia-reorg §3.3a).
-
-                        It shipped as a bare count beside the 기억 label and the
-                        first thing the user asked was what the "1" meant. The
-                        answer was in `title`/`aria-label` — and Electron never
-                        showed the tooltip, so the one surface that explained it
-                        was unreachable on the platform this app actually runs
-                        on. A number nobody can resolve is not a notification.
-
-                        The count did not go away; the SECOND place it was shown
-                        became the only one. The memory tab's inbox heading
-                        states "확인할 것 N건" over the very rows it counts, which
-                        is a number with its noun, its list and its actions on one
-                        screen — everything the badge was missing. */}
-                  </button>
-                </li>
-              ))}
-            </ul>
+          <nav
+            className={
+              mobile === 'two'
+                ? 'shrink-0 w-52 bg-sidebar border-r border-border overflow-y-auto p-2 space-y-3'
+                : 'shrink-0 sm:w-60 bg-sidebar border-b sm:border-b-0 sm:border-r border-border overflow-y-auto p-3 space-y-3 max-h-48 sm:max-h-none'
+            }
+          >
+            <SettingsNavSearch value={navQuery} onChange={setNavQuery} />
+            {/* NO BADGE ON ANY ROW, and the memory row least of all
+                (settings-ia-reorg §3.3a): a bare count nobody could resolve is
+                not a notification; the memory tab's inbox heading states it. */}
+            <SettingsNavList groups={navGroups} active={section} onPick={setSection} />
           </nav>
           )}
 
@@ -436,7 +350,15 @@ export function SettingsModal({ isOpen, onClose, sessionId, cwd, requestedSectio
               header + content, and the only chrome around it is that line. Each
               branch renders its sections as direct children (a fragment, never a
               wrapper div) so the rule reaches both edges of the pane. */}
-          <div className="flex-1 min-w-0 overflow-y-auto p-5 divide-y divide-border">
+          <div className="flex-1 min-w-0 overflow-y-auto">
+            {/* The page's own name at the top, as in the reference: the nav
+                says where you are; this says what you are looking at. */}
+            {!mobileBack && (
+              <h2 className="px-6 pt-6 text-[1.43rem] font-semibold tracking-tight text-foreground" data-testid="settings-page-title">
+                {sectionLabel}
+              </h2>
+            )}
+          <div className="px-6 pt-4 pb-6 divide-y divide-border">
             {/* GENERAL — the two one-control tabs, merged (§3.1). Two sections
                 rather than one with two grids: they are separate settings, and
                 the pane's rule between them is what says so. */}
@@ -506,9 +428,16 @@ export function SettingsModal({ isOpen, onClose, sessionId, cwd, requestedSectio
             {/* AI PROVIDER — which model answers, and with whose key. The MCP
                 halves of this panel moved to Connections (§3.4). */}
             {section === 'provider' ? (
-              <SettingsSection title={t('settings.aiProvider')}>
-                <NabyProviderSettings isOpen={isOpen} />
-              </SettingsSection>
+              <>
+                <SettingsSection title={t('settings.aiProvider')}>
+                  <NabyProviderSettings isOpen={isOpen} />
+                </SettingsSection>
+                {/* The local embedding model behind memory and Teams search
+                    (settings-ia-reorg §3.8): a model, so it lives with the models. */}
+                <SettingsSection title={t('embeddings.sectionTitle')}>
+                  <EmbeddingModelPanel />
+                </SettingsSection>
+              </>
             ) : null}
 
             {/* CONNECTIONS — what this machine is wired to. The MCP component is
@@ -517,25 +446,17 @@ export function SettingsModal({ isOpen, onClose, sessionId, cwd, requestedSectio
                 reaches me" was filed under "who naby is". */}
             {section === 'connections' ? (
               <>
-                {/* Its own title rather than `providerSetup.mcpServers`: the
-                    component renders THAT heading itself, over the user-added
-                    list, below the in-house presets. Two identical headings one
-                    level apart would read as a rendering bug. */}
-                <SettingsSection title={t('settings.mcpServers')}>
-                  <NabyMcpServers isOpen={isOpen} />
-                </SettingsSection>
-                {/* Telegram escalation — how an agent reaches you (P3-M3). */}
-                <SettingsSection
-                  title={t('telegramSettings.title', { defaultValue: 'Telegram escalation' })}
-                >
-                  <NabyTelegramSettings isOpen={isOpen} />
-                </SettingsSection>
-                {/* Microsoft Teams (specs/teams-graph.md §3.3). */}
-                <SettingsSection title={t('teamsSettings.title')}>
-                  <NabyTeamsSettings isOpen={isOpen} />
-                </SettingsSection>
+                {/* The page title says "MCP 서버"; the component draws its own
+                    sub-headings (presets, then the user-added list). */}
+                <NabyMcpServers isOpen={isOpen} />
               </>
             ) : null}
+
+            {/* Teams and Telegram were the second and third block of the old
+                "연결" page; each is its own page now (settings-ia-reorg §3.6).
+                The page title above names them, so no section heading. */}
+            {section === 'teams' ? <NabyTeamsSettings isOpen={isOpen} /> : null}
+            {section === 'telegram' ? <NabyTelegramSettings isOpen={isOpen} /> : null}
 
             {/* ACCOUNT AND SYNC — sign-in and device registration (plan-naby 2.2). */}
             {section === 'sync' ? (
@@ -661,7 +582,7 @@ export function SettingsModal({ isOpen, onClose, sessionId, cwd, requestedSectio
                     {appVersion ? (
                       <p className="text-muted-foreground/60">shell v{appVersion}</p>
                     ) : null}
-                    <p className="text-muted-foreground/60">{APP_DESCRIPTION}</p>
+                    <p className="text-muted-foreground/60">{t('settings.aboutDescription')}</p>
                   </div>
                 </SettingsSection>
 
@@ -705,6 +626,7 @@ export function SettingsModal({ isOpen, onClose, sessionId, cwd, requestedSectio
                 ) : null}
               </>
             ) : null}
+          </div>
           </div>
         </div>
         )}

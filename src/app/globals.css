@@ -1219,3 +1219,43 @@ mark.chat-search-current { background: rgba(217, 119, 6, 0.6); color: inherit; b
   color: hsl(var(--destructive));
   font-size: 0.875em;
 }
+
+/* ---- Settings type scale (settings-ia-reorg §3.7, 2026-12-17) ----
+ * The panels were written with `text-xs` (10.5px at the 14px root) and
+ * `text-[0.714rem]` (10px) for everything below a heading — smaller than any
+ * current settings screen, where body copy sits at 13–14px. Rewriting several
+ * hundred classes across twenty panels would drift; this lifts the whole scale
+ * inside the Settings window only, one step each, and stays rem-based so the
+ * app font-size knob still moves it. Unlayered on purpose: it must beat
+ * Tailwind's `@layer utilities`. */
+[data-settings-layout] .text-sm {
+  font-size: 1rem; /* 14px */
+  line-height: 1.45;
+}
+[data-settings-layout] .text-xs {
+  font-size: 0.9286rem; /* 13px */
+  line-height: 1.5;
+}
+[data-settings-layout] .text-\[0\.714rem\] {
+  font-size: 0.9286rem; /* 10px -> 13px: every description and hint one size */
+  line-height: 1.5;
+}
+[data-settings-layout] .text-\[0\.786rem\],
+[data-settings-layout] .text-\[0\.75rem\] {
+  font-size: 0.9286rem; /* 11px / 10.5px -> 13px, the same step as text-xs */
+  line-height: 1.5;
+}
+[data-settings-layout] .text-\[0\.929rem\] {
+  font-size: 1rem; /* 13px -> 14px */
+}
+[data-settings-layout] .text-\[0\.688rem\],
+[data-settings-layout] .text-\[0\.72rem\] {
+  font-size: 0.857rem; /* ~10px -> 12px */
+  line-height: 1.5;
+}
+/* Badges and pills: the smallest type, still readable. */
+[data-settings-layout] .text-\[0\.65rem\],
+[data-settings-layout] .text-\[0\.643rem\],
+[data-settings-layout] .text-\[0\.625rem\] {
+  font-size: 0.786rem; /* ~9px -> 11px */
+}

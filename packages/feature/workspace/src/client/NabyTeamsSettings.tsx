@@ -65,11 +65,22 @@ interface StorageView {
     count: number;
     oldest: string | null;
     keepAll: boolean;
+    bytes: number;
     external: number;
     backfill?: { state: string; fetched: number; error?: string };
   }[];
   total: number;
   chunks: { total: number; embedded: number } | null;
+  fileBytes: number;
+  unwatched: { roomId: string; name: string; count: number; bytes: number }[];
+}
+
+/** 1.2 MB, 340 KB: what a person reads at a glance. */
+function formatBytes(n: number): string {
+  if (n >= 1024 * 1024 * 1024) return `${(n / 1024 / 1024 / 1024).toFixed(1)} GB`;
+  if (n >= 1024 * 1024) return `${(n / 1024 / 1024).toFixed(1)} MB`;
+  if (n >= 1024) return `${Math.round(n / 1024)} KB`;
+  return `${n} B`;
 }
 
 /** Settings → Connections → Teams → what is stored for search (teams-graph §5c.5). */
@@ -100,6 +111,24 @@ function TeamsStorageSettings() {
     }, 3000);
     return () => clearInterval(timer);
   }, [anyRunning]);
+  // CLEARING THE INDEX (2026-12-17): one room, what is older than N days, or all.
+  // The sign-in, the watched rooms and the room notes stay; new messages keep
+  // arriving; cleared history comes back only through "fetch older history".
+  const [olderDays, setOlderDays] = useState(90);
+  const clear = useCallback(
+    async (body: Record<string, unknown>, confirmText: string, tag: string) => {
+      if (!window.confirm(confirmText)) return;
+      setBusy(tag);
+      setNote(null);
+      const r = await post<{ teamsStorage: StorageView; cleared?: number }>({ action: 'teams.storage.clear', ...body });
+      setBusy(null);
+      if (r.ok) {
+        setView(r.teamsStorage);
+        setNote(t('teamsSettings.storage.cleared', { count: r.cleared ?? 0 }));
+      } else setNote(r.error);
+    },
+    [t],
+  );
   if (!view) return null;
   return (
     <div className="space-y-2 rounded border border-border p-2" data-testid="teams-storage-settings">
@@ -127,7 +156,9 @@ function TeamsStorageSettings() {
         >
           {busy === 'sync' ? t('teamsSettings.storage.syncing') : t('teamsSettings.storage.syncNow')}
         </button>
-        <span className="text-muted-foreground">
+        <span className="text-muted-foreground" data-testid="teams-storage-size">
+          {t('teamsSettings.storage.onDisk', { size: formatBytes(view.fileBytes) })}
+          {' · '}
           {t('teamsSettings.storage.total', { count: view.total })}
           {view.chunks
             ? ` · ${t('teamsSettings.storage.embedded', { done: view.chunks.embedded, total: view.chunks.total })}`
@@ -150,7 +181,18 @@ function TeamsStorageSettings() {
               <span className="text-muted-foreground whitespace-nowrap">
                 {t('teamsSettings.storage.roomCount', { count: r.count })}
                 {r.oldest ? ` · ${r.oldest.slice(0, 10)}~` : ''}
+                {r.bytes > 0 ? ` · ${formatBytes(r.bytes)}` : ''}
               </span>
+              {r.count > 0 && (
+                <button
+                  onClick={() => void clear({ scope: 'room', roomId: r.roomId }, t('teamsSettings.storage.clearRoomConfirm', { name: r.name }), `clear:${r.roomId}`)}
+                  disabled={busy !== null}
+                  data-testid="teams-storage-clear-room"
+                  className="text-[0.714rem] px-1.5 py-0.5 rounded border border-border hover:bg-muted disabled:opacity-50 whitespace-nowrap"
+                >
+                  {t('teamsSettings.storage.clearRoom')}
+                </button>
+              )}
               {r.backfill?.state === 'running' ? (
                 <span className="text-[0.714rem] text-muted-foreground whitespace-nowrap">
                   {t('teamsSettings.storage.fullRunning', { count: r.backfill.fetched })}
@@ -180,7 +222,58 @@ function TeamsStorageSettings() {
           ))}
         </div>
       )}
-      {note && <div className="text-[0.714rem] text-destructive break-words">{note}</div>}
+      {view.unwatched.length > 0 && (
+        <div className="space-y-1" data-testid="teams-storage-unwatched">
+          <div className="text-[0.714rem] text-muted-foreground">{t('teamsSettings.storage.unwatchedTitle')}</div>
+          {view.unwatched.map((r) => (
+            <div key={r.roomId} className="flex items-center gap-2 text-xs">
+              <span className="flex-1 min-w-0 truncate text-muted-foreground">{r.name}</span>
+              <span className="text-muted-foreground whitespace-nowrap">
+                {t('teamsSettings.storage.roomCount', { count: r.count })} · {formatBytes(r.bytes)}
+              </span>
+              <button
+                onClick={() => void clear({ scope: 'room', roomId: r.roomId }, t('teamsSettings.storage.clearRoomConfirm', { name: r.name }), `clear:${r.roomId}`)}
+                disabled={busy !== null}
+                className="text-[0.714rem] px-1.5 py-0.5 rounded border border-border hover:bg-muted disabled:opacity-50 whitespace-nowrap"
+              >
+                {t('teamsSettings.storage.clearRoom')}
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+      <div className="flex flex-wrap items-center gap-2 border-t border-border pt-2 text-xs" data-testid="teams-storage-clear">
+        <span className="text-muted-foreground">{t('teamsSettings.storage.clearTitle')}</span>
+        <select
+          value={olderDays}
+          onChange={(e) => setOlderDays(Number(e.target.value))}
+          className="text-xs px-1 py-0.5 rounded border border-border bg-background"
+        >
+          {[7, 30, 90, 180].map((d) => (
+            <option key={d} value={d}>
+              {t('teamsSettings.storage.olderThan', { count: d })}
+            </option>
+          ))}
+        </select>
+        <button
+          onClick={() => void clear({ scope: 'older', olderThanDays: olderDays }, t('teamsSettings.storage.clearOlderConfirm', { count: olderDays }), 'clear:older')}
+          disabled={busy !== null || view.total === 0}
+          data-testid="teams-storage-clear-older"
+          className="text-xs px-2 py-0.5 rounded border border-border hover:bg-muted disabled:opacity-50"
+        >
+          {t('teamsSettings.storage.clearOlder')}
+        </button>
+        <button
+          onClick={() => void clear({ scope: 'all' }, t('teamsSettings.storage.clearAllConfirm'), 'clear:all')}
+          disabled={busy !== null || view.fileBytes === 0}
+          data-testid="teams-storage-clear-all"
+          className="text-xs px-2 py-0.5 rounded border border-destructive/40 text-destructive hover:bg-destructive/10 disabled:opacity-50"
+        >
+          {busy === 'clear:all' ? t('teamsSettings.storage.clearing') : t('teamsSettings.storage.clearAll')}
+        </button>
+      </div>
+      <p className="text-[0.714rem] text-muted-foreground leading-relaxed">{t('teamsSettings.storage.clearNote')}</p>
+      {note && <div className="text-[0.714rem] text-muted-foreground break-words" data-testid="teams-storage-note">{note}</div>}
     </div>
   );
 }

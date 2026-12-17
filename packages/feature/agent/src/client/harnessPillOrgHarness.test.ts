@@ -27,7 +27,7 @@ describe('org harness pills', () => {
   it('a rejected key says to enter it again', () => {
     const { detail } = renderHarnessPill('org-harness', 'unauthorized');
     expect(detail).toMatch(/Skill Hub/);
-    expect(detail).toMatch(/Connections/);
+    expect(detail).toMatch(/MCP servers/);
   });
 
   it('has real Korean copy, with the spec’s words for the two kinds of copy', async () => {

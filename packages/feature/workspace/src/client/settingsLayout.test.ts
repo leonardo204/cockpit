@@ -115,7 +115,8 @@ describe('a section is flat, not a card', () => {
   });
 
   it('keeps the header typography that replaced the card header', () => {
-    expect(SECTION).toContain('text-sm font-semibold text-foreground');
+    // 15px since the 2026-12-17 type-scale lift (settings-ia-reorg §3.7).
+    expect(SECTION).toContain('text-[1.071rem] font-semibold text-foreground');
     expect(SECTION).toContain('text-xs text-muted-foreground');
   });
 
@@ -136,7 +137,9 @@ describe('a section is flat, not a card', () => {
 });
 
 describe('the content pane owns the separator between sections', () => {
-  const paneClass = /className="flex-1 min-w-0 overflow-y-auto ([^"]+)"/.exec(MODAL)?.[1];
+  // Since the 2026-12-17 nav rework the scrolling pane holds the page title
+  // first, then the divided block of sections (settings-ia-reorg §3.6).
+  const paneClass = /className="(px-6 pt-4 pb-6 divide-y[^"]*)"/.exec(MODAL)?.[1];
 
   it('divides its children with a full-width rule', () => {
     expect(paneClass, 'content pane className not found — did the markup change?').toBeDefined();
@@ -218,10 +221,15 @@ describe('every settings block is a section', () => {
   // Account and sync itself is a nav row of its own, listed only with the switch on.
   const EXPECTED: Record<string, number> = {
     general: 4, // theme + language (merged) + fonts (2026-08-06) + project folder (2026-10-13)
-    provider: 1, // engine choice + API keys; MCP moved to connections
+    provider: 2, // engine choice + API keys; the embedding model (moved from memory, 2026-12-17)
     // browser support in the app, browser notifications in a browser: one of
     // the two renders, but the source carries both.
-    connections: 3, // MCP servers / telegram / Microsoft Teams (2026-12-16)
+    // 2026-12-17 (settings-ia-reorg §3.6): the old 연결 page split into three
+    // nav rows — MCP servers, Teams, Telegram — each a single panel under the
+    // page title, so none wraps itself in a section heading that repeats it.
+    connections: 0,
+    teams: 0,
+    telegram: 0,
     remote: 3, // remote access / browser support | browser notifications (moved 2026-12-08)
     voice: 2, // voice input + correction glossary (speech-input §8, 2026-12-10)
     agents: 2, // standing instructions (2026-11-12) + the naby agent list
@@ -241,6 +249,12 @@ describe('every settings block is a section', () => {
       expect(occurrences(block, '<SettingsSection')).toBe(count);
     });
   }
+
+  it('the split pages render their panel straight under the page title', () => {
+    expect(sectionBlock('connections')).toContain('<NabyMcpServers');
+    expect(sectionBlock('teams')).toContain('<NabyTeamsSettings');
+    expect(sectionBlock('telegram')).toContain('<NabyTelegramSettings');
+  });
 
   it('draws no hand-rolled divider anywhere — the pane does it', () => {
     // Two sources of the same rule is how About ended up with a divider above it
