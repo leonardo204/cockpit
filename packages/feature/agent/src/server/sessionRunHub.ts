@@ -314,6 +314,13 @@ export function markRunIdle(key: string, status: RunStatus = 'idle'): void {
     bumpSeq(r);
     fanout(r, { seq: r.seq, message: { type: 'run-ended', status } });
   }
+  for (const cb of runEndedListeners) {
+    try {
+      cb(key);
+    } catch {
+      /* a listener's failure is its own */
+    }
+  }
   if (r.evictTimer) clearTimeout(r.evictTimer);
   r.evictTimer = setTimeout(() => {
     // Evict only the run STATE. Do NOT delete listeners here: a viewer can still be
@@ -399,4 +406,15 @@ export function addRunListener(key: string, cb: RunListener): () => void {
     const set = listeners.get(key);
     if (set && set.delete(cb) && set.size === 0) listeners.delete(key);
   };
+}
+
+// Server-side listeners for "a turn ended" (device sync sends the conversation
+// a few seconds later, plan-naby 2.4). On globalThis, like the registry: the
+// engine and the routes may be bundled apart.
+const runEndedListeners: Set<(key: string) => void> = ((globalThis as { __nabyRunEndedListeners?: Set<(key: string) => void> }).__nabyRunEndedListeners ??=
+  new Set());
+
+export function onRunEnded(cb: (key: string) => void): () => void {
+  runEndedListeners.add(cb);
+  return () => runEndedListeners.delete(cb);
 }

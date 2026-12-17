@@ -39,6 +39,7 @@ import {
   serializeGroups,
   serializeProjectOrder,
 } from "@cockpit/feature-workspace/server"
+import { syncKeepsClosedSessions } from "@cockpit/feature-agent/server/lib/syncService"
 import { announceProjectsChanged } from "@cockpit/feature-agent/server/lib/projectsChanged"
 import { Effect } from "effect"
 import { handler, ok, parseJsonRaw } from "@cockpit/effect-runtime/server"
@@ -48,6 +49,7 @@ import { getStore } from "@cockpit/feature-agent/server/engines/naby"
 import {
   applyProjectStateRequest,
   broadcastCwdOf,
+  effectiveCloseRequest,
   parseProjectStateRequest,
   readProjectState,
 } from "@cockpit/feature-agent/server/state/projectState"
@@ -85,7 +87,8 @@ export const POST = handler((req) =>
     if (!parsed.ok) {
       return yield* Effect.fail(new ValidationError(parsed.error))
     }
-    const request = parsed.request
+    // A tab close on a synced device keeps the conversation (plan-naby 2.4).
+    const request = effectiveCloseRequest(getStore(), parsed.request, syncKeepsClosedSessions(getStore()))
     const screen = screenKeyFrom(req.headers.get(SCREEN_HEADER))
 
     const state = yield* Effect.try({

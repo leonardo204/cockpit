@@ -57,6 +57,8 @@ describe('recent × — the single removal channel', () => {
       cwd: CWD,
       sessions: [],
       closedSessionIds: ['s1'],
+      // A delete, not a tab close: it removes even on a synced device (plan-naby 2.4).
+      explicitDelete: true,
     });
   });
 
@@ -75,6 +77,7 @@ describe('recent × — the single removal channel', () => {
     expect(JSON.parse(String(posts[0].init.body))).toEqual({
       scope: 'projectless',
       closedSessionIds: ['s1'],
+      explicitDelete: true,
     });
   });
 
@@ -84,6 +87,7 @@ describe('recent × — the single removal channel', () => {
     expect(JSON.parse(String(posts[0].init.body))).toEqual({
       scope: 'projectless',
       closedSessionIds: ['s1'],
+      explicitDelete: true,
     });
   });
 

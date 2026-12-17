@@ -30,6 +30,28 @@ export type SyncStatusView = {
   lastRun?: SyncRunView
 }
 
+/** The sidebar status line (syncScheduler.ts SyncIndicator). */
+export type SyncIndicatorView =
+  | { state: "hidden" }
+  | { state: "ok"; at: number }
+  | { state: "running"; done?: number; total?: number }
+  | { state: "pending"; count: number }
+  | { state: "offline" }
+  | { state: "relogin" }
+  | { state: "approval" }
+  | { state: "quota" }
+  | { state: "update" }
+  | { state: "off"; at?: number }
+
+export type SyncProjectView = {
+  commonId: string
+  title: string
+  cwd?: string
+  enabled: boolean
+  unlinked: boolean
+  chatOnly: boolean
+}
+
 export type SyncDeviceView = {
   id: string
   name: string
@@ -52,7 +74,11 @@ export type SyncAnswer = {
   /** linkFolder: the project's folder now. */
   cwd?: string
   /** runNow: what the pass did. */
-  run?: SyncRunView
+  run?: SyncRunView | null
+  indicator?: SyncIndicatorView
+  auto?: boolean
+  projects?: SyncProjectView[]
+  storage?: { usedBytes: number; quotaBytes: number }
 }
 
 export type SyncRunView = {
@@ -65,7 +91,17 @@ export type SyncRunView = {
   quotaExceeded?: boolean
 }
 
-export const syncAction = (body: { action: string; code?: string; deviceId?: string; cwd?: string; folder?: string }): Effect.Effect<SyncAnswer, AppError> =>
+export const syncAction = (body: {
+  action: string
+  code?: string
+  deviceId?: string
+  cwd?: string
+  folder?: string
+  on?: boolean
+  commonId?: string
+  enabled?: boolean
+  deleteServerData?: boolean
+}): Effect.Effect<SyncAnswer, AppError> =>
   Effect.tryPromise({
     try: async () => {
       const res = await fetch("/api/sync", {

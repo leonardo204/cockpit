@@ -875,6 +875,7 @@ export function Workspace({ initialCwd, initialSessionId }: WorkspaceProps) {
         // button is the folder picker.
         onBrowseAllSessions={() => setIsSessionBrowserOpen(true)}
         onOpenSettings={() => setIsSettingsOpen(true)}
+        onOpenSyncSettings={() => openSettings('sync')}
         onSwitchProject={handleSwitchProject}
         onAddProject={openProjectByCwd}
       />

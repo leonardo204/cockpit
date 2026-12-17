@@ -57,6 +57,8 @@ export interface ProjectStateSave {
   /** sessions explicitly closed in THIS tab — the server removes them from the shared
    *  union (the only removal path; plain saves never shrink the set). */
   closedSessionIds?: string[]
+  /** The user deleted these (not a tab close): removed even on a synced device. */
+  explicitDelete?: boolean
 }
 
 export const saveProjectState = (
@@ -97,7 +99,8 @@ export const closeProjectlessSessions = (
       const res = await fetch("/api/project-state", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ scope: "projectless", closedSessionIds: sessionIds }),
+        // Only ever an explicit delete (the recent-list ×), never a tab close.
+        body: JSON.stringify({ scope: "projectless", closedSessionIds: sessionIds, explicitDelete: true }),
       })
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
     },

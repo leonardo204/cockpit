@@ -12,6 +12,7 @@ import { ensureMemoryPagesReady } from './memoryPagesReady';
 import { refreshOrgMemoryPages } from './orgMemoryPages';
 import { resumeEmbeddings } from './memoryEmbeddings';
 import { startTeamsWatch } from './teams/watcher';
+import { startSyncScheduler } from './syncScheduler';
 
 /** Settle what an unclean shutdown left behind. Never throws — a boot that
  *  cannot tidy is still a boot. */
@@ -52,4 +53,11 @@ export function runBootReconcile(): void {
   // Missed Teams messages (teams-graph §6). A no-op outside the desktop app
   // and while Teams is not signed in; never throws.
   startTeamsWatch(getStore);
+  // Device sync (plan-naby 2.4): the automatic passes. Does nothing until this
+  // device is registered; never holds the boot up; never throws.
+  try {
+    startSyncScheduler(getStore);
+  } catch (e) {
+    console.warn(`[boot] sync scheduler not started: ${e instanceof Error ? e.message : String(e)}`);
+  }
 }

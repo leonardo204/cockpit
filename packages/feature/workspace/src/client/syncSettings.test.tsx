@@ -6,6 +6,7 @@ import { I18nextProvider } from 'react-i18next';
 import i18n from '@cockpit/shared-i18n';
 import { SyncSettingsPanel } from './SyncSettingsPanel';
 import type { SyncStatusView } from './effect/syncClient';
+import { syncStatusText } from './SyncStatusLine';
 
 /**
  * Settings → Account and sync (plan-naby 2.2). Rendered statically per phase
@@ -50,5 +51,38 @@ describe('SettingsModal wiring', () => {
   it('lists the section only while the preview switch is on', () => {
     expect(src).toContain("NAV_SECTIONS.filter((s) => s.id !== 'sync' || syncStatus?.preview === true)");
     expect(src).not.toMatch(/\{NAV_SECTIONS\.map/);
+  });
+});
+
+describe('the sync status line', () => {
+  const t = i18n.getFixedT('ko');
+  const now = Date.UTC(2026, 11, 17, 10, 0);
+  it('says each state in the words of skill-hub-sync §6', () => {
+    expect(syncStatusText({ state: 'hidden' }, now, t)).toBeNull();
+    expect(syncStatusText({ state: 'ok', at: now - 3 * 60_000 }, now, t)).toBe('동기화를 마쳤어요 (3분 전)');
+    expect(syncStatusText({ state: 'running', done: 12, total: 40 }, now, t)).toBe('동기화하고 있어요 (12/40)');
+    expect(syncStatusText({ state: 'pending', count: 3 }, now, t)).toBe('올리지 않은 변경이 3건 있어요');
+    expect(syncStatusText({ state: 'offline' }, now, t)).toBe('회사망에 연결되면 동기화해요');
+    expect(syncStatusText({ state: 'relogin' }, now, t)).toBe('회사 계정으로 다시 로그인해 주세요');
+    expect(syncStatusText({ state: 'approval' }, now, t)).toBe('기존 기기에서 이 기기를 승인해 주세요');
+    expect(syncStatusText({ state: 'quota' }, now, t)).toBe('저장 공간이 부족해 올리지 못했어요');
+    expect(syncStatusText({ state: 'update' }, now, t)).toBe('나비를 업데이트하면 동기화를 계속해요');
+  });
+  it('sits in the sidebar, above Settings, and opens the sync section', () => {
+    const side = readFileSync(join(__dirname, 'ProjectSidebar.tsx'), 'utf8');
+    expect(side).toContain('<SyncStatusLine onOpen={onOpenSyncSettings ?? onOpenSettings} collapsed={collapsed} />');
+    expect(readFileSync(join(__dirname, 'Workspace.tsx'), 'utf8')).toContain("onOpenSyncSettings={() => openSettings('sync')}");
+  });
+});
+
+describe('the active panel (plan-naby 2.4)', () => {
+  it('has automatic sync, sync now, projects with the Teams note, and storage', () => {
+    const html = render({ preview: true, phase: 'active', email: 'kim@example.com', deviceName: 'Office Mac' });
+    for (const id of ['sync-auto', 'sync-run-now', 'sync-projects', 'sync-storage', 'sync-delete-account']) expect(html).toContain(`data-testid="${id}"`);
+    expect(html).toContain('Teams');
+  });
+  it('the recovery-code screen lets projects be turned off before the first upload', () => {
+    const html = render({ preview: true, phase: 'recovery-code', recoveryCode: 'X' });
+    expect(html).toContain('data-testid="sync-projects"');
   });
 });

@@ -19,11 +19,13 @@ import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { BrowserRuntime } from '@cockpit/effect-runtime';
 import { Effect } from 'effect';
-import { syncAction, type SyncAnswer, type SyncDeviceView, type SyncStatusView } from './effect/syncClient';
+import { syncAction, type SyncAnswer, type SyncDeviceView, type SyncProjectView, type SyncStatusView } from './effect/syncClient';
 
 const POLL_MS = 3000;
 
-async function call(body: { action: string; code?: string; deviceId?: string }): Promise<SyncAnswer> {
+type ActionBody = Parameters<typeof syncAction>[0];
+
+async function call(body: ActionBody): Promise<SyncAnswer> {
   const exit = await BrowserRuntime.runPromise(syncAction(body).pipe(Effect.either));
   return exit._tag === 'Right' ? exit.right : { error: 'network' };
 }
@@ -41,14 +43,20 @@ export function SyncSettingsPanel({ initial }: { initial?: SyncStatusView }) {
   const [recovery, setRecovery] = useState('');
   const [approving, setApproving] = useState<{ deviceId: string; code: string } | null>(null);
 
+  const [projects, setProjects] = useState<SyncProjectView[]>([]);
+  const [auto, setAuto] = useState(true);
+  const [storage, setStorage] = useState<{ usedBytes: number; quotaBytes: number } | null>(null);
   const apply = useCallback((a: SyncAnswer) => {
     if (a.status) setStatus(a.status);
     if (a.devices) setDevices(a.devices);
+    if (a.projects) setProjects(a.projects);
+    if (typeof a.auto === 'boolean') setAuto(a.auto);
+    if (a.storage) setStorage(a.storage);
     setError(a.error ?? null);
   }, []);
 
   const act = useCallback(
-    async (body: { action: string; code?: string; deviceId?: string }) => {
+    async (body: ActionBody) => {
       setBusy(true);
       try {
         const a = await call(body);
@@ -65,10 +73,48 @@ export function SyncSettingsPanel({ initial }: { initial?: SyncStatusView }) {
     void call({ action: 'status' }).then(apply);
   }, [apply]);
 
+
   const phase = status?.phase;
   useEffect(() => {
-    if (phase === 'active') void call({ action: 'devices' }).then(apply);
+    if (phase === 'active') {
+      void call({ action: 'devices' }).then(apply);
+      void call({ action: 'storage' }).then(apply);
+    }
+    if (phase === 'active' || phase === 'recovery-code') void call({ action: 'projects' }).then(apply);
   }, [phase, apply]);
+
+  const toggleProject = useCallback(
+    async (p: SyncProjectView) => {
+      if (p.enabled) {
+        // Off for every device; the server copy goes only if the user says so.
+        const wipe = window.confirm(t('sync.projectOffConfirm', { project: p.title }));
+        await act({ action: 'setProject', commonId: p.commonId, enabled: false, deleteServerData: wipe });
+      } else {
+        await act({ action: 'setProject', commonId: p.commonId, enabled: true });
+      }
+    },
+    [act, t],
+  );
+
+  const projectList = (
+    <div className="space-y-1" data-testid="sync-projects">
+      <p className="text-sm font-medium">{t('sync.projectsTitle')}</p>
+      <p className="text-xs text-muted-foreground">{t('sync.projectsNote')}</p>
+      <ul className="divide-y divide-border rounded-md border border-border">
+        {projects.map((p) => (
+          <li key={p.commonId} className="flex items-center gap-2 px-3 py-1.5 text-sm">
+            <span className="flex-1 truncate">{p.title}</span>
+            {p.unlinked && <span className="text-xs text-muted-foreground">{t('sync.linkFolderNeeded')}</span>}
+            <label className="flex items-center gap-1 text-xs">
+              <input type="checkbox" checked={p.enabled} disabled={busy} onChange={() => void toggleProject(p)} data-testid="sync-project-toggle" />
+              {t('sync.projectOn')}
+            </label>
+          </li>
+        ))}
+        <li className="px-3 py-1.5 text-xs text-muted-foreground">{t('sync.teamsNotSynced')}</li>
+      </ul>
+    </div>
+  );
 
   // The new device waits for its approver.
   useEffect(() => {
@@ -152,6 +198,8 @@ export function SyncSettingsPanel({ initial }: { initial?: SyncStatusView }) {
           <button className={primary} disabled={busy} onClick={() => void act({ action: 'confirmRecovery' })} data-testid="sync-recovery-saved">
             {t('sync.recoverySaved')}
           </button>
+          <p className="text-xs text-muted-foreground">{t('sync.beforeFirstUpload')}</p>
+          {projectList}
         </div>
       )}
 
@@ -219,9 +267,28 @@ export function SyncSettingsPanel({ initial }: { initial?: SyncStatusView }) {
       {status.phase === 'active' && (
         <div className="space-y-3">
           {head}
-          <p className="text-sm text-muted-foreground">{t('sync.activeNote')}</p>
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={auto}
+              disabled={busy}
+              onChange={(e) => void act({ action: 'setAuto', on: e.target.checked })}
+              data-testid="sync-auto"
+            />
+            {t('sync.autoSync')}
+          </label>
+          <p className="text-xs text-muted-foreground">{t('sync.autoSyncNote')}</p>
           <div className="flex flex-wrap items-center gap-2">
-            <button className={primary} disabled={busy} onClick={() => void act({ action: 'runNow' })} data-testid="sync-run-now">
+            <button
+              className={primary}
+              disabled={busy}
+              onClick={async () => {
+                await act({ action: 'runNow' });
+                apply(await call({ action: 'projects' }));
+                apply(await call({ action: 'storage' }));
+              }}
+              data-testid="sync-run-now"
+            >
               {busy ? t('sync.running') : t('sync.runNow')}
             </button>
             {status.lastRun && (
@@ -280,6 +347,25 @@ export function SyncSettingsPanel({ initial }: { initial?: SyncStatusView }) {
               ))}
           </ul>
           {approving && <p className="text-xs text-muted-foreground">{t('sync.approvalHint')}</p>}
+          {projectList}
+          <div className="space-y-1" data-testid="sync-storage">
+            <p className="text-sm font-medium">{t('sync.storageTitle')}</p>
+            {storage && (
+              <p className="text-xs text-muted-foreground">
+                {t('sync.storageUsed', { used: (storage.usedBytes / 1048576).toFixed(1), quota: Math.round(storage.quotaBytes / 1048576) })}
+              </p>
+            )}
+            <button
+              className={btn}
+              disabled={busy}
+              data-testid="sync-delete-account"
+              onClick={() => {
+                if (window.confirm(t('sync.deleteAccountConfirm')) && window.confirm(t('sync.deleteAccountConfirm2'))) void act({ action: 'deleteAccount' });
+              }}
+            >
+              {t('sync.deleteAccount')}
+            </button>
+          </div>
           <button className={btn} disabled={busy} onClick={() => void act({ action: 'signOut' })} data-testid="sync-sign-out">
             {t('sync.signOut')}
           </button>

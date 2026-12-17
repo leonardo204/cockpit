@@ -1,5 +1,6 @@
 'use client';
 
+import { SyncStatusLine } from './SyncStatusLine';
 import {
   useState,
   useEffect,
@@ -111,6 +112,8 @@ interface ProjectSidebarProps {
   onCreateChatProject?: (name: string) => Promise<string | null>;
   onBrowseAllSessions: () => void;
   onOpenSettings: () => void;
+  /** Settings > Account and sync, from the sync status line (plan-naby 2.4). */
+  onOpenSyncSettings?: () => void;
   onSwitchProject: (cwd: string, sessionId: string) => void;
   onAddProject: (cwd: string) => void;
   /** memory-auto-apply R27: a memory question folded away unanswered — a small
@@ -148,6 +151,7 @@ export function ProjectSidebar({
   onCreateChatProject,
   onBrowseAllSessions,
   onOpenSettings,
+  onOpenSyncSettings,
   onSwitchProject,
   onAddProject: _onAddProject,
   memoryQuestionDot = false,
@@ -898,6 +902,7 @@ export function ProjectSidebar({
               - Help link is hidden when the sidebar is collapsed — folding is
                 a space-saving mode, and the help entry-point is for new users
                 who would be in the expanded view anyway. */}
+        <SyncStatusLine onOpen={onOpenSyncSettings ?? onOpenSettings} collapsed={collapsed} />
         <div
           className={`relative flex items-center gap-2 px-2 py-2 rounded-lg cursor-pointer text-muted-foreground hover:text-foreground hover:bg-accent transition-colors ${
             collapsed ? 'justify-center' : ''

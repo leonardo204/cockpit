@@ -85,6 +85,9 @@ export interface ProjectSaveRequest {
   activeSessionId?: string;
   planModes: Record<string, boolean>;
   closedSessionIds: string[];
+  /** The user asked to DELETE these (session list ×, popup discard), as
+   *  opposed to closing a tab (plan-naby 2.4). */
+  explicitDelete?: boolean;
 }
 
 /**
@@ -96,6 +99,7 @@ export interface ProjectSaveRequest {
 export interface ProjectlessCloseRequest {
   kind: 'projectless';
   closedSessionIds: string[];
+  explicitDelete?: boolean;
 }
 
 export type ProjectStateRequest = ProjectSaveRequest | ProjectlessCloseRequest;
@@ -149,7 +153,10 @@ export function parseProjectStateRequest(body: unknown): ParsedProjectStateReque
     if (!isStringArray(body.closedSessionIds) || body.closedSessionIds.length === 0) {
       return fail('closedSessionIds', 'must be a non-empty array of session ids');
     }
-    return { ok: true, request: { kind: 'projectless', closedSessionIds: [...body.closedSessionIds] } };
+    return {
+      ok: true,
+      request: { kind: 'projectless', closedSessionIds: [...body.closedSessionIds], ...(body.explicitDelete === true ? { explicitDelete: true } : {}) },
+    };
   }
 
   // ── a project save: the original contract, unrelaxed ──
@@ -172,6 +179,7 @@ export function parseProjectStateRequest(body: unknown): ParsedProjectStateReque
       cwd: body.cwd,
       sessions: body.sessions.filter((s): s is string => typeof s === 'string'),
       ...(typeof body.activeSessionId === 'string' ? { activeSessionId: body.activeSessionId } : {}),
+      ...(body.explicitDelete === true ? { explicitDelete: true } : {}),
       planModes,
       closedSessionIds,
     },
@@ -278,4 +286,25 @@ export function applyProjectStateRequest(
   }
 
   return readProjectState(store, cwd, screen);
+}
+
+/**
+ * ON A DEVICE REGISTERED FOR SYNC, CLOSING A TAB KEEPS THE CONVERSATION
+ * (plan-naby 2.4; skill-hub-sync §5.4). Only an explicit delete — the session
+ * list's ×, the popup's discard — removes one, and that removal reaches the
+ * other devices. A tab close (or a context clear) used to delete; on a synced
+ * device that would delete the conversation everywhere. The rule is applied
+ * here, on the server, so a screen still running older code cannot delete by
+ * closing a tab.
+ *
+ * A conversation with no messages yet is still removed on close: it was never
+ * sent anywhere, and keeping every empty tab would only clutter the lists.
+ */
+export function effectiveCloseRequest<R extends ProjectStateRequest>(
+  store: Pick<Store, 'countMessages'>,
+  request: R,
+  keepsClosedSessions: boolean,
+): R {
+  if (!keepsClosedSessions || request.explicitDelete === true || request.closedSessionIds.length === 0) return request;
+  return { ...request, closedSessionIds: request.closedSessionIds.filter((id) => store.countMessages(id) === 0) };
 }

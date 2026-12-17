@@ -3820,6 +3820,35 @@
       "already-linked": "This project already has a folder.",
       "not-a-folder": "That folder could not be found.",
       "not-a-synced-project": "This project did not come from another device."
+    },
+    "autoSync": "Automatic sync",
+    "autoSyncNote": "On this device only. With it off, Sync now still works, and closing a tab still keeps the conversation.",
+    "projectsTitle": "Projects",
+    "projectsNote": "Only conversations and memory sync. A project folder's files stay on this device. Turning a project off stops it syncing on every device.",
+    "projectOn": "Sync",
+    "projectOffConfirm": "Sync for {{project}} will stop on every device. Also delete its conversations on the server? OK deletes them, Cancel keeps them. Each device keeps its own conversations either way.",
+    "linkFolderNeeded": "needs a folder",
+    "teamsNotSynced": "The Teams project is not synced: each device gets it from Teams.",
+    "beforeFirstUpload": "The first upload starts when you confirm. Before that, you can turn off projects you do not want synced.",
+    "storageTitle": "Storage",
+    "storageUsed": "{{used}} MB of {{quota}} MB used",
+    "deleteAccount": "Delete all server data",
+    "deleteAccountConfirm": "Delete all of this account's sync data on the server? Each device keeps its conversations.",
+    "deleteAccountConfirm2": "Your other devices stop syncing too, and using sync again means setting it up from the start. Delete it?",
+    "status": {
+      "ok": "Synced ({{ago}})",
+      "justNow": "just now",
+      "minutesAgo": "{{count}} min ago",
+      "hoursAgo": "{{count}} h ago",
+      "running": "Syncing",
+      "runningCount": "Syncing ({{done}}/{{total}})",
+      "pending": "{{count}} change(s) not sent yet",
+      "offline": "Will sync on the company network",
+      "relogin": "Please sign in with your company account again",
+      "approval": "Approve this device on another one",
+      "quota": "Not sent: storage is full",
+      "update": "Update naby to keep syncing",
+      "off": "Automatic sync is off"
     }
   }
 }

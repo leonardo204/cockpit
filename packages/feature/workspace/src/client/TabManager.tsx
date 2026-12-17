@@ -563,6 +563,18 @@ export function TabManager({ initialCwd, initialSessionId, chatOnly = false, unl
     [initialCwd, openDiffTab],
   );
 
+  // DEVICE SYNC (plan-naby 2.4): opening a conversation asks for a pass, so a
+  // newer copy from another device arrives. The local copy shows at once; the
+  // newer one replaces it through the usual project-state push.
+  const activeSessionForSync = tabs.find((x) => x.id === activeTabId)?.sessionId;
+  useEffect(() => {
+    if (!activeSessionForSync) return;
+    void (async () => {
+      const [{ Effect }, { syncAction }] = await Promise.all([import('effect'), import('./effect/syncClient')]);
+      await BrowserRuntime.runPromise(syncAction({ action: 'wake' }).pipe(Effect.either));
+    })();
+  }, [activeSessionForSync]);
+
   /**
    * The last CHAT tab that was on screen — where a question goes.
    *

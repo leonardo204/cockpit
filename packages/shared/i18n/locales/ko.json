@@ -3820,6 +3820,35 @@
       "already-linked": "이 프로젝트에는 이미 폴더가 연결되어 있어요.",
       "not-a-folder": "폴더를 찾을 수 없어요.",
       "not-a-synced-project": "다른 기기에서 받은 프로젝트가 아니에요."
+    },
+    "autoSync": "자동 동기화",
+    "autoSyncNote": "이 기기에서만 적용돼요. 꺼도 지금 동기화는 쓸 수 있고, 탭을 닫아도 대화는 그대로 보관돼요.",
+    "projectsTitle": "프로젝트",
+    "projectsNote": "대화와 기억만 동기화해요. 프로젝트 폴더의 파일은 이 기기에만 있어요. 끄면 모든 기기에서 그 프로젝트의 동기화가 멈춰요.",
+    "projectOn": "동기화",
+    "projectOffConfirm": "{{project}}의 동기화를 모든 기기에서 끌게요. 서버에 있는 이 프로젝트의 대화도 지울까요? 확인을 누르면 지우고, 취소를 누르면 남겨 둬요. 각 기기의 대화는 어느 쪽이든 그대로예요.",
+    "linkFolderNeeded": "폴더 연결 필요",
+    "teamsNotSynced": "Teams 프로젝트는 기기마다 Teams에서 받으므로 동기화 대상이 아니에요.",
+    "beforeFirstUpload": "보관했어요를 누르면 첫 업로드를 시작해요. 그 전에 동기화하지 않을 프로젝트를 끌 수 있어요.",
+    "storageTitle": "저장 공간",
+    "storageUsed": "{{used}}MB / {{quota}}MB 사용 중",
+    "deleteAccount": "서버 데이터 전체 삭제",
+    "deleteAccountConfirm": "서버에 있는 이 계정의 동기화 데이터를 모두 지울까요? 각 기기의 대화는 남아요.",
+    "deleteAccountConfirm2": "다른 기기도 동기화를 멈춰요. 다시 쓰려면 처음부터 새로 설정해야 해요. 정말 지울까요?",
+    "status": {
+      "ok": "동기화를 마쳤어요 ({{ago}})",
+      "justNow": "방금",
+      "minutesAgo": "{{count}}분 전",
+      "hoursAgo": "{{count}}시간 전",
+      "running": "동기화하고 있어요",
+      "runningCount": "동기화하고 있어요 ({{done}}/{{total}})",
+      "pending": "올리지 않은 변경이 {{count}}건 있어요",
+      "offline": "회사망에 연결되면 동기화해요",
+      "relogin": "회사 계정으로 다시 로그인해 주세요",
+      "approval": "기존 기기에서 이 기기를 승인해 주세요",
+      "quota": "저장 공간이 부족해 올리지 못했어요",
+      "update": "나비를 업데이트하면 동기화를 계속해요",
+      "off": "자동 동기화가 꺼져 있어요"
     }
   }
 }

@@ -235,4 +235,6 @@ export const deleteSession = (
 ): Effect.Effect<void, AppError> =>
   cwd.trim().length === 0
     ? closeProjectlessSessions([sessionId])
-    : saveProjectState({ cwd, sessions: [], closedSessionIds: [sessionId] })
+    // An explicit delete (plan-naby 2.4): on a synced device a plain tab
+    // close keeps the conversation; this one removes it, everywhere.
+    : saveProjectState({ cwd, sessions: [], closedSessionIds: [sessionId], explicitDelete: true })

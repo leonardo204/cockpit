@@ -154,7 +154,7 @@ describe('project tree IO', () => {
     const body = JSON.parse(String(posts[0].init.body));
     // closedSessionIds is the endpoint's ONLY removal channel; `sessions: []`
     // rides along harmlessly because saves are union-add.
-    expect(body).toEqual({ cwd: CWD, sessions: [], closedSessionIds: ['s1'] });
+    expect(body).toEqual({ cwd: CWD, sessions: [], closedSessionIds: ['s1'], explicitDelete: true });
   });
 
   it('a failed delete fails the effect, so the row is not removed optimistically', async () => {

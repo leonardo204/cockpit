@@ -518,20 +518,21 @@ export function lastSyncRun(): SyncRunSummary | undefined {
 }
 
 /** One sync pass now; a pass already running is joined, not doubled. */
-export function syncRunNow(store: Store): Promise<SyncRunSummary> {
-  runState.running ??= doRun(store as SyncCapableStore).finally(() => {
+export function syncRunNow(store: Store, onProgress?: (done: number, total: number) => void): Promise<SyncRunSummary> {
+  runState.running ??= doRun(store as SyncCapableStore, onProgress).finally(() => {
     runState.running = undefined;
   });
   return runState.running;
 }
 
-async function doRun(store: SyncCapableStore): Promise<SyncRunSummary> {
+async function doRun(store: SyncCapableStore, onProgress?: (done: number, total: number) => void): Promise<SyncRunSummary> {
   need();
   const s = await load();
   if (!s.tokens || !s.userId || !s.keys || s.device?.status !== 'active') throw new Error('this device is not registered for sync');
   const client = syncClient();
   const env = syncEnv(store);
-  const runner = (keys: string) => new sync.SyncRunner({ store, client, keys: sync.parseKeyBundle(keys), userId: s.userId!, env });
+  const runner = (keys: string) =>
+    new sync.SyncRunner({ store, client, keys: sync.parseKeyBundle(keys), userId: s.userId!, env, ...(onProgress ? { onProgress } : {}) });
   let summary: SyncRunSummary;
   try {
     let report = await runner(s.keys).runOnce();
@@ -575,4 +576,114 @@ export function syncLinkFolder(store: Store, commonId: string, folder: string): 
 /** The common id behind a placeholder project folder, for the link action. */
 export function commonIdOfPlaceholder(cwd: string): string | undefined {
   return sync.isPlaceholderCwd(cwd) ? cwd.slice('naby-sync:'.length) : undefined;
+}
+
+/**
+ * Whether this device is registered for sync — and so keeps a conversation
+ * when its tab closes, and sends the user's deletes (plan-naby 2.4). Mirrored
+ * into app.db (`sync_meta.deletes`) from the vault's device state, so the
+ * project-state route can read it without the vault. Stays on while signed
+ * out (the device is still registered) and with automatic sync off.
+ */
+export function syncKeepsClosedSessions(store: Store): boolean {
+  const s = store as unknown as { syncGetMeta?: (k: string) => string | undefined };
+  return s.syncGetMeta?.('deletes') === 'on';
+}
+
+export async function syncMirrorRegistration(store: Store): Promise<void> {
+  const h = host();
+  const s = store as unknown as { syncGetMeta?: (k: string) => string | undefined; syncSetMeta?: (k: string, v: string | undefined) => void };
+  if (!s.syncSetMeta) return;
+  let on = false;
+  if (h) {
+    const secrets = await load();
+    on = secrets.device?.status === 'active' && !!secrets.keys;
+  }
+  const now = s.syncGetMeta?.('deletes') === 'on';
+  if (on !== now) s.syncSetMeta('deletes', on ? 'on' : undefined);
+}
+
+/** Conversations changed here and not yet sent (the status line's count). */
+export async function syncPendingCount(store: Store): Promise<number> {
+  const s = await load();
+  if (!s.keys || !s.userId) return 0;
+  const runner = new sync.SyncRunner({
+    store: store as SyncCapableStore,
+    client: syncClient(),
+    keys: sync.parseKeyBundle(s.keys),
+    userId: s.userId,
+    env: syncEnv(store),
+  });
+  return runner.pendingCount();
+}
+
+// ---- settings: projects, storage, the whole account (plan-naby 2.4) ----------
+
+export type SyncProjectRow = {
+  commonId: string;
+  title: string;
+  cwd?: string;
+  enabled: boolean;
+  /** No folder here yet. */
+  unlinked: boolean;
+  chatOnly: boolean;
+};
+
+/** The projects sync knows, for the per-project switches. The Teams project is never listed: it never syncs. */
+export async function syncProjects(store: Store): Promise<SyncProjectRow[]> {
+  const s = store as SyncCapableStore;
+  // Local projects get their ids first, so they can be switched off before the
+  // first upload (plan-naby 2.4).
+  const secrets = host() ? await load() : undefined;
+  if (secrets?.keys && secrets.userId) {
+    await new sync.SyncRunner({ store: s, client: syncClient(), keys: sync.parseKeyBundle(secrets.keys), userId: secrets.userId, env: syncEnv(store) }).prepareProjects();
+  }
+  const titles = new Map(store.listProjects().map((p) => [p.cwd, p.title]));
+  return s
+    .syncListProjects()
+    .filter((r) => !r.dismissed)
+    .map((r) => {
+      const cwd = r.localCwd;
+      const ph = sync.placeholderCwd(r.commonId);
+      return {
+        commonId: r.commonId,
+        title: (cwd ? titles.get(cwd) : titles.get(ph)) ?? r.title ?? (cwd ? cwd.split(/[\\/]/).filter(Boolean).pop() ?? cwd : r.commonId),
+        ...(cwd ? { cwd } : {}),
+        enabled: r.enabled,
+        unlinked: !cwd,
+        chatOnly: r.chatOnly,
+      };
+    })
+    .sort((a, b) => a.title.localeCompare(b.title));
+}
+
+export function syncSetProject(store: Store, commonId: string, enabled: boolean, deleteServerData: boolean): void {
+  need();
+  sync.setProjectSync(store as SyncCapableStore, commonId, enabled, deleteServerData);
+}
+
+export async function syncStorage(): Promise<{ usedBytes: number; quotaBytes: number }> {
+  need();
+  const a = await syncClient().account();
+  return { usedBytes: a.used_bytes ?? 0, quotaBytes: a.quota_bytes ?? 0 };
+}
+
+/**
+ * Delete everything this account keeps on the server. Every device's own data
+ * stays; the other devices are told the account is gone and stop. This device
+ * forgets its registration; signing up again starts a new account with new keys.
+ */
+export async function syncDeleteAccount(store: Store): Promise<void> {
+  need();
+  await syncClient().deleteAccount();
+  const s = await load();
+  delete s.device;
+  delete s.keys;
+  delete s.setup;
+  await save(s);
+  const ss = store as SyncCapableStore;
+  ss.syncTransaction(() => {
+    ss.syncResetState();
+    for (const k of ['cursor', 'epoch', 'deferred', 'gc', 'purge', 'deletes']) ss.syncSetMeta(k, undefined);
+  });
 }

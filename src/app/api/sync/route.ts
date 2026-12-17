@@ -19,8 +19,12 @@ import { isAbsolute } from "node:path"
 import {
   commonIdOfPlaceholder,
   syncLinkFolder,
-  syncRunNow,
   syncApproveCheck,
+  syncDeleteAccount,
+  syncMirrorRegistration,
+  syncProjects,
+  syncSetProject,
+  syncStorage,
   syncApproveStart,
   syncCheckPairing,
   syncConfirmRecovery,
@@ -35,17 +39,41 @@ import {
   syncSignOut,
   syncStatus,
 } from "@cockpit/feature-agent/server/lib/syncService"
+import {
+  refreshSyncIndicator,
+  SYNC_AUTO_SETTING,
+  syncAutoOn,
+  syncIndicator,
+  syncNowFromUser,
+  wakeSync,
+} from "@cockpit/feature-agent/server/lib/syncScheduler"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
 
-type Body = { action?: string; code?: string; deviceId?: string; cwd?: string; folder?: string }
+type Body = {
+  action?: string
+  code?: string
+  deviceId?: string
+  cwd?: string
+  folder?: string
+  on?: boolean
+  commonId?: string
+  enabled?: boolean
+  deleteServerData?: boolean
+}
 
 const str = (v: unknown): string => (typeof v === "string" ? v : "")
 
 async function run(body: Body, forWindow: boolean): Promise<Record<string, unknown>> {
   const store = getStore()
-  if (body.action === "status") return { status: await syncStatus(store, forWindow) }
+  if (body.action === "status") return { status: await syncStatus(store, forWindow), indicator: syncIndicator(), auto: syncAutoOn(store) }
+  // A screen saying "the network is back" or "I opened a conversation": any
+  // screen may ask for a pass; it changes nothing by itself.
+  if (body.action === "wake") {
+    wakeSync()
+    return {}
+  }
   if (!forWindow) return { error: "desktop-only" }
   switch (body.action) {
     case "login":
@@ -81,7 +109,24 @@ async function run(body: Body, forWindow: boolean): Promise<Record<string, unkno
       await syncSignOut()
       break
     case "runNow":
-      return { run: await syncRunNow(store), status: await syncStatus(store, true) }
+      return { run: (await syncNowFromUser(store)) ?? null, status: await syncStatus(store, true) }
+    case "setAuto":
+      store.setSetting(SYNC_AUTO_SETTING, body.on === false ? "off" : "on")
+      if (body.on !== false) wakeSync()
+      await refreshSyncIndicator(store)
+      return { auto: syncAutoOn(store), indicator: syncIndicator() }
+    case "projects":
+      return { projects: await syncProjects(store) }
+    case "setProject":
+      syncSetProject(store, str(body.commonId), body.enabled === true, body.deleteServerData === true)
+      wakeSync()
+      return { projects: await syncProjects(store) }
+    case "storage":
+      return { storage: await syncStorage() }
+    case "deleteAccount":
+      await syncDeleteAccount(store)
+      await refreshSyncIndicator(store)
+      break
     case "linkFolder": {
       const commonId = commonIdOfPlaceholder(str(body.cwd))
       const folder = str(body.folder)
@@ -112,7 +157,15 @@ export const POST = handler((req) =>
     const body = (yield* parseJsonRaw(req)) as Body
     const forWindow = principalOf(req.headers) === "window"
     const out = yield* Effect.promise(() =>
-      run(body ?? {}, forWindow).catch((e: unknown) => {
+      run(body ?? {}, forWindow)
+        .then(async (r) => {
+          if (body?.action !== "status" && body?.action !== "wake") {
+            await syncMirrorRegistration(getStore()).catch(() => undefined)
+            await refreshSyncIndicator(getStore()).catch(() => undefined)
+          }
+          return r
+        })
+        .catch((e: unknown) => {
         console.warn(`[sync] ${str(body?.action)} failed: ${syncErrorCode(e)}`)
         return { error: syncErrorCode(e) }
       })
