@@ -22,6 +22,7 @@ import {
   syncApproveCheck,
   syncDeleteAccount,
   syncMirrorRegistration,
+  SYNC_PREVIEW_SETTING,
   syncProjects,
   syncSetProject,
   syncStorage,
@@ -116,6 +117,11 @@ async function run(body: Body, forWindow: boolean): Promise<Record<string, unkno
       break
     case "runNow":
       return { run: (await syncNowFromUser(store)) ?? null, status: await syncStatus(store, true) }
+    case "setPreview":
+      // Settings > About > Experimental: shows Account and sync until release
+      // (plan-naby 2.5). Off hides the section; nothing is deleted.
+      store.setSetting(SYNC_PREVIEW_SETTING, body.on === true ? "on" : "off")
+      return { status: await syncStatus(store, true) }
     case "setAuto":
       store.setSetting(SYNC_AUTO_SETTING, body.on === false ? "off" : "on")
       if (body.on !== false) wakeSync()

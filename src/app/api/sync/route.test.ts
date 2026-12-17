@@ -206,6 +206,21 @@ describe('/api/sync', () => {
   });
 });
 
+describe('the experimental switch (Settings > About)', () => {
+  it('only the desktop window turns the preview on or off; off hides the section', async () => {
+    const before = process.env.NABY_SYNC_PREVIEW;
+    delete process.env.NABY_SYNC_PREVIEW;
+    try {
+      expect((await post({ action: 'setPreview', on: true }, 'remote')).error).toBe('desktop-only');
+      expect((await post({ action: 'setPreview', on: false })).status.preview).toBe(false);
+      expect((await post({ action: 'status' })).status.phase).toBe('off');
+      expect((await post({ action: 'setPreview', on: true })).status.preview).toBe(true);
+    } finally {
+      if (before !== undefined) process.env.NABY_SYNC_PREVIEW = before;
+    }
+  });
+});
+
 describe('syncConfig', () => {
   it('the contract by default; a local Skill Hub by issuer, and the resource on its own', async () => {
     const { syncConfig } = await import('@cockpit/feature-agent/server/lib/syncService');

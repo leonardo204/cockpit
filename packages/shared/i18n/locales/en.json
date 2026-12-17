@@ -3849,6 +3849,9 @@
       "quota": "Not sent: storage is full",
       "update": "Update naby to keep syncing",
       "off": "Automatic sync is off"
-    }
+    },
+    "labsTitle": "Experimental",
+    "labsDeviceSync": "Device sync (preview)",
+    "labsDeviceSyncNote": "Shows Account and sync in Settings: sign in with your company account to continue the same conversations on several devices. Still being tested."
   }
 }

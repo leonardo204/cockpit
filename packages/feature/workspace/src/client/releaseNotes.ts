@@ -85,6 +85,44 @@
  * the list is as long as this file lets it be.
  */
 export const RELEASE_NOTES_MARKDOWN = `
+## 1.56.0 — 2026-12-17
+
+### en
+
+See what naby is doing while it works, a tidier session list, and a first preview of device sync.
+
+**New**
+
+- **Device sync (preview).** Turn it on in Settings > About > Experimental. Sign in with your company account and the same conversations, projects and their order follow you to your other devices. Conversations are encrypted on your device before they leave it, so not even the server's administrators can read them. A new device joins with a code shown on one you already use, or with your recovery code. Sync runs by itself, a line under the sidebar says how it is going, and each project can be switched off. On a synced device, closing a tab keeps the conversation; deleting it from the session list removes it everywhere.
+
+**Improved**
+
+- **Background tasks show their steps in the conversation.** Under the call that started a task you now see its newest steps as they happen; open it for every step. It still works after naby restarts.
+- **naby says what it is doing.** During a long stretch of work it now writes a short line every few steps, and a folded run of tool calls shows the one running now.
+- **The session list shows only your conversations.** The sessions naby opens for delegated work (background tasks, reviews) no longer appear there.
+
+**Fixed**
+
+- A window that had been open for a while could remove projects added elsewhere (with their conversations) the next time it saved the sidebar. Saving the sidebar never removes a project now, and every open window picks up projects added or removed in another.
+
+### ko
+
+나비가 일하는 동안 무엇을 하는지 보이고, 세션 목록이 깔끔해지고, 기기 간 동기화를 미리 써 볼 수 있어요.
+
+**새로 생긴 것**
+
+- **기기 간 동기화 (미리보기).** 설정 > 정보 > 실험 기능에서 켤 수 있어요. 회사 계정으로 로그인하면 대화와 프로젝트, 프로젝트 순서가 다른 기기에서도 그대로 이어져요. 대화는 기기에서 암호화한 뒤 올라가므로 서버 관리자도 읽을 수 없어요. 새 기기는 쓰던 기기에 나오는 등록 코드나 복구 코드로 등록해요. 동기화는 알아서 돌고, 사이드바 아래 한 줄에서 상태를 볼 수 있고, 프로젝트마다 끌 수 있어요. 동기화를 켠 기기에서는 탭을 닫아도 대화가 남고, 세션 목록에서 삭제한 대화만 모든 기기에서 지워져요.
+
+**나아진 것**
+
+- **백그라운드 작업이 대화 안에서 보여요.** 작업을 시작한 자리 아래에 최근 진행 내역이 바로 나타나고, 펼치면 전체 내역을 볼 수 있어요. 나비를 다시 시작해도 그대로 보여요.
+- **나비가 하는 일을 말해요.** 오래 걸리는 작업 중에는 몇 단계마다 짧게 진행 상황을 알려 주고, 접힌 도구 호출 묶음에도 지금 실행 중인 호출이 보여요.
+- **세션 목록에는 내 대화만 보여요.** 나비가 위임 작업(백그라운드 작업, 검토)을 위해 여는 세션은 더 이상 목록에 나오지 않아요.
+
+**고친 것**
+
+- 오래 열어 둔 창이 사이드바를 저장할 때, 다른 곳에서 추가된 프로젝트를 대화와 함께 지울 수 있었어요. 이제 사이드바 저장은 프로젝트를 지우지 않고, 다른 창에서 추가하거나 지운 프로젝트도 열려 있는 모든 창에 바로 반영돼요.
+
 ## 1.55.2 — 2026-12-16
 
 ### en

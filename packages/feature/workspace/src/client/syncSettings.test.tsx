@@ -86,3 +86,11 @@ describe('the active panel (plan-naby 2.4)', () => {
     expect(html).toContain('data-testid="sync-projects"');
   });
 });
+
+describe('Settings > About > Experimental', () => {
+  it('has the device sync switch, desktop app only', () => {
+    const src = readFileSync(join(__dirname, 'SettingsModal.tsx'), 'utf8');
+    expect(src).toContain('data-testid="labs-device-sync"');
+    expect(src).toContain("syncAction({ action: 'setPreview', on })");
+  });
+});

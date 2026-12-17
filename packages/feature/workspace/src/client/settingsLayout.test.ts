@@ -212,6 +212,10 @@ describe('every settings block is a section', () => {
   //
   // THE 2026-12-16 ADDITION. `connections` grew by one, new UI: Microsoft Teams
   // (teams-graph §3.3) — what naby is wired to, beside MCP and Telegram.
+  //
+  // THE 2026-12-17 ADDITION. `about` grew by one, new UI: Experimental, the
+  // device sync preview switch (plan-naby 2.5) — kept off the nav until it ships.
+  // Account and sync itself is a nav row of its own, listed only with the switch on.
   const EXPECTED: Record<string, number> = {
     general: 4, // theme + language (merged) + fonts (2026-08-06) + project folder (2026-10-13)
     provider: 1, // engine choice + API keys; MCP moved to connections
@@ -227,7 +231,7 @@ describe('every settings block is a section', () => {
     // ships, above the user's own (review) and their commands.
     harness: 3, // org harness / harness review / commands
     permissions: 1,
-    about: 2, // version + updates; dev mode brings its own (see below)
+    about: 3, // version + experimental (2026-12-17) + updates
   };
 
   for (const [id, count] of Object.entries(EXPECTED)) {

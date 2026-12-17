@@ -665,6 +665,32 @@ export function SettingsModal({ isOpen, onClose, sessionId, cwd, requestedSectio
                   </div>
                 </SettingsSection>
 
+                {/* EXPERIMENTAL (plan-naby 2.5): device sync, until it ships. The
+                    desktop app only — the server refuses a switch from anywhere
+                    else. On, Account and sync appears in the nav. */}
+                {isDesktopApp() ? (
+                  <SettingsSection title={t('sync.labsTitle')}>
+                    <div className="flex items-start gap-2 text-sm" data-testid="labs-device-sync">
+                      <input
+                        type="checkbox"
+                        aria-label={t('sync.labsDeviceSync')}
+                        className="mt-1"
+                        checked={syncStatus?.preview === true}
+                        onChange={(e) => {
+                          const on = e.target.checked;
+                          void BrowserRuntime.runPromiseExit(syncAction({ action: 'setPreview', on })).then((exit) => {
+                            if (exit._tag === 'Success' && exit.value.status) setSyncStatus(exit.value.status);
+                          });
+                        }}
+                      />
+                      <span>
+                        <span className="block">{t('sync.labsDeviceSync')}</span>
+                        <span className="block text-xs text-muted-foreground">{t('sync.labsDeviceSyncNote')}</span>
+                      </span>
+                    </div>
+                  </SettingsSection>
+                ) : null}
+
                 {/* Updates live here rather than in a section of their own: the
                     About block is already where someone goes to find out which
                     build they are on, and "which build am I on" and "is there a
