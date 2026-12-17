@@ -3803,6 +3803,23 @@
       "api_account_exists": "이미 다른 기기에서 동기화를 시작했어요. 이 기기를 등록해 주세요.",
       "api_recovery_denied": "복구 코드가 맞지 않아요.",
       "api_rate_limited": "시도가 너무 많아요. 한 시간 뒤 다시 시도해 주세요."
+    },
+    "runNow": "지금 동기화",
+    "running": "동기화하고 있어요",
+    "lastRun": "{{time}}에 마쳤어요. 받은 항목 {{received}}개, 올린 항목 {{sent}}개",
+    "lastRunFailed": "{{time}}에 동기화하지 못했어요",
+    "lastRunForked": "두 기기에서 이어 쓴 대화 {{count}}개를 따로 보관했어요.",
+    "unlinkedBadge": "다른 기기에서 받은 프로젝트예요. 폴더를 연결해야 이어 쓸 수 있어요.",
+    "unlinkedBanner": "다른 기기에서 받은 프로젝트예요. 이 기기의 폴더를 연결하면 대화를 이어 쓸 수 있어요.",
+    "unlinkedComposer": "폴더를 연결할 때까지는 읽기만 할 수 있어요.",
+    "linkFolder": "폴더 연결",
+    "linkPick": "이 프로젝트에 연결할 폴더를 고르세요",
+    "linkError": {
+      "generic": "폴더를 연결하지 못했어요.",
+      "folder-in-use": "이미 다른 프로젝트로 쓰는 폴더예요. 다른 폴더를 골라 주세요.",
+      "already-linked": "이 프로젝트에는 이미 폴더가 연결되어 있어요.",
+      "not-a-folder": "폴더를 찾을 수 없어요.",
+      "not-a-synced-project": "다른 기기에서 받은 프로젝트가 아니에요."
     }
   }
 }

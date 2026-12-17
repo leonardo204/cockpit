@@ -313,6 +313,10 @@ import { stageInstruction } from '../lib/stageTurn';
 import { fastGrowthInstruction } from '../lib/fastGrowth';
 import { handoffInstruction } from '../lib/sessionHandoff';
 import { JOB_REPORT_SOURCE, makeJobSink } from '../lib/backgroundJobReport';
+import { isUnlinkedProjectCwd } from '@cockpit/shared-utils';
+/** Said when a turn is sent in a synced project with no folder on this device. */
+const UNLINKED_PROJECT_MESSAGE =
+  'This project came from another device and has no folder on this one yet. Link a folder (the bar at the top) to continue its conversations. / 다른 기기에서 받은 프로젝트예요. 위쪽 막대에서 이 기기의 폴더를 연결하면 이어 쓸 수 있어요.';
 import { touchProjectAnnounced } from '../lib/projectsChanged';
 import { makeReviewLoopTool, REVIEW_LOOP_TOOL_NAME, REVIEW_LOOP_RULE } from '../lib/reviewLoopRun';
 import { makeCrossSessionTools, readCrossSessionEnabled, type CrossSessionDeps } from '../lib/crossSession';
@@ -929,6 +933,27 @@ export function createNabySpec(deps: NabyEngineDeps = {}): EngineSpec {
             session_id: blockedSessionId,
             is_error: true,
             result: ATLASSIAN_GATE_MESSAGE,
+            usage: toSdkUsage(undefined),
+            total_cost_usd: 0,
+            duration_ms: Date.now() - startedAt,
+            ended_at: Date.now(),
+            num_turns: 0,
+          });
+          return;
+        }
+        // A PROJECT SYNCED FROM ANOTHER DEVICE, NOT LINKED HERE (plan-naby 2.3):
+        // its conversations are read only until the user links a folder. The
+        // screen disables the composer; this is the guarantee behind it.
+        if (typeof ctx.cwd === 'string' && isUnlinkedProjectCwd(ctx.cwd)) {
+          const sid = ctx.sessionId ?? randomUUID();
+          const message = UNLINKED_PROJECT_MESSAGE;
+          ctx.emit({ type: 'error', error: message, session_id: sid });
+          ctx.emit({
+            type: 'result',
+            subtype: 'error_during_execution',
+            session_id: sid,
+            is_error: true,
+            result: message,
             usage: toSdkUsage(undefined),
             total_cost_usd: 0,
             duration_ms: Date.now() - startedAt,

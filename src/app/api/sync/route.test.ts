@@ -152,6 +152,44 @@ describe('/api/sync', () => {
     expect((await post({ action: 'requestDevice' })).status.phase).toBe('pending');
   });
 
+  it('sync now sends this device\'s conversations and reports the pass', async () => {
+    useDevice('A');
+    const naby = await import('@cockpit/feature-agent/server/engines/naby');
+    const store = naby.getStore();
+    const folder = mkdtempSync(join(tmpdir(), 'naby-sync-proj-'));
+    store.upsertProject(folder, { title: 'Plans' });
+    const sid = store.createSession('p', 'Kickoff', folder).sessionId;
+    store.appendMessage(sid, { role: 'user', content: 'agenda?' } as never);
+    store.appendMessage(sid, { role: 'assistant', content: 'three items' } as never);
+    expect((await post({ action: 'runNow' }, 'remote')).error).toBe('desktop-only');
+    const r = await post({ action: 'runNow' });
+    expect(r.run.error).toBeUndefined();
+    expect(r.run.sent).toBeGreaterThanOrEqual(2); // the project and the conversation
+    expect(r.status.lastRun.sent).toBe(r.run.sent);
+    const records = JSON.parse(server.dump('u1')).objects.filter((o: { kind: string }) => o.kind === 'record');
+    expect(records.length).toBeGreaterThanOrEqual(3); // trust list, project, conversation
+  });
+
+  it('link folder moves a received project and its conversations to the folder picked', async () => {
+    const naby = await import('@cockpit/feature-agent/server/engines/naby');
+    const store = naby.getStore() as unknown as sync.SyncStore & { upsertProject: (c: string, p: object) => void; createSession: (p: string, t: string, c: string) => { sessionId: string } };
+    const ph = 'naby-sync:r:test-remote';
+    store.syncPutProject({ commonId: 'r:test-remote', enabled: true, idKind: 'random', chatOnly: false, title: 'Remote' });
+    store.upsertProject(ph, { title: 'Remote' });
+    const sid = store.createSession('p', 'From the office', ph).sessionId;
+    const folder = mkdtempSync(join(tmpdir(), 'naby-sync-link-'));
+    expect((await post({ action: 'linkFolder', cwd: ph, folder }, 'remote')).error).toBe('desktop-only');
+    expect((await post({ action: 'linkFolder', cwd: ph, folder: '/no/such/folder' })).error).toBe('not-a-folder');
+    expect((await post({ action: 'linkFolder', cwd: '/not/synced', folder })).error).toBe('not-a-synced-project');
+    const done = await post({ action: 'linkFolder', cwd: ph, folder });
+    expect(done.cwd).toBe(folder);
+    expect(store.syncReadSession(sid)?.cwd).toBe(folder);
+    // A folder that is already a project is refused, not merged.
+    store.syncPutProject({ commonId: 'r:second', enabled: true, idKind: 'random', chatOnly: false });
+    store.upsertProject('naby-sync:r:second', {});
+    expect((await post({ action: 'linkFolder', cwd: 'naby-sync:r:second', folder })).error).toBe('folder-in-use');
+  });
+
   it('no answer carried a token, device secret, private key or data key', () => {
     const secrets: string[] = [];
     for (const v of Object.values(vaults)) {

@@ -27,6 +27,7 @@ export type SyncStatusView = {
   deviceId?: string
   recoveryCode?: string
   awaitingApproval?: boolean
+  lastRun?: SyncRunView
 }
 
 export type SyncDeviceView = {
@@ -48,9 +49,23 @@ export type SyncAnswer = {
   result?: "approved" | "waiting" | "expired"
   approved?: boolean
   error?: string
+  /** linkFolder: the project's folder now. */
+  cwd?: string
+  /** runNow: what the pass did. */
+  run?: SyncRunView
 }
 
-export const syncAction = (body: { action: string; code?: string; deviceId?: string }): Effect.Effect<SyncAnswer, AppError> =>
+export type SyncRunView = {
+  at: number
+  received: number
+  sent: number
+  forked: number
+  deferred: number
+  error?: string
+  quotaExceeded?: boolean
+}
+
+export const syncAction = (body: { action: string; code?: string; deviceId?: string; cwd?: string; folder?: string }): Effect.Effect<SyncAnswer, AppError> =>
   Effect.tryPromise({
     try: async () => {
       const res = await fetch("/api/sync", {

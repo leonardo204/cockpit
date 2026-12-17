@@ -1,6 +1,7 @@
 import { Metadata } from 'next';
 import { TabManager } from '@cockpit/feature-workspace';
-import { appTitleForCwd } from '@cockpit/shared-utils';
+import { appTitleForCwd, isUnlinkedProjectCwd } from '@cockpit/shared-utils';
+import { getStore } from '@cockpit/feature-agent/server/engines/naby';
 import { isChatOnlyProject } from '@cockpit/feature-agent/server/lib/chatProjects';
 
 // Disable static pre-rendering; use dynamic rendering (fixes SSR hooks issues)
@@ -25,5 +26,18 @@ export default async function ProjectPage({ searchParams }: ProjectPageProps) {
   // A chat-only project shows no folder path and no files/git panels
   // (specs/chat-only-projects.md R7).
   const chatOnly = !!cwd && isChatOnlyProject(cwd);
-  return <TabManager initialCwd={cwd} initialSessionId={sessionId} chatOnly={chatOnly} />;
+  // A project synced from another device, not linked to a folder here yet
+  // (plan-naby 2.3): no folder to show either, and read only until linked.
+  const unlinked = isUnlinkedProjectCwd(cwd);
+  const projectTitle =
+    chatOnly || unlinked ? getStore().listProjects().find((p) => p.cwd === cwd)?.title ?? undefined : undefined;
+  return (
+    <TabManager
+      initialCwd={cwd}
+      initialSessionId={sessionId}
+      chatOnly={chatOnly || unlinked}
+      unlinked={unlinked}
+      {...(projectTitle ? { projectTitle } : {})}
+    />
+  );
 }

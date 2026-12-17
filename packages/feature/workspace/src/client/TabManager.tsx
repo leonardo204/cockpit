@@ -62,10 +62,40 @@ interface TabManagerProps {
   initialSessionId?: string;
   /** A chat-only project: no folder path, no files/git panels. */
   chatOnly?: boolean;
+  /** Synced from another device, no folder here yet: read only until linked (plan-naby 2.3). */
+  unlinked?: boolean;
+  /** The project's own title, for the top bar of a chat-only or unlinked project. */
+  projectTitle?: string;
 }
 
-export function TabManager({ initialCwd, initialSessionId, chatOnly = false }: TabManagerProps) {
+export function TabManager({ initialCwd, initialSessionId, chatOnly = false, unlinked = false, projectTitle }: TabManagerProps) {
   const { t } = useTranslation();
+  // LINK A FOLDER (plan-naby 2.3): pick a folder on this device; the server
+  // moves the project and its conversations there; the workspace opens it.
+  const [linking, setLinking] = useState(false);
+  const linkFolder = useCallback(async () => {
+    if (!initialCwd) return;
+    setLinking(true);
+    try {
+      const [{ Effect }, { pickFolder }, { syncAction }] = await Promise.all([
+        import('effect'),
+        import('./effect/workspaceClient'),
+        import('./effect/syncClient'),
+      ]);
+      const picked = await BrowserRuntime.runPromise(pickFolder(t('sync.linkPick')).pipe(Effect.either));
+      const folder = picked._tag === 'Right' ? picked.right.folder : undefined;
+      if (!folder) return;
+      const res = await BrowserRuntime.runPromise(syncAction({ action: 'linkFolder', cwd: initialCwd, folder }).pipe(Effect.either));
+      const answer = res._tag === 'Right' ? res.right : { error: 'network' };
+      if (answer.cwd) {
+        publishTopic(Topics.OpenProject, { cwd: answer.cwd });
+      } else {
+        toast(t(`sync.linkError.${answer.error ?? 'generic'}`, { defaultValue: t('sync.linkError.generic') }), 'error');
+      }
+    } finally {
+      setLinking(false);
+    }
+  }, [initialCwd, t]);
   // Tab state management. `activeView` is pinned to 'agent' — the only panel
   // left — so unread bookkeeping keeps treating the chat as foreground.
   const {
@@ -789,6 +819,7 @@ export function TabManager({ initialCwd, initialSessionId, chatOnly = false }: T
         <TabManagerTopBar
           initialCwd={initialCwd}
           chatOnly={chatOnly}
+          {...(projectTitle ? { projectTitle } : {})}
           filesOpen={rightPanel === 'files'}
           // Clicking the panel that is already showing closes the dock; clicking
           // the other one SWAPS to it rather than closing first. Two clicks to
@@ -802,6 +833,20 @@ export function TabManager({ initialCwd, initialSessionId, chatOnly = false }: T
             initialCwd && !chatOnly ? () => setRightPanel((p) => (p === 'git' ? null : 'git')) : undefined
           }
         />
+        {unlinked && (
+          <div className="flex items-center gap-3 border-b border-border bg-muted/40 px-4 py-2 text-sm" data-testid="unlinked-project-banner">
+            <span className="flex-1 text-muted-foreground">{t('sync.unlinkedBanner')}</span>
+            <button
+              type="button"
+              disabled={linking}
+              onClick={() => void linkFolder()}
+              className="rounded-md bg-brand px-3 py-1 text-sm text-brand-foreground hover:opacity-90 disabled:opacity-50"
+              data-testid="unlinked-project-link"
+            >
+              {t('sync.linkFolder')}
+            </button>
+          </div>
+        )}
 
         {/* Tab bar + Chat */}
         <div className="flex-1 flex flex-col overflow-hidden">

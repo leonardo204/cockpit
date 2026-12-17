@@ -39,6 +39,8 @@ export interface ProjectInfo {
   readonly title?: string
   /** A chat-only project: naby keeps its folder (`<naby home>/chats/…`). */
   readonly chatOnly?: boolean
+  /** Synced from another device, no folder here yet (plan-naby 2.3). */
+  readonly unlinked?: boolean
 }
 
 export interface ProjectsData {

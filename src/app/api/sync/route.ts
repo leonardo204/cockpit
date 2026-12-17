@@ -14,7 +14,12 @@ import { Effect } from "effect"
 import { handler, ok, parseJsonRaw } from "@cockpit/effect-runtime/server"
 import { principalOf } from "../../../../../dist/naby-runtime.mjs"
 import { getStore } from "@cockpit/feature-agent/server/engines/naby"
+import { statSync } from "node:fs"
+import { isAbsolute } from "node:path"
 import {
+  commonIdOfPlaceholder,
+  syncLinkFolder,
+  syncRunNow,
   syncApproveCheck,
   syncApproveStart,
   syncCheckPairing,
@@ -34,7 +39,7 @@ import {
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
 
-type Body = { action?: string; code?: string; deviceId?: string }
+type Body = { action?: string; code?: string; deviceId?: string; cwd?: string; folder?: string }
 
 const str = (v: unknown): string => (typeof v === "string" ? v : "")
 
@@ -75,6 +80,27 @@ async function run(body: Body, forWindow: boolean): Promise<Record<string, unkno
     case "signOut":
       await syncSignOut()
       break
+    case "runNow":
+      return { run: await syncRunNow(store), status: await syncStatus(store, true) }
+    case "linkFolder": {
+      const commonId = commonIdOfPlaceholder(str(body.cwd))
+      const folder = str(body.folder)
+      if (!commonId) return { error: "not-a-synced-project" }
+      let isDir = false
+      try {
+        isDir = isAbsolute(folder) && statSync(folder).isDirectory()
+      } catch {
+        isDir = false
+      }
+      if (!isDir) return { error: "not-a-folder" }
+      try {
+        syncLinkFolder(store, commonId, folder)
+      } catch (e) {
+        const m = e instanceof Error ? e.message : ""
+        return { error: m.includes("already a project") ? "folder-in-use" : m.includes("already has a folder") ? "already-linked" : "failed" }
+      }
+      return { cwd: folder }
+    }
     default:
       return { error: "unknown action" }
   }

@@ -31,6 +31,8 @@ interface ProjectItemProps {
   onRemove: () => void;
   /** A chat-only project (no folder of the user's) — marked with a chat glyph. */
   chatOnly?: boolean;
+  /** Synced from another device and waiting for a folder here — marked with a link glyph. */
+  unlinked?: boolean;
   /** The project carries a rename — offers "Use folder name" in the menu. */
   renamed?: boolean;
   /** The name is swapped for an input (specs/project-groups.md §8, R8.2). */
@@ -234,6 +236,7 @@ export function ProjectItem({
   onClick,
   onRemove,
   chatOnly = false,
+  unlinked = false,
   renamed = false,
   editing = false,
   onStartRename,
@@ -317,6 +320,19 @@ export function ProjectItem({
             >
               <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 10h.01M12 10h.01M16 10h.01M21 12c0 4.4-4 8-9 8a9.9 9.9 0 01-4.3-.9L3 20l1.4-3.7A7.4 7.4 0 013 12c0-4.4 4-8 9-8s9 3.6 9 8z" />
+              </svg>
+            </span>
+          )}
+
+          {unlinked && !editing && (
+            <span
+              data-testid="sidebar-project-unlinked"
+              className="flex-shrink-0 text-amber-600"
+              title={t('sync.unlinkedBadge')}
+              aria-label={t('sync.unlinkedBadge')}
+            >
+              <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13.8 10.2a4 4 0 010 5.6l-3 3a4 4 0 01-5.6-5.6l1.5-1.5m6.6-1.5l1.5-1.5a4 4 0 015.6 5.6l-3 3a4 4 0 01-5.6 0" />
               </svg>
             </span>
           )}

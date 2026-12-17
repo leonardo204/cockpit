@@ -24,6 +24,9 @@ interface TabManagerTopBarProps {
   onToggleGit?: () => void;
   /** A chat-only project: show its name, not the folder naby keeps for it. */
   chatOnly?: boolean;
+  /** The project's title, shown for a chat-only or unlinked project: a received
+   *  chat project may live in "Naby 2" while its name is "Naby" (plan-naby 2.3). */
+  projectTitle?: string;
 }
 
 // ============================================
@@ -37,6 +40,7 @@ export function TabManagerTopBar({
   gitOpen,
   onToggleGit,
   chatOnly = false,
+  projectTitle,
 }: TabManagerTopBarProps) {
   const { t } = useTranslation();
   return (
@@ -58,7 +62,7 @@ export function TabManagerTopBar({
             />
             {initialCwd && chatOnly ? (
               <span className="text-sm text-foreground max-w-md truncate" data-testid="topbar-chat-only-name">
-                {initialCwd.split(/[\\/]/).filter(Boolean).pop()}
+                {projectTitle ?? initialCwd.split(/[\\/]/).filter(Boolean).pop()}
               </span>
             ) : initialCwd ? (
               <>

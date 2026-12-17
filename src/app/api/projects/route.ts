@@ -41,6 +41,7 @@ import {
   serializeGroups,
   serializeProjectOrder,
 } from "@cockpit/feature-workspace/server"
+import { isUnlinkedProjectCwd } from "@cockpit/shared-utils"
 import { getStore } from "@cockpit/feature-agent/server/engines/naby"
 import { isChatOnlyProject } from "@cockpit/feature-agent/server/lib/chatProjects"
 import { announceProjectsChanged } from "@cockpit/feature-agent/server/lib/projectsChanged"
@@ -95,6 +96,8 @@ export const GET = handler(() =>
           ...(title === undefined ? {} : { title }),
           // A project naby keeps the folder for (chat-only, Teams).
           ...(isChatOnlyProject(p.cwd) ? { chatOnly: true } : {}),
+          // Synced from another device, no folder here yet (plan-naby 2.3).
+          ...(isUnlinkedProjectCwd(p.cwd) ? { unlinked: true } : {}),
         }
       })
       const rawIndex = Number.parseInt(store.getSetting(ACTIVE_INDEX_KEY) ?? "0", 10)

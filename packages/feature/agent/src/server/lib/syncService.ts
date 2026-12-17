@@ -56,6 +56,8 @@ export type SyncStatus = {
   recoveryCode?: string;
   /** This device typed a registration code and waits for its approver. */
   awaitingApproval?: boolean;
+  /** The last sync pass on this device, while the app has been running. */
+  lastRun?: SyncRunSummary;
 };
 
 export type SyncDeviceRow = {
@@ -188,7 +190,7 @@ export async function syncStatus(store: Pick<Store, 'getSetting'>, forWindow: bo
   }
   if (!s.tokens) return { ...base, phase: state.relogin ? 'relogin' : 'signed-out' };
   if (s.revokedAt && !s.device) return { ...base, phase: 'revoked' };
-  if (s.device?.status === 'active' && s.keys) return { ...base, phase: 'active' };
+  if (s.device?.status === 'active' && s.keys) return { ...base, phase: 'active', ...(lastSyncRun() ? { lastRun: lastSyncRun()! } : {}) };
   if (s.device?.status === 'pending') return { ...base, phase: 'pending', ...(state.pairingCode ? { awaitingApproval: true } : {}) };
   try {
     const acct = await syncClient().account();
@@ -385,4 +387,192 @@ export function syncErrorCode(e: unknown): string {
   if (e instanceof sync.SyncApiError) return `api:${e.code}`;
   if (e instanceof sync.SyncCryptoError) return 'device:tampered';
   return 'failed';
+}
+
+// ===========================================================================
+// Running a sync pass (plan-naby 2.3). The automatic schedule is 2.4.
+// ===========================================================================
+
+import { execFile } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { promisify } from 'node:util';
+import {
+  mergeSavedGroups,
+  mergeSavedProjectOrder,
+  orderProjects,
+  parseStoredGroups,
+  parseStoredProjectOrder,
+  PROJECT_GROUPS_SETTING_KEY,
+  PROJECT_ORDER_SETTING_KEY,
+  serializeGroups,
+  serializeProjectOrder,
+  SETTINGS_FILE,
+} from '@cockpit/shared-utils';
+import { createChatProjectDir, isChatOnlyProject } from './chatProjects';
+import { teamsProjectCwd } from './teams/briefing';
+import { announceProjectsChanged } from './projectsChanged';
+import { announceProjectSessionsChanged } from './crossSession';
+import { isRunActive, isRunPending } from '../sessionRunHub';
+
+const run = promisify(execFile);
+
+type SyncCapableStore = Store & sync.SyncStore;
+
+export type SyncRunSummary = {
+  at: number;
+  received: number;
+  sent: number;
+  forked: number;
+  deferred: number;
+  error?: string;
+  quotaExceeded?: boolean;
+};
+
+async function git(cwd: string, args: string[]): Promise<string | undefined> {
+  try {
+    const { stdout } = await run('git', ['-C', cwd, ...args], { timeout: 5000 });
+    return stdout.trim();
+  } catch {
+    return undefined;
+  }
+}
+
+/** The UI language, for the title of a split-off conversation. Korean unless English is chosen. */
+function prefersEnglish(): boolean {
+  try {
+    return (JSON.parse(readFileSync(SETTINGS_FILE, 'utf8')) as { language?: string }).language === 'en';
+  } catch {
+    return false;
+  }
+}
+
+/** What the runner asks of this app: runs, folders, git, the sidebar's format. */
+export function syncEnv(store: Store): sync.SyncEnv {
+  const teams = teamsProjectCwd();
+  const gitCache = new Map<string, Promise<{ remote: string; relPath: string } | undefined>>();
+  const gitInfo = (cwd: string) => {
+    if (sync.isPlaceholderCwd(cwd)) return Promise.resolve(undefined);
+    let p = gitCache.get(cwd);
+    if (!p) {
+      p = (async () => {
+        const remote = await git(cwd, ['remote', 'get-url', 'origin']);
+        if (!remote) return undefined;
+        const relPath = (await git(cwd, ['rev-parse', '--show-prefix'])) ?? '';
+        return { remote, relPath };
+      })();
+      gitCache.set(cwd, p);
+    }
+    return p;
+  };
+  return {
+    isRunning: (id) => isRunActive(id) || isRunPending(id),
+    projectInfo: (cwd) => ({ excluded: cwd === teams, chatOnly: cwd !== teams && isChatOnlyProject(cwd) }),
+    gitInfo,
+    // Exactly one local folder of the same repository and path: link it. None or
+    // several: leave the project unlinked and let the user pick (§5.5).
+    findGitFolder: async (norm, relPath) => {
+      const rel = relPath.replace(/\/+$/, '');
+      const matches: string[] = [];
+      for (const p of store.listProjects()) {
+        const g = await gitInfo(p.cwd);
+        if (g && sync.normalizeGitRemote(g.remote) === norm && g.relPath.replace(/\/+$/, '') === rel) matches.push(p.cwd);
+      }
+      return matches.length === 1 ? matches[0] : undefined;
+    },
+    createChatFolder: (title) => createChatProjectDir(title ?? 'chat'),
+    forkTitle: (title) =>
+      prefersEnglish() ? `${title ?? 'Conversation'} (continued on another device)` : `${title ?? '대화'} (다른 기기에서 이어 쓴 대화)`,
+    readLayout: () => {
+      const known = store.listProjects().map((p) => p.cwd);
+      const order = orderProjects(
+        store.listProjects(),
+        parseStoredProjectOrder(store.getSetting(PROJECT_ORDER_SETTING_KEY)),
+      ).map((p) => p.cwd).filter((c) => c !== teams);
+      const groups = parseStoredGroups(store.getSetting(PROJECT_GROUPS_SETTING_KEY), known).map((g) => ({
+        id: g.id,
+        name: g.name,
+        collapsed: g.collapsed,
+        cwds: g.cwds.filter((c) => c !== teams),
+      }));
+      return { order, groups };
+    },
+    writeLayout: (l) => {
+      const known = store.listProjects().map((p) => p.cwd);
+      store.setSetting(
+        PROJECT_ORDER_SETTING_KEY,
+        serializeProjectOrder(mergeSavedProjectOrder(l.order, parseStoredProjectOrder(store.getSetting(PROJECT_ORDER_SETTING_KEY)), known)),
+      );
+      store.setSetting(
+        PROJECT_GROUPS_SETTING_KEY,
+        serializeGroups(mergeSavedGroups(l.groups, parseStoredGroups(store.getSetting(PROJECT_GROUPS_SETTING_KEY), known), l.order, known)),
+      );
+    },
+  };
+}
+
+type RunState = { running?: Promise<SyncRunSummary>; last?: SyncRunSummary };
+const runState: RunState = ((globalThis as { __nabySyncRun?: RunState }).__nabySyncRun ??= {});
+
+export function lastSyncRun(): SyncRunSummary | undefined {
+  return runState.last;
+}
+
+/** One sync pass now; a pass already running is joined, not doubled. */
+export function syncRunNow(store: Store): Promise<SyncRunSummary> {
+  runState.running ??= doRun(store as SyncCapableStore).finally(() => {
+    runState.running = undefined;
+  });
+  return runState.running;
+}
+
+async function doRun(store: SyncCapableStore): Promise<SyncRunSummary> {
+  need();
+  const s = await load();
+  if (!s.tokens || !s.userId || !s.keys || s.device?.status !== 'active') throw new Error('this device is not registered for sync');
+  const client = syncClient();
+  const env = syncEnv(store);
+  const runner = (keys: string) => new sync.SyncRunner({ store, client, keys: sync.parseKeyBundle(keys), userId: s.userId!, env });
+  let summary: SyncRunSummary;
+  try {
+    let report = await runner(s.keys).runOnce();
+    if (report.staleKey) {
+      // Another device removed one and rotated the keys: take them, go again.
+      s.keys = await sync.refreshKeys(client, s);
+      await save(s);
+      report = await runner(s.keys).runOnce();
+    }
+    if (report.projectsChanged) announceProjectsChanged();
+    for (const cwd of report.changedCwds) announceProjectSessionsChanged(cwd);
+    summary = {
+      at: Date.now(),
+      received: report.received,
+      sent: report.sent,
+      forked: report.forked.length,
+      deferred: report.deferred,
+      ...(report.quotaExceeded ? { quotaExceeded: true } : {}),
+    };
+  } catch (e) {
+    if (e instanceof sync.SyncApiError && e.code === 'device_revoked') {
+      s.revokedAt = Date.now();
+      delete s.device;
+      delete s.keys;
+      await save(s);
+    }
+    summary = { at: Date.now(), received: 0, sent: 0, forked: 0, deferred: 0, error: syncErrorCode(e) };
+  }
+  runState.last = summary;
+  return summary;
+}
+
+/** Give a received project its folder on this device; its conversations become writable. */
+export function syncLinkFolder(store: Store, commonId: string, folder: string): void {
+  need();
+  sync.linkProjectFolder(store as SyncCapableStore, commonId, folder);
+  announceProjectsChanged();
+  announceProjectSessionsChanged(folder);
+}
+
+/** The common id behind a placeholder project folder, for the link action. */
+export function commonIdOfPlaceholder(cwd: string): string | undefined {
+  return sync.isPlaceholderCwd(cwd) ? cwd.slice('naby-sync:'.length) : undefined;
 }

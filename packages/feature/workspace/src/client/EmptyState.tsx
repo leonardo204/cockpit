@@ -41,6 +41,12 @@ interface ProjectState {
 export interface RecentProject {
   cwd: string;
   lastOpenedAt?: number;
+  /** The user's name for it; a chat or synced project's folder name is not its name. */
+  title?: string;
+  /** A chat-only project: naby keeps the folder, so the path is not shown. */
+  chatOnly?: boolean;
+  /** Synced from another device, no folder here yet (plan-naby 2.3). */
+  unlinked?: boolean;
 }
 
 interface EmptyStateProps {
@@ -133,19 +139,22 @@ export function EmptyState({
   const rows = useMemo(() => {
     const keyword = searchKeyword.toLowerCase();
     return recents
-      .filter((r) => r.cwd.toLowerCase().includes(keyword))
+      .filter((r) => r.cwd.toLowerCase().includes(keyword) || (r.title ?? '').toLowerCase().includes(keyword))
       .map((r) => {
         const meta = metaByPath.get(r.cwd);
         return {
           cwd: r.cwd,
           lastOpenedAt: r.lastOpenedAt ?? 0,
-          name: projectName(r.cwd),
+          name: r.title || projectName(r.cwd),
+          // What the second line says: the folder, or what the project is when
+          // its folder is naby's own (chat) or not here yet (synced).
+          detail: r.unlinked ? t('sync.unlinkedBadge') : r.chatOnly ? t('workspace.chatOnlyBadge') : r.cwd,
           encodedPath: meta?.encodedPath ?? encodeProjectPath(r.cwd),
           sessionCount: meta?.sessionCount ?? 0,
         };
       })
       .sort((a, b) => b.lastOpenedAt - a.lastOpenedAt);
-  }, [recents, metaByPath, searchKeyword]);
+  }, [recents, metaByPath, searchKeyword, t]);
 
   const loadProjectSessions = useCallback(async (encodedPath: string) => {
     setProjectStates((prev) => ({
@@ -488,7 +497,7 @@ export function EmptyState({
                       </svg>
                       <div className="flex-1 min-w-0">
                         <div className="text-sm font-medium text-foreground truncate">{row.name}</div>
-                        <div className="text-xs text-muted-foreground truncate">{row.cwd}</div>
+                        <div className="text-xs text-muted-foreground truncate">{row.detail}</div>
                       </div>
                     </button>
 

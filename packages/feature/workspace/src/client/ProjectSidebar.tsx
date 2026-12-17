@@ -66,6 +66,8 @@ export interface ProjectInfo {
   title?: string;
   /** A chat-only project — naby keeps its folder (2026-12-16). */
   chatOnly?: boolean;
+  /** Synced from another device, no folder on this one yet (plan-naby 2.3). */
+  unlinked?: boolean;
 }
 
 /** Width bounds for the resizable sidebar, in px. The minimum is the point below
@@ -525,6 +527,7 @@ export function ProjectSidebar({
               onClick={() => onSelectProject(index)}
               onRemove={() => onRemoveProject(index)}
               chatOnly={project.chatOnly === true}
+              unlinked={project.unlinked === true}
               renamed={customProjectTitle(project.cwd, project.title) !== undefined}
               editing={editingName}
               onStartRename={onRenameProject ? () => setEditingProjectCwd(project.cwd) : undefined}

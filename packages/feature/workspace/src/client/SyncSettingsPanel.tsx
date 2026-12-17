@@ -220,6 +220,23 @@ export function SyncSettingsPanel({ initial }: { initial?: SyncStatusView }) {
         <div className="space-y-3">
           {head}
           <p className="text-sm text-muted-foreground">{t('sync.activeNote')}</p>
+          <div className="flex flex-wrap items-center gap-2">
+            <button className={primary} disabled={busy} onClick={() => void act({ action: 'runNow' })} data-testid="sync-run-now">
+              {busy ? t('sync.running') : t('sync.runNow')}
+            </button>
+            {status.lastRun && (
+              <span className="text-xs text-muted-foreground" data-testid="sync-last-run">
+                {status.lastRun.error
+                  ? t('sync.lastRunFailed', { time: new Date(status.lastRun.at).toLocaleTimeString() })
+                  : t('sync.lastRun', {
+                      time: new Date(status.lastRun.at).toLocaleTimeString(),
+                      received: status.lastRun.received,
+                      sent: status.lastRun.sent,
+                    })}
+                {status.lastRun.forked > 0 ? ` ${t('sync.lastRunForked', { count: status.lastRun.forked })}` : ''}
+              </span>
+            )}
+          </div>
           <ul className="divide-y divide-border rounded-md border border-border" data-testid="sync-devices">
             {devices
               .filter((d) => d.status !== 'revoked')

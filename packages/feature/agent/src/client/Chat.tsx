@@ -1,5 +1,6 @@
 'use client';
 
+import { isUnlinkedProjectCwd } from '@cockpit/shared-utils';
 import { useState, useCallback, useMemo, useRef, useEffect } from 'react';
 import { setSessionWork } from './composerDrafts';
 import { reconcileTurnLimit } from './reconcileWindow';
@@ -1354,7 +1355,14 @@ export function Chat({ tabId, initialCwd, initialSessionId, engine, planMode: pl
         {/* What waits for this turn to end (specs/chat-message-queue.md R2). */}
         <QueuedMessages items={queuedItems} onEdit={handleEditQueued} onDelete={handleDeleteQueued} />
 
-        {/* Input */}
+        {/* Input. A project synced from another device and not linked here yet
+            is read only (plan-naby 2.3): a note takes the composer's place, and
+            the bar at the top links a folder. */}
+        {isUnlinkedProjectCwd(initialCwd) ? (
+          <div className="mx-4 mb-4 rounded-md border border-border px-4 py-3 text-sm text-muted-foreground" data-testid="chat-unlinked-note">
+            {t('sync.unlinkedComposer')}
+          </div>
+        ) : (
         <ChatInput
           onSend={wrappedHandleSend}
           // #10: while THIS tab streams, or the session runs elsewhere (viewer),
@@ -1387,6 +1395,7 @@ export function Chat({ tabId, initialCwd, initialSessionId, engine, planMode: pl
           // every screen (device-handoff R11). The popup keeps none.
           draftSessionId={ephemeral ? undefined : liveSessionId || undefined}
         />
+        )}
         {/* Atlassian / Skill Hub at a glance, under the composer
             (org-harness-sync §3.9). Hidden for a user with neither, and in the
             selection popup, which is one throwaway question. */}

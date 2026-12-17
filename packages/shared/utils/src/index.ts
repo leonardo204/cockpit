@@ -36,3 +36,4 @@ export * from './ollamaEnv';
 // projects route and naby's cross-project tools read the same rules. See
 // projectGroups.ts.
 export * from './projectGroups';
+export * from './syncProjects';

@@ -3803,6 +3803,23 @@
       "api_account_exists": "Sync was already started on another device. Register this device instead.",
       "api_recovery_denied": "The recovery code is not right.",
       "api_rate_limited": "Too many tries. Try again in an hour."
+    },
+    "runNow": "Sync now",
+    "running": "Syncing",
+    "lastRun": "Finished at {{time}}. Received {{received}}, sent {{sent}}",
+    "lastRunFailed": "Sync failed at {{time}}",
+    "lastRunForked": "{{count}} conversation(s) continued on two devices were kept separately.",
+    "unlinkedBadge": "From another device. Link a folder to continue it.",
+    "unlinkedBanner": "This project came from another device. Link a folder on this one to continue its conversations.",
+    "unlinkedComposer": "Read only until a folder is linked.",
+    "linkFolder": "Link folder",
+    "linkPick": "Choose the folder for this project",
+    "linkError": {
+      "generic": "Could not link the folder.",
+      "folder-in-use": "That folder is already another project. Choose another one.",
+      "already-linked": "This project already has a folder.",
+      "not-a-folder": "That folder could not be found.",
+      "not-a-synced-project": "This project did not come from another device."
     }
   }
 }
