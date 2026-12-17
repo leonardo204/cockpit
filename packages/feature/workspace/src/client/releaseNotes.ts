@@ -85,6 +85,36 @@
  * the list is as long as this file lets it be.
  */
 export const RELEASE_NOTES_MARKDOWN = `
+## 1.57.0 — 2026-12-17
+
+### en
+
+A calmer, easier-to-read Settings window, and a way to free the space Teams takes.
+
+**New**
+
+- **Clear what Teams has stored.** Settings > Teams > Storage now shows how much space it takes, in all and per room. Clear one room, everything older than 7 to 180 days, or all of it; the space is given back at once. Your sign-in, the rooms you watch and their notes stay, and new messages keep arriving. Rooms you no longer watch but that still hold data are listed too.
+
+**Improved**
+
+- **Settings are grouped, with search.** The list on the left is now in groups (Agent, Connections) with an icon for each page, and a search box finds a setting by name or by what is on its page. MCP servers, Teams and Telegram each have their own page instead of sharing one long one.
+- **Larger text, fewer words.** Text in Settings is a size larger, and descriptions are cut down to one sentence each.
+- **The embedding model is under AI model.** The local model behind search by meaning, for both memory and Teams, now has its own section on the AI model page with its name and size. The memory page shows its state and a button that takes you there.
+
+### ko
+
+설정 창이 차분하고 읽기 쉬워졌고, Teams가 차지하는 공간을 비울 수 있어요.
+
+**새로 생긴 것**
+
+- **Teams 저장 공간 비우기.** 설정 > Teams > 저장 공간에서 전체 크기와 방별 크기를 볼 수 있어요. 방 하나, 7~180일보다 오래된 메시지, 또는 전체를 지울 수 있고, 지우면 공간이 바로 줄어요. 로그인, 감시 중인 방, 방 메모는 그대로이고 새 메시지도 계속 받아요. 감시를 끈 방에 남은 데이터도 따로 보여요.
+
+**나아진 것**
+
+- **설정을 묶어서 보여 주고 검색할 수 있어요.** 왼쪽 목록이 에이전트·연결 묶음으로 나뉘고 칸마다 아이콘이 붙었어요. 검색창에 설정 이름이나 그 칸에 있는 내용을 치면 찾아 줘요. MCP 서버, Teams, 텔레그램은 한 칸에 몰려 있던 것을 각자 칸으로 나눴어요.
+- **글자는 크게, 설명은 짧게.** 설정 창 글자가 한 단계 커졌고, 설명은 항목마다 한 문장으로 줄였어요.
+- **임베딩 모델이 AI 모델 칸으로 옮겨 왔어요.** 기억과 Teams를 뜻으로 찾을 때 쓰는 로컬 모델을 AI 모델 칸에서 이름·크기와 함께 관리해요. 기억 칸에는 상태와 그 칸으로 가는 버튼이 남아요.
+
 ## 1.56.0 — 2026-12-17
 
 ### en
