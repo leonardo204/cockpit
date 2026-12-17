@@ -116,6 +116,14 @@ export function SyncSettingsPanel({ initial }: { initial?: SyncStatusView }) {
     </div>
   );
 
+  // A device that asks to join while this screen is open shows up without
+  // reopening it (every 10 s; the account API allows 60 calls a minute).
+  useEffect(() => {
+    if (phase !== 'active') return;
+    const id = setInterval(() => void call({ action: 'devices' }).then(apply), 10_000);
+    return () => clearInterval(id);
+  }, [phase, apply]);
+
   // The new device waits for its approver.
   useEffect(() => {
     if (phase !== 'pending' || !status?.awaitingApproval) return;

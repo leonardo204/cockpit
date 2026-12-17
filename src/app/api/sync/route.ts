@@ -84,6 +84,8 @@ async function run(body: Body, forWindow: boolean): Promise<Record<string, unkno
       break
     case "confirmRecovery":
       await syncConfirmRecovery()
+      // The first upload starts now (plan-naby 2.2), not at the next poll.
+      wakeSync()
       break
     case "requestDevice":
       await syncRequestDevice()
@@ -91,10 +93,14 @@ async function run(body: Body, forWindow: boolean): Promise<Record<string, unkno
     case "enterCode":
       await syncEnterCode(str(body.code))
       break
-    case "checkPairing":
-      return { approved: await syncCheckPairing(), status: await syncStatus(store, true) }
+    case "checkPairing": {
+      const approved = await syncCheckPairing()
+      if (approved) wakeSync()
+      return { approved, status: await syncStatus(store, true) }
+    }
     case "recover":
       await syncRecover(str(body.code))
+      wakeSync()
       break
     case "devices":
       return { devices: await syncDevices() }
