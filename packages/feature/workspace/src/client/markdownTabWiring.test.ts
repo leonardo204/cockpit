@@ -104,9 +104,10 @@ describe('tab state — a document tab cannot touch a session', () => {
 
   it('routes the close path through the kind-aware accessor', () => {
     expect(TAB_STATE).toContain('closableSessionId(closing)');
-    // `&& isDesktopApp()`: a browser screen's close queues nothing at all
-    // (device-handoff R6) — browserTabClose.test.ts.
-    expect(TAB_STATE).toContain('if (closingSessionId && isDesktopApp()) pendingClosedRef.current.add(closingSessionId)');
+    // `&& isDesktopApp()`: a browser screen's close deletes nothing at all
+    // (device-handoff R6); the desktop window's close deletes the session it
+    // names, and a document tab names none — browserTabClose.test.ts.
+    expect(TAB_STATE).toContain('if (closingSessionId && isDesktopApp()) {');
   });
 
   it('refuses the chat state channel for a document tab', () => {

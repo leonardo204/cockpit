@@ -29,9 +29,15 @@ export interface ScheduledTask {
   completed?: boolean;
   unread?: boolean;
   lastFiredAt?: number;
-  lastResult?: 'success' | 'error';
+  lastResult?: 'success' | 'error' | 'skipped';
   createdAt: number;
   sortIndex?: number;
+  // specs/scheduled-tasks.md
+  missed?: 'run-late' | 'skip';
+  until?: string;
+  lastLateBy?: number;
+  lastMissedAt?: number;
+  createdBy?: 'user' | 'naby';
 }
 
 interface CreateTaskParams {
@@ -47,6 +53,7 @@ interface CreateTaskParams {
   activeFrom?: string;
   activeTo?: string;
   cron?: string;
+  missed?: 'run-late' | 'skip';
 }
 
 const NOTIFY_TYPE = 'SCHEDULED_TASKS_CHANGED'; // v1 legacy listeners reference this string
@@ -147,7 +154,7 @@ export function useScheduledTasks() {
       fields: Partial<
         Pick<
           ScheduledTask,
-          'message' | 'type' | 'delayMinutes' | 'intervalMinutes' | 'activeFrom' | 'activeTo' | 'cron'
+          'message' | 'type' | 'delayMinutes' | 'intervalMinutes' | 'activeFrom' | 'activeTo' | 'cron' | 'missed'
         >
       >,
     ) => runPatch(id, 'update', fields as Record<string, unknown>),

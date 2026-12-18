@@ -45,6 +45,7 @@ import {
 } from '../../../../../../../dist/naby-runtime.mjs';
 import type { McpEntry, McpOAuthStatus, Store } from '../../../../../../../dist/naby-runtime.mjs';
 import { launchSpec } from './commandPath';
+import { readAsideState } from './asideExec';
 
 // ---------------------------------------------------------------------------
 // Shapes
@@ -102,6 +103,9 @@ export type SystemMcpPreset = {
   /** The external executable a stdio preset spawns, if any. Its absolute path is
    *  resolved at save time and frozen into the entry. */
   readonly launcher?: string;
+  /** Run through its CLI for each call, not kept as an MCP server: connecting
+   *  turns a setting on and stores the CLI path (`aside`, lib/asideExec.ts). */
+  readonly execOnly?: true;
   /** The built-in endpoint, and the setting key that overrides it per install.
    *  The override is never shown in the UI — it exists for in-house staging.
    *  Absent on a stdio preset, which has no endpoint to override. */
@@ -154,7 +158,8 @@ export type SystemMcpStatus = {
    *  this name (`naby_add_mcp`) and it is still waiting on the human approval
    *  every agent-added server waits on — the row shows that state rather than
    *  pretending the server is live. */
-  status?: 'enabled' | 'proposed';
+  /** `disabled` = turned off in the harness map (specs/harness-map.md). */
+  status?: 'enabled' | 'proposed' | 'disabled';
   /** Launcher presets only (`preset.launcher`), and only when the server just
    *  looked: whether the local CLI resolves on this machine. Absent means "not
    *  checked in this reply" — the plain GET never spawns the login-shell probe;
@@ -395,6 +400,9 @@ const ASIDE_PRESET: SystemMcpPreset = {
   titleKey: 'systemMcp.presets.aside.title',
   descriptionKey: 'systemMcp.presets.aside.description',
   launcher: ASIDE_LAUNCHER,
+  // Exec only (2026-12-18): no `aside mcp` server. `build` below still says what
+  // a CLI that cannot be found looks like; the save turns `aside.enabled` on.
+  execOnly: true,
   fields: [],
   build(_fields, opts) {
     const command = (opts?.commandPath ?? '').trim();
@@ -543,6 +551,17 @@ export function readSystemMcpStatus(
   const entries = store.listMcpEntries();
   const out: Record<string, SystemMcpStatus> = {};
   for (const preset of SYSTEM_MCP_PRESETS) {
+    if (preset.execOnly && store.getSetting) {
+      // Its state is the settings, not a row (lib/asideExec.ts).
+      const found = opts.cli?.[preset.name];
+      const aside = readAsideState(store as unknown as Pick<Store, 'getSetting' | 'setSetting'>);
+      out[preset.name] = {
+        configured: aside.enabled || aside.command !== undefined,
+        ...(aside.enabled || aside.command !== undefined ? { status: aside.enabled ? ('enabled' as const) : ('disabled' as const) } : {}),
+        ...(typeof found === 'boolean' ? { cli: { found } } : {}),
+      };
+      continue;
+    }
     const entry = entries.find((e) => e.name === preset.name);
     const oauth =
       preset.oauth && store.getSetting
@@ -562,7 +581,7 @@ export function readSystemMcpStatus(
     const nonSecret = readNonSecretFields(preset, entry);
     out[preset.name] = {
       configured: true,
-      status: entry.status === 'proposed' ? 'proposed' : 'enabled',
+      status: entry.status === 'proposed' ? 'proposed' : entry.status === 'disabled' ? 'disabled' : 'enabled',
       ...(Object.keys(nonSecret).length > 0 ? { nonSecretFields: nonSecret } : {}),
       ...oauth,
       ...cli,

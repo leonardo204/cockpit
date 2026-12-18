@@ -28,6 +28,12 @@ export interface DispatchParams {
    */
   source?: string;
   /**
+   * The scheduled task this turn runs (specs/scheduled-tasks.md §2.3, §2.7):
+   * set by the scheduler only. The naby engine tells the model when the run is
+   * late and what ends the task, and offers `naby_schedule_done` for it.
+   */
+  scheduled?: { taskId: string; dueAt: number; lateBy: number; until?: string };
+  /**
    * A turn ANOTHER SESSION started (specs/cross-session-messaging §3.3): the
    * request this session received, or the reply / failure coming back. The naby
    * engine stores it on the user row and withholds the send tool (R7); the

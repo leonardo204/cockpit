@@ -53,8 +53,9 @@ describe('closing a tab with an unsent message asks first — Cmd/Ctrl+W and the
     expect(fn).toMatch(/if \(!draft && !hasSessionWork\(tabId\)\) \{\s*closeTabRef\.current\(tabId\);\s*return;\s*\}/);
   });
 
-  it('an unsent message keeps its own words; work alone gets the session words', () => {
-    expect(fn).toContain("const k = draft ? 'closeDraft' : 'closeWork';");
+  it('in the desktop window a tab with work says delete; otherwise an unsent message keeps its own words (2026-12-18)', () => {
+    expect(fn).toContain('const deletes = isDesktopApp() && hasSessionWork(tabId);');
+    expect(fn).toContain("const k = deletes ? 'closeDelete' : draft ? 'closeDraft' : 'closeWork';");
   });
 
   it('otherwise asks once, with Cancel focused, and closes only on yes', () => {

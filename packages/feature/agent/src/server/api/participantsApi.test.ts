@@ -428,6 +428,7 @@ describe('participants.get / participants.set', () => {
       showRouting: false,
       recommendationsEnabled: true,
       quickWrapup: true,
+      reviewGate: true,
       pinned: [],
     });
   });

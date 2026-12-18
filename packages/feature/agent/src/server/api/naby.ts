@@ -27,6 +27,8 @@
  */
 
 import { touchProjectAnnounced } from '../lib/projectsChanged';
+import { ASIDE_EXEC_TOOL, forgetAside, readAsideState, setAsideEnabled } from '../lib/asideExec';
+import { buildHarnessMap, setMcpEnabled, setParticipantConnection, type HarnessMap } from '../lib/harnessMap';
 import { Effect } from 'effect';
 import { handler, ok, parseJsonRaw } from '@cockpit/effect-runtime/server';
 import {
@@ -945,6 +947,11 @@ export type NabyAction =
       profile?: unknown;
     }
   | { action: 'participant.remove'; id: string }
+  // The harness map (specs/harness-map.md): one read, and the two edits the map
+  // adds — a participant's MCP/skill link, and an MCP server on/off.
+  | { action: 'harnessMap.get'; cwd?: string }
+  | { action: 'participant.connect'; id: string; kind: 'mcp' | 'skill'; name: string; connected: boolean; cwd?: string }
+  | { action: 'mcp.setEnabled'; name: string; enabled: boolean }
   | { action: 'participant.duplicate'; id: string }
   // MAC-M4 (agent-import-adapters §2–§5). `import` is TWO-STEP like
   // `agent.import`: without `apply` it parses and reports (writes nothing); with
@@ -1161,6 +1168,8 @@ export type NabyActionResult =
   | {
       ok: true;
       message?: string;
+      /** `harnessMap.get` (specs/harness-map.md). */
+      harnessMap?: HarnessMap;
       /** `teams.status` (teams-graph §3.3). */
       teams?: TeamsStatus;
       /** `teams.chats` (teams-graph §5a.3). */
@@ -2456,6 +2465,20 @@ export async function runNabyAction(body: NabyAction, ctx: NabyActionContext = {
       return { ok: true, participant: put.participant, participants: listParticipantsWithCounts(store) };
     }
 
+    case 'harnessMap.get': {
+      return { ok: true, harnessMap: buildHarnessMap(store, typeof body.cwd === 'string' && body.cwd ? body.cwd : undefined) };
+    }
+
+    case 'participant.connect': {
+      const r = setParticipantConnection(store, body, typeof body.cwd === 'string' && body.cwd ? body.cwd : undefined);
+      return r.ok ? { ok: true } : { ok: false, error: r.error };
+    }
+
+    case 'mcp.setEnabled': {
+      const r = setMcpEnabled(store, body);
+      return r.ok ? { ok: true } : { ok: false, error: r.error };
+    }
+
     case 'participant.remove': {
       if (typeof body.id !== 'string' || !body.id) return { ok: false, error: 'id is required' };
       const target = store.getAgent(body.id);
@@ -3632,6 +3655,13 @@ export async function runNabyAction(body: NabyAction, ctx: NabyActionContext = {
       // Validated like any other entry — the thing most likely to be wrong is a
       // hand-edited URL override, and a malformed URL should be an error the user
       // can read rather than a connect failure later.
+      // EXEC ONLY (aside, 2026-12-18): connecting turns the setting on and keeps
+      // the CLI path found just now. No `mcp_servers` row (lib/asideExec.ts).
+      if (preset.execOnly) {
+        setAsideEnabled(store, true, commandPath);
+        return { ok: true, systemMcp: readSystemMcpStatus(store, { cli }) };
+      }
+
       const problems = validateMcpEntry(built.entry);
       if (problems.length > 0) return { ok: false, error: problems.join('; ') };
 
@@ -3670,6 +3700,13 @@ export async function runNabyAction(body: NabyAction, ctx: NabyActionContext = {
       // client does not have to know the registry name.
       const preset = findSystemMcpPreset(body.preset);
       if (!preset) return { ok: false, error: `unknown system MCP preset "${body.preset}"` };
+      // An exec-only preset has no server to connect to; its one tool is there
+      // whenever it is on and its CLI was found.
+      if (preset.execOnly) {
+        const aside = readAsideState(store);
+        if (!aside.enabled || !aside.command) return { ok: false, error: `"${preset.name}" is not connected` };
+        return { ok: true, toolCount: 1, toolNames: [ASIDE_EXEC_TOOL], systemMcp: readSystemMcpStatus(store) };
+      }
       const probe = await probeMcpServer(store, preset.name);
       if (!probe.ok) return { ok: false, error: probe.error };
       return {
@@ -3686,6 +3723,8 @@ export async function runNabyAction(body: NabyAction, ctx: NabyActionContext = {
       // Idempotent, like `mcp.remove`: removing a server that is not there is the
       // state the caller asked for, not an error.
       store.removeMcpEntry(preset.name);
+      // Exec only: disconnecting is turning the setting off.
+      if (preset.execOnly) forgetAside(store);
       // A browser-OAuth preset's sign-in goes with it: removing the server is
       // "disconnect", and a token kept behind would quietly reconnect a later row.
       if (preset.oauth) {

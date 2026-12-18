@@ -288,6 +288,12 @@
     "interval": "Interval",
     "quickSelect": "Quick Select",
     "customCron": "Custom Cron Expression",
+    "skipMissed": "Skip missed runs",
+    "skipMissedHint": "A run missed while the computer was asleep or off is dropped. Off: it runs once when the computer is back.",
+    "skipsMissed": "Skips missed runs",
+    "ranLate": "Last run {{minutes}} min late",
+    "until": "Ends: {{text}}",
+    "skipped": "Skipped",
     "customMinutes": "Custom minutes",
     "cronPlaceholder": "e.g. 0 9 * * 1-5 (weekdays at 9am)",
     "cronFormat": "Format: min hour day month weekday (e.g. 0 9 * * 1-5)",
@@ -1466,6 +1472,7 @@
     "couldNotSave": "could not save"
   },
   "systemMcp": {
+    "disabled": "Off (turned off in the harness map)",
     "title": "System MCP",
     "description": "The address is already set; add only your own value.",
     "detailsNote": "The address, the transport and the header names are handled for you, and their tools go through the approval gate like every other tool.",
@@ -1514,7 +1521,7 @@
       },
       "aside": {
         "title": "Aside (browser)",
-        "description": "Opens pages, clicks and takes screenshots in your signed-in browser."
+        "description": "Hands the whole task to the Aside agent in your own browser. naby runs the aside CLI (exec) for each call."
       }
     },
     "oauthUseLogin": "This server signs in through the browser. Use the log-in button.",
@@ -2142,30 +2149,148 @@
     "previewImage": "Preview image",
     "deleteImage": "Delete image"
   },
+  "harnessMap": {
+    "title": "Harness map",
+    "subtitle": "See and change how participants, MCP servers, skills and subagents connect.",
+    "legend": {
+      "org": "Org skill",
+      "user": "My skill",
+      "project": "Project skill",
+      "lines": "Solid line = you connected it · dashed = found in the skill's text",
+      "naby": "naby uses everything that is on (not drawn)",
+      "tools": "Tools & services",
+      "subagents": "Click a skill to see its subagents · {{count}} subagents naby uses directly ({{names}}) are managed in Settings"
+    },
+    "col": {
+      "participant": "Participants (who)",
+      "mcp": "Tools & services (with what)",
+      "skill": "Skills (how)",
+      "subagent": "Subagents"
+    },
+    "kind": {
+      "participant": "Participant",
+      "mcp": "Tool / service",
+      "skill": "Skill",
+      "subagent": "Subagent"
+    },
+    "scope": {
+      "org": "Org (managed by Skill Hub)",
+      "user": "Mine",
+      "project": "This project"
+    },
+    "where": {
+      "local": "Local",
+      "remote": "Remote"
+    },
+    "badge": {
+      "on": "On",
+      "off": "Off",
+      "org": "Org",
+      "project": "This project",
+      "nabyOnly": "naby only",
+      "autoJoin": "Auto-join",
+      "noLinks": "No links",
+      "proposed": "Awaiting approval",
+      "subagents": "{{count}} subagents"
+    },
+    "sec": {
+      "mcp": "Tools and services it can use",
+      "skills": "Skills it can use",
+      "participants": "Participants connected",
+      "usedBySkills": "Skills that use it",
+      "skillUses": "Tools and services this skill uses",
+      "calledBy": "Skills that call it",
+      "subagents": "Subagents this skill calls (read-only)"
+    },
+    "none": "None",
+    "plusHint": "Press the ＋ beside this participant on the map to see the skills and tools it can connect to.",
+    "derivedNote": "Found by looking for names in the skill's text, so it can miss or misread a link. Not editable here.",
+    "proposedNote": "naby proposed this server. Approve it in Settings › MCP.",
+    "orgNote": "Org skills are managed by Skill Hub: you can turn one off, not delete it.",
+    "emptyTitle": "Click an item",
+    "emptyBody": "Its links light up and this panel shows what it is connected to and what you can do. If it can connect, a ＋ appears beside it; press it to see what it can connect to, in green.",
+    "connectHint": "Show what it can connect to",
+    "cancelConnect": "Cancel",
+    "clickToConnect": "Click to connect",
+    "pickTarget": "Click a {{what}} on the map to connect to {{name}}.",
+    "mcpOrSkill": "skill or tool",
+    "participant": "participant",
+    "connected": "Connected {{a}} ↔ {{b}}",
+    "disconnected": "Disconnected {{a}} ↔ {{b}}",
+    "disconnect": "Disconnect",
+    "disconnectTitle": "Disconnect {{a}} ↔ {{b}}?",
+    "disconnectLead": "{{a}} will no longer be able to use {{b}}.",
+    "turnOn": "Turn on",
+    "turnOff": "Turn off",
+    "turnedOn": "Turned on {{name}}",
+    "turnedOff": "Turned off {{name}}",
+    "offTitle": "Turn off {{name}}?",
+    "offLead": "Turning off keeps it, so you can turn it back on. Review what depends on it first.",
+    "delete": "Delete",
+    "deleted": "Deleted {{name}}",
+    "deleteTitle": "Delete {{name}}?",
+    "deleteLead": "This removes it from this PC. Turning it off is the reversible option. Review what depends on it first.",
+    "deleteLeadParticipant": "This deletes the participant. Review what depends on it first.",
+    "failed": "Could not do that: {{error}}",
+    "loadFailed": "Could not load the harness map: {{error}}",
+    "dep": {
+      "participantsLoseMcp": "Participants that lose it ({{count}})",
+      "skillsMayFail": "Skills that may stop working ({{count}}) — found in the skill's text",
+      "nabyLoses": "naby cannot use it either.",
+      "signInForgotten": "Its sign-in is removed too. Adding it back means signing in again.",
+      "participantsLoseSkill": "Participants that lose it ({{count}})",
+      "orphanSubagents": "Subagents only this skill calls ({{count}}) — kept, but nothing will call them",
+      "nabyStopsSkill": "naby will no longer pick this skill.",
+      "callerSkills": "Skills that call it ({{count}}) — those steps will not run",
+      "nabyStopsSubagent": "naby will no longer hand work to it.",
+      "autoJoinStops": "It stops joining every new conversation.",
+      "leavesConversations": "It leaves the {{count}} conversations it is in. Its past messages stay.",
+      "connectionsGo": "Connections removed with it ({{count}})",
+      "ownSkillsNeedMcp": "Its skills that need this tool ({{count}})",
+      "nothingLeft": "Afterwards it has no skills or tools left.",
+      "none": "Nothing depends on it."
+    },
+    "via": {
+      "mcp": "MCP · {{where}}",
+      "exec": "exec — hands the task to the Aside agent"
+    },
+    "noDescription": "No description",
+    "more": "Full description",
+    "less": "Less",
+    "asideDescription": "Hands the whole task to the Aside agent in the user's own browser (exec).",
+    "execNote": "Aside runs through its CLI, so it can be turned off but not deleted here. Disconnect it from the Aside card in Settings › MCP."
+  },
   "tokenStats": {
     "title": "Usage & Cost",
     "activeHours": "Active Hours Distribution",
     "hourSessions": "{{h}}:00 — {{count}} turns",
     "messages": "Turns",
-    "toolCalls": "Tool Calls",
     "activityTrend": "Activity Trend",
     "byModel": "By Model",
     "tokenUsage": "Token Usage",
-    "equivalentCost": "Cost",
     "modelCostDetail": "Model Cost Details",
     "model": "Model",
     "share": "Share",
     "total": "Total",
     "totalSessions": "Total Sessions",
     "totalMessages": "Total Turns",
-    "equivalentApiCost": "Equivalent API Cost",
-    "estimatedCost": "Est. Cost",
-    "longestSession": "Longest Session",
-    "firstUse": "First Use",
     "notFound": "No usage recorded yet",
     "day": "Day",
     "week": "Week",
-    "month": "Month"
+    "month": "Month",
+    "apiEquivalent": "API-price equivalent",
+    "apiEquivalentShort": "API equivalent",
+    "actuallyCharged": "Charged {{amount}}",
+    "nothingCharged": "Nothing charged (subscription)",
+    "last30Days": "Last 30 days",
+    "recordedSince": "Recorded since",
+    "costNote": "Turns on a Claude sign-in (subscription) are not charged per message. They are shown at what the same tokens would cost on an API key. Prices as of {{asOf}}.",
+    "unpricedNote": "{{count}} turns of models with no price are left out of the amounts.",
+    "input": "Input",
+    "cacheRead": "Cache read",
+    "output": "Output",
+    "noPrice": "No price",
+    "inputNote": "Input excludes tokens read from cache. Cache writes are not recorded separately and are counted as input."
   },
   "toolCall": {
     "inputParams": "Input Parameters",
@@ -2279,6 +2404,10 @@
     "closeWorkMessage": "Work has been done in this session. Closing the tab does not delete the session; you can open it again from the session list.",
     "closeWorkConfirm": "Close tab",
     "closeWorkCancel": "Cancel",
+    "closeDeleteTitle": "Delete this conversation?",
+    "closeDeleteMessage": "Closing the tab deletes this conversation. If sync is on, it is deleted on your other devices too.",
+    "closeDeleteConfirm": "Delete",
+    "closeDeleteCancel": "Cancel",
     "newTab": "New tab",
     "noLearn": "Exclude from learning",
     "noLearnOff": "Include in learning",
@@ -2296,6 +2425,7 @@
     "clearSummaryFailed": "Could not summarize this conversation"
   },
   "tabManagerTopBar": {
+    "harnessMap": "Harness map",
     "copyPageUrl": "Copy page URL",
     "copyDirPath": "Copy directory path",
     "refreshProject": "Refresh project",
@@ -2691,6 +2821,10 @@
     "dismiss": "Dismiss"
   },
   "participants": {
+    "reviewGate": {
+      "toggle": "Check participant answers against the request",
+      "toggleHint": "Before a round ends on a participant's answer, a small model checks it against a checklist made from your request. If something is missing, naby sends it back with what to add, up to twice."
+    },
     "quickWrapup": {
       "toggle": "Short close after a participant answers",
       "toggleHint": "When Naby has nothing to add, it closes with one line instead of a summary."

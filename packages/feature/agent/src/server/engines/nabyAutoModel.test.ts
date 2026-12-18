@@ -231,7 +231,7 @@ describe('no stored `auto` reaches a provider (§4.5)', () => {
     expect(SRC).toContain(': effectiveAgentModel(modelForEngine);');
   });
 
-  it('every model field that can hold a stored value is guarded — eleven sites', () => {
+  it('every model field that can hold a stored value is guarded — twelve sites', () => {
     // An eighth site added later without the guard is exactly the regression this
     // count exists to catch. Raise it deliberately, with its own assertion above.
     //
@@ -257,7 +257,12 @@ describe('no stored `auto` reaches a provider (§4.5)', () => {
     // BACKGROUND TASKS ADDED ONE (lib/backgroundTask.ts): the task runs on the
     // turn's model unless the tool names one, read lazily in the deps getter.
     expect(SRC).toMatch(/buildBackgroundTaskTools\(\(\) => \{\n\s+const m = effectiveAgentModel\(modelForEngine\);/);
-    expect(SRC.match(/effectiveAgentModel\(/g)).toHaveLength(13);
+    //
+    // THE REVIEW GATE ADDED ONE (multi-agent-chat §8.17): off the subscription and
+    // off auto, its checklist and verdict calls run on the session's model, as
+    // the routing call does.
+    expect(SRC).toContain("autoRequested || routeOnSubscription ? modelValueForTier(store, 'haiku') : effectiveAgentModel(modelForEngine);");
+    expect(SRC.match(/effectiveAgentModel\(/g)).toHaveLength(14);
   });
 });
 

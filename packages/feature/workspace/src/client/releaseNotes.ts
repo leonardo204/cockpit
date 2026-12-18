@@ -85,6 +85,48 @@
  * the list is as long as this file lets it be.
  */
 export const RELEASE_NOTES_MARKDOWN = `
+## 1.58.0 — 2026-12-18
+
+### en
+
+A harness map you can edit, scheduled work you can ask for in chat, and naby now checks a participant's answer against what you asked.
+
+**New**
+
+- **Harness map.** A new icon in the top bar draws your participants, skills and tools (MCP servers and Aside) as connected columns — who, how, with what. Select one to see what it is for and what it is linked to. Press ＋ beside it to connect it, press ✕ on a link to disconnect, and turn things off or delete them. Before turning off or deleting, naby shows what depends on it.
+- **Scheduled tasks from a conversation.** Ask "every Monday at 9, summarise last week" and naby proposes the task on an approval card. Tasks can end by themselves when a condition you gave is met.
+- **naby checks a participant's answer.** Before a round ends on a participant's answer, naby checks it against a short checklist made from your request on a small model. If something is missing, naby sends it back with what to add, up to twice. Switch it off in Settings › naby › Participants.
+
+**Changed**
+
+- **Aside runs by exec only.** naby hands browser work to the Aside agent through its CLI instead of an MCP server. Your participants keep their Aside link; the old connection moves over by itself.
+- **Closing a tab deletes its conversation** in the desktop app, like the × in the session list. naby asks first when the conversation has work in it.
+
+**Fixed**
+
+- **Scheduled tasks missed while the computer slept or was off** now run once when it is back, saying they are late, instead of being skipped or running late by the length of the sleep. A task a month away no longer runs at once, and a dropped network no longer pauses a task.
+- **The usage page.** Costs are now priced from tokens: resumed Claude sessions had been counted many times over. It shows what was actually charged, uses local dates, merges model variants, and draws time without gaps.
+
+### ko
+
+하네스를 그림으로 보고 바꿀 수 있고, 예약 작업을 대화로 걸 수 있고, 나비가 참가자의 답을 요청 기준으로 검수해요.
+
+**새로 생긴 것**
+
+- **하네스 지도.** 상단의 새 아이콘을 누르면 대화 참가자, 스킬, 도구·서비스(MCP와 Aside)가 누가 → 어떻게 → 무엇으로 순서의 칸과 선으로 보여요. 항목을 누르면 무엇을 위한 것인지와 무엇에 이어졌는지 나와요. 옆의 ＋로 연결하고, 칩의 ✕로 끊고, 끄거나 삭제할 수 있어요. 끄거나 지우기 전에는 무엇이 영향을 받는지 먼저 보여 줘요.
+- **대화로 예약 작업 걸기.** "매주 월요일 9시에 지난주 정리해 줘"라고 하면 나비가 승인 카드로 예약 작업을 제안해요. 정해 둔 조건이 채워지면 작업이 스스로 끝나게 할 수도 있어요.
+- **참가자 답변 검수.** 라운드가 참가자 답변으로 끝나기 전에, 작은 모델이 요청에서 뽑은 확인 항목으로 답을 검사해요. 빠진 것이 있으면 나비가 보완할 점을 적어 다시 맡겨요(최대 2번). 설정 › 나비 › 참가자에서 끌 수 있어요.
+
+**바뀐 것**
+
+- **Aside는 exec로만 써요.** 나비가 MCP 서버 대신 CLI로 브라우저 일을 Aside 에이전트에게 맡겨요. 참가자의 Aside 연결은 그대로이고, 예전 연결은 저절로 옮겨져요.
+- **탭을 닫으면 대화가 삭제돼요.** 데스크톱 앱에서 탭의 ×는 세션 목록의 ×와 같아요. 작업한 내역이 있으면 먼저 물어봐요.
+
+**고친 것**
+
+- **PC가 잠들거나 꺼져 있던 동안 놓친 예약 작업**이 이제 깨어난 뒤 한 번 실행되고, 늦었다고 알려 줘요. 전에는 건너뛰거나 잠든 시간만큼 늦게 돌았어요. 한 달 뒤의 작업이 곧바로 실행되던 문제와, 네트워크가 끊기면 작업이 일시정지되던 문제도 고쳤어요.
+- **사용량 페이지.** 비용을 토큰으로 다시 계산해요. 이어 쓴 Claude 세션의 비용이 여러 번 더해져 크게 부풀어 있었어요. 실제 청구액을 따로 보이고, 날짜를 이 PC 시간대로 세고, 같은 모델의 변형을 합치고, 빈 날도 축에 그려요.
+
 ## 1.57.3 — 2026-12-18
 
 ### en

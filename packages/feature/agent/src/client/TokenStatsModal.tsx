@@ -5,192 +5,30 @@ import { useTranslation } from 'react-i18next';
 import { BrowserRuntime } from '@cockpit/effect-runtime';
 import { useEscToClose } from '@cockpit/shared-ui';
 import { loadNabyStats } from './effect/agentClient';
+import {
+  buckets,
+  fmtCount,
+  fmtTokens,
+  fmtUsd,
+  modelColors,
+  modelLabel,
+  type TimeRange,
+  type UsageStats,
+} from './usageStatsView';
 
 interface TokenStatsModalProps {
   isOpen: boolean;
   onClose: () => void;
 }
 
-// Claude API official pricing ($/MTok) — 2026.09
-const MODEL_PRICING: Record<string, { label: string; input: number; output: number; cacheRead: number; cacheWrite: number; color: string }> = {
-  'claude-fable-5-2':           { label: 'Fable 5.2',  input: 8,  output: 40, cacheRead: 0.20, cacheWrite: 10.0, color: '#9333ea' },
-  'claude-fable-5-1':           { label: 'Fable 5.1',  input: 10, output: 50, cacheRead: 0.25, cacheWrite: 12.5, color: '#a855f7' },
-  'claude-fable-5':             { label: 'Fable 5',    input: 10, output: 50, cacheRead: 1.00, cacheWrite: 12.5, color: '#c084fc' },
-  'claude-opus-5-5':            { label: 'Opus 5.5',   input: 4,  output: 20, cacheRead: 0.20, cacheWrite: 5.00, color: '#dc2626' },
-  'claude-opus-5':              { label: 'Opus 5',     input: 5,  output: 25, cacheRead: 0.50, cacheWrite: 6.25, color: '#ea580c' },
-  'claude-opus-4-8':            { label: 'Opus 4.8',   input: 5,  output: 25, cacheRead: 0.50, cacheWrite: 6.25, color: '#f97316' },
-  'claude-opus-4-7':            { label: 'Opus 4.7',   input: 5,  output: 25, cacheRead: 0.50, cacheWrite: 6.25, color: '#f97316' },
-  'claude-sonnet-5-5':          { label: 'Sonnet 5.5', input: 2,  output: 10, cacheRead: 0.10, cacheWrite: 2.50, color: '#2563eb' },
-  'claude-sonnet-5':            { label: 'Sonnet 5',   input: 2,  output: 10, cacheRead: 0.20, cacheWrite: 2.50, color: '#2563eb' },
-  'claude-opus-4-6':            { label: 'Opus 4.6',   input: 5,  output: 25, cacheRead: 0.50, cacheWrite: 6.25, color: '#f97316' },
-  'claude-opus-4-5-20251101':   { label: 'Opus 4.5',   input: 5,  output: 25, cacheRead: 0.50, cacheWrite: 6.25, color: '#fb923c' },
-  'claude-sonnet-4-6':          { label: 'Sonnet 4.6',  input: 3,  output: 15, cacheRead: 0.30, cacheWrite: 3.75, color: '#3b82f6' },
-  'claude-sonnet-4-5-20250929': { label: 'Sonnet 4.5',  input: 3,  output: 15, cacheRead: 0.30, cacheWrite: 3.75, color: '#60a5fa' },
-  'claude-haiku-5-5':          { label: 'Haiku 5.5',   input: 0.1, output: 0.5, cacheRead: 0.01, cacheWrite: 0.125, color: '#22c55e' },
-  'claude-haiku-4-5-20251001':  { label: 'Haiku 4.5',   input: 1,  output: 5,  cacheRead: 0.10, cacheWrite: 1.25, color: '#22c55e' },
-};
-
-const DEFAULT_PRICING = { label: '', input: 3, output: 15, cacheRead: 0.30, cacheWrite: 3.75, color: '#94a3b8' };
-
-function getPricing(modelId: string) {
-  if (MODEL_PRICING[modelId]) return MODEL_PRICING[modelId];
-  const lower = modelId.toLowerCase();
-  // `claude-fable-5-1[1m]` and the like: the concrete id the provider reports
-  // can carry a tier suffix the exact-match table does not know.
-  if (lower.includes('fable')) return { ...DEFAULT_PRICING, input: 10, output: 50, cacheRead: 1.00, cacheWrite: 12.5, color: '#a855f7' };
-  // Opus 5.5 is priced below the generic opus fallback, so a suffixed or dated
-  // 5.5 id (`claude-opus-5-5[1m]`, `claude-opus-5-5-20260901`) must not fall
-  // through to it.
-  if (lower.startsWith('claude-opus-5-5')) return MODEL_PRICING['claude-opus-5-5']!;
-  if (lower.includes('opus')) return { ...DEFAULT_PRICING, input: 5, output: 25, cacheRead: 0.50, cacheWrite: 6.25, color: '#f97316' };
-  if (lower.includes('haiku')) return { ...DEFAULT_PRICING, input: 1, output: 5, cacheRead: 0.10, cacheWrite: 1.25, color: '#22c55e' };
-  return DEFAULT_PRICING;
-}
-
-function getLabel(modelId: string) {
-  const p = MODEL_PRICING[modelId];
-  if (p) return p.label;
-  return modelId.replace(/^claude-/, '').replace(/-\d{8}$/, '').replace(/-/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
-}
-
-function getColor(modelId: string) {
-  return (MODEL_PRICING[modelId] ?? getPricing(modelId)).color;
-}
-
-function fmtTokens(n: number): string {
-  if (n >= 1_000_000_000) return `${(n / 1_000_000_000).toFixed(1)}B`;
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
-  if (n >= 1_000) return `${(n / 1_000).toFixed(1)}K`;
-  return String(n);
-}
-
-function fmtCost(n: number): string {
-  if (n >= 1000) return `$${n.toFixed(0)}`;
-  if (n >= 100) return `$${n.toFixed(1)}`;
-  return `$${n.toFixed(2)}`;
-}
-
-interface ModelUsage {
-  inputTokens: number;
-  outputTokens: number;
-  cacheReadInputTokens: number;
-  cacheCreationInputTokens: number;
-  webSearchRequests: number;
-  costUSD: number;
-  contextWindow: number;
-}
-
-interface DailyActivity {
-  date: string;
-  messageCount: number;
-  sessionCount: number;
-  toolCallCount: number;
-}
-
-interface DailyModelTokens {
-  date: string;
-  tokensByModel: Record<string, number>;
-}
-
-/** The runtime's aggregate usage summary (subset used here), sourced from the
- *  Naby store via /api/naby/stats. Carries the metered-vs-subscription split
- *  and the ready-made caption/tooltip wording — same as the per-session strip. */
-interface UsageSummary {
-  turns: number;
-  totalTokens: number;
-  /** Sum over METERED, PRICED turns. Undefined when nothing metered was priced. */
-  billedUsd?: number;
-  /** false when a metered turn had no price — billedUsd is then a floor. */
-  billedComplete: boolean;
-  /** Turns that ran on a local subscription (dev-claude): no per-message charge. */
-  subscriptionTurns: number;
-  /** What those subscription turns WOULD have cost on the metered API. */
-  subscriptionEquivalentUsd?: number;
-  label: string;
-  detail: string;
-}
-
-interface StatsData {
-  modelUsage?: Record<string, ModelUsage>;
-  dailyActivity?: DailyActivity[];
-  dailyModelTokens?: DailyModelTokens[];
-  hourCounts?: Record<string, number>;
-  totalSessions?: number;
-  totalMessages?: number;
-  longestSession?: { duration: number };
-  firstSessionDate?: string;
-  usageSummary?: UsageSummary;
-}
-
-type TimeRange = 'day' | 'week' | 'month';
-
-// ─── Aggregation utilities ───
-
-/** Aggregate by week, returns { label: 'MM-DD', ... } */
-function aggregateByWeek(dailyActivity: DailyActivity[], dailyModelTokens: DailyModelTokens[]) {
-  const weekMap = new Map<string, { label: string; messages: number; sessions: number; tools: number; tokensByModel: Record<string, number> }>();
-
-  for (const d of dailyActivity) {
-    const dt = new Date(d.date);
-    const weekStart = new Date(dt);
-    weekStart.setDate(dt.getDate() - dt.getDay()); // Sunday start
-    const key = weekStart.toISOString().slice(0, 10);
-    const label = key.slice(5);
-    if (!weekMap.has(key)) weekMap.set(key, { label, messages: 0, sessions: 0, tools: 0, tokensByModel: {} });
-    const w = weekMap.get(key)!;
-    w.messages += d.messageCount;
-    w.sessions += d.sessionCount;
-    w.tools += d.toolCallCount;
-  }
-
-  for (const d of dailyModelTokens) {
-    const dt = new Date(d.date);
-    const weekStart = new Date(dt);
-    weekStart.setDate(dt.getDate() - dt.getDay());
-    const key = weekStart.toISOString().slice(0, 10);
-    if (!weekMap.has(key)) weekMap.set(key, { label: key.slice(5), messages: 0, sessions: 0, tools: 0, tokensByModel: {} });
-    const w = weekMap.get(key)!;
-    for (const [model, tokens] of Object.entries(d.tokensByModel)) {
-      w.tokensByModel[model] = (w.tokensByModel[model] || 0) + tokens;
-    }
-  }
-
-  return Array.from(weekMap.values()).sort((a, b) => a.label.localeCompare(b.label));
-}
-
-function aggregateByMonth(dailyActivity: DailyActivity[], dailyModelTokens: DailyModelTokens[]) {
-  const monthMap = new Map<string, { label: string; messages: number; sessions: number; tools: number; tokensByModel: Record<string, number> }>();
-
-  for (const d of dailyActivity) {
-    const key = d.date.slice(0, 7); // YYYY-MM
-    const label = key;
-    if (!monthMap.has(key)) monthMap.set(key, { label, messages: 0, sessions: 0, tools: 0, tokensByModel: {} });
-    const m = monthMap.get(key)!;
-    m.messages += d.messageCount;
-    m.sessions += d.sessionCount;
-    m.tools += d.toolCallCount;
-  }
-
-  for (const d of dailyModelTokens) {
-    const key = d.date.slice(0, 7);
-    if (!monthMap.has(key)) monthMap.set(key, { label: key, messages: 0, sessions: 0, tools: 0, tokensByModel: {} });
-    const m = monthMap.get(key)!;
-    for (const [model, tokens] of Object.entries(d.tokensByModel)) {
-      m.tokensByModel[model] = (m.tokensByModel[model] || 0) + tokens;
-    }
-  }
-
-  return Array.from(monthMap.values()).sort((a, b) => a.label.localeCompare(b.label));
-}
-
-// ─── Canvas bar chart ───
+// ─── Charts ───
 
 interface BarChartData {
   labels: string[];
   datasets: { label: string; data: number[]; color: string }[];
 }
 
-function BarChart({ data, height = 200, formatValue = fmtTokens }: { data: BarChartData; height?: number; formatValue?: (n: number) => string }) {
+function BarChart({ data, height = 200, formatValue = fmtTokens, integer = false }: { data: BarChartData; height?: number; formatValue?: (n: number) => string; integer?: boolean }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const [tooltip, setTooltip] = useState<{ x: number; y: number; content: string } | null>(null);
@@ -228,8 +66,9 @@ function BarChart({ data, height = 200, formatValue = fmtTokens }: { data: BarCh
     const maxVal = Math.max(1, ...groupTotals);
 
     // Y-axis ticks
-    const niceMax = getNiceMax(maxVal);
     const tickCount = 4;
+    // A count (turns) gets whole-number ticks: 10 / 4 would label 2.5 as "3".
+    const niceMax = integer ? Math.max(tickCount, Math.ceil(getNiceMax(maxVal) / tickCount) * tickCount) : getNiceMax(maxVal);
     ctx.fillStyle = getComputedStyle(canvas).getPropertyValue('color') || '#888';
     ctx.font = '10px ui-monospace, monospace';
     ctx.textAlign = 'right';
@@ -283,7 +122,7 @@ function BarChart({ data, height = 200, formatValue = fmtTokens }: { data: BarCh
     });
 
     barsRef.current = bars;
-  }, [data, height, formatValue]);
+  }, [data, height, formatValue, integer]);
 
   useEffect(() => {
     draw();
@@ -301,7 +140,7 @@ function BarChart({ data, height = 200, formatValue = fmtTokens }: { data: BarCh
     // Find bar under mouse
     const hit = barsRef.current.find(b => mx >= b.x && mx <= b.x + b.w && my >= b.y && my <= b.y + b.h);
     if (hit) {
-      setTooltip({ x: e.clientX - rect.left, y: hit.y - 4, content: `${hit.dataset}: ${formatValue(hit.value)}` });
+      setTooltip({ x: e.clientX - rect.left, y: hit.y - 4, content: `${hit.label} · ${hit.dataset}: ${formatValue(hit.value)}` });
     } else {
       setTooltip(null);
     }
@@ -394,167 +233,61 @@ function HourHeatmap({ hourCounts }: { hourCounts: Record<string, number> }) {
 
 // ─── Main component ───
 
+/**
+ * The usage page (2026-12-18 rewrite, see server/api/nabyStats.ts). Every
+ * dollar is the server's API-price figure; a Claude sign-in turn is shown as
+ * what it would cost on the API, and the card says how much was actually
+ * charged. Bars run on a continuous time axis.
+ */
 export function TokenStatsModal({ isOpen, onClose }: TokenStatsModalProps) {
   const { t } = useTranslation();
-  const [stats, setStats] = useState<StatsData | null>(null);
+  const [stats, setStats] = useState<UsageStats | null>(null);
   const [loading, setLoading] = useState(true);
   const [timeRange, setTimeRange] = useState<TimeRange>('day');
-  const [tokenChartMode, setTokenChartMode] = useState<'tokens' | 'cost'>('tokens');
+  const [modelChartMode, setModelChartMode] = useState<'cost' | 'tokens'>('cost');
 
   useEffect(() => {
     if (!isOpen) return;
     queueMicrotask(() => setLoading(true));
     BrowserRuntime.runPromiseExit(loadNabyStats()).then((exit) => {
       if (exit._tag === 'Success') {
-        const data = exit.value as { error?: unknown } & Record<string, unknown>;
-        if (!data.error) queueMicrotask(() => setStats(data as unknown as StatsData));
+        const data = exit.value as { error?: unknown; totals?: unknown };
+        // An old server answers in the previous shape; show nothing rather than garbage.
+        if (!data.error && data.totals) queueMicrotask(() => setStats(data as unknown as UsageStats));
       }
       queueMicrotask(() => setLoading(false));
     });
   }, [isOpen]);
 
-  // Model cost breakdown table
-  const modelRows = useMemo(() => {
-    if (!stats?.modelUsage) return [];
-    return Object.entries(stats.modelUsage)
-      .filter(([id]) => !id.startsWith('<'))  // skip <synthetic> etc.
-      .map(([id, usage]) => ({
-        id,
-        label: getLabel(id),
-        color: getColor(id),
-        usage,
-        // AUTHORITATIVE cost from the server (runtime price table / engine-
-        // reported cost, metered-vs-subscription aware) — not re-derived here.
-        cost: usage.costUSD ?? 0,
-        totalTokens: usage.inputTokens + usage.outputTokens + usage.cacheReadInputTokens + usage.cacheCreationInputTokens,
-      }))
-      .sort((a, b) => b.cost - a.cost);
-  }, [stats]);
+  const models = stats?.models ?? [];
+  const colors = useMemo(() => modelColors(models.map((m) => m.id)), [models]);
+  const totalCost = stats?.totals.equivalentUsd ?? 0;
 
-  const totalCost = useMemo(() => modelRows.reduce((s, r) => s + r.cost, 0), [modelRows]);
+  const series = useMemo(() => buckets(stats?.days ?? [], timeRange, new Date()), [stats, timeRange]);
 
-  // All encountered model IDs (sorted by cost)
-  const allModelIds = useMemo(() => modelRows.map(r => r.id), [modelRows]);
+  const activityChart = useMemo(
+    () => ({
+      labels: series.map((b) => b.label),
+      datasets: [{ label: t('tokenStats.messages'), data: series.map((b) => b.turns), color: '#3b82f6' }],
+    }),
+    [series, t],
+  );
 
-  // Average $/token per model (based on total usage ratio)
-  const costPerToken = useMemo(() => {
-    const map: Record<string, number> = {};
-    for (const r of modelRows) {
-      map[r.id] = r.totalTokens > 0 ? r.cost / r.totalTokens : 0;
-    }
-    return map;
-  }, [modelRows]);
-
-  // Activity trend and token trend (aggregated by timeRange)
-  const { activityChart, tokenChart, costChart } = useMemo(() => {
-    const daily = stats?.dailyActivity || [];
-    const dailyTokens = stats?.dailyModelTokens || [];
-
-    if (timeRange === 'day') {
-      // Day view — last 60 days
-      const slicedActivity = daily.slice(-60);
-      const slicedTokens = dailyTokens.slice(-60);
-      const labels = slicedActivity.map(d => d.date.slice(5)); // MM-DD
-
-      const activityChart: BarChartData = {
-        labels,
-        datasets: [
-          { label: t('tokenStats.messages'), data: slicedActivity.map(d => d.messageCount), color: '#3b82f6' },
-          { label: t('tokenStats.toolCalls'), data: slicedActivity.map(d => d.toolCallCount), color: '#22c55e' },
-        ],
-      };
-
-      // Token chart: stacked by model
-      const tokenLabels = slicedTokens.map(d => d.date.slice(5));
-      const tokenChart: BarChartData = {
-        labels: tokenLabels,
-        datasets: allModelIds.map(id => ({
-          label: getLabel(id),
-          data: slicedTokens.map(d => d.tokensByModel[id] || 0),
-          color: getColor(id),
-        })),
-      };
-
-      // Cost chart: tokens * avg $/token per model
-      const costChart: BarChartData = {
-        labels: tokenLabels,
-        datasets: allModelIds.map(id => ({
-          label: getLabel(id),
-          data: slicedTokens.map(d => (d.tokensByModel[id] || 0) * (costPerToken[id] || 0)),
-          color: getColor(id),
-        })),
-      };
-
-      return { activityChart, tokenChart, costChart };
-    }
-
-    if (timeRange === 'week') {
-      const weeks = aggregateByWeek(daily, dailyTokens);
-      const labels = weeks.map(w => w.label);
-
-      const activityChart: BarChartData = {
-        labels,
-        datasets: [
-          { label: t('tokenStats.messages'), data: weeks.map(w => w.messages), color: '#3b82f6' },
-          { label: t('tokenStats.toolCalls'), data: weeks.map(w => w.tools), color: '#22c55e' },
-        ],
-      };
-
-      const tokenChart: BarChartData = {
-        labels,
-        datasets: allModelIds.map(id => ({
-          label: getLabel(id),
-          data: weeks.map(w => w.tokensByModel[id] || 0),
-          color: getColor(id),
-        })),
-      };
-
-      const costChart: BarChartData = {
-        labels,
-        datasets: allModelIds.map(id => ({
-          label: getLabel(id),
-          data: weeks.map(w => (w.tokensByModel[id] || 0) * (costPerToken[id] || 0)),
-          color: getColor(id),
-        })),
-      };
-
-      return { activityChart, tokenChart, costChart };
-    }
-
-    // month
-    const months = aggregateByMonth(daily, dailyTokens);
-    const labels = months.map(m => m.label);
-
-    const activityChart: BarChartData = {
-      labels,
-      datasets: [
-        { label: t('tokenStats.messages'), data: months.map(m => m.messages), color: '#3b82f6' },
-        { label: t('tokenStats.toolCalls'), data: months.map(m => m.tools), color: '#22c55e' },
-      ],
-    };
-
-    const tokenChart: BarChartData = {
-      labels,
-      datasets: allModelIds.map(id => ({
-        label: getLabel(id),
-        data: months.map(m => m.tokensByModel[id] || 0),
-        color: getColor(id),
+  const modelChart = useMemo(
+    () => ({
+      labels: series.map((b) => b.label),
+      datasets: models.map((m) => ({
+        label: modelLabel(m.id),
+        data: series.map((b) => {
+          const v = b.models[m.id];
+          return v ? (modelChartMode === 'cost' ? v.costUsd : v.tokens) : 0;
+        }),
+        color: colors[m.id] ?? '#94a3b8',
       })),
-    };
+    }),
+    [series, models, colors, modelChartMode],
+  );
 
-    const costChart: BarChartData = {
-      labels,
-      datasets: allModelIds.map(id => ({
-        label: getLabel(id),
-        data: months.map(m => (m.tokensByModel[id] || 0) * (costPerToken[id] || 0)),
-        color: getColor(id),
-      })),
-    };
-
-    return { activityChart, tokenChart, costChart };
-  }, [stats, timeRange, allModelIds, costPerToken, t]);
-
-  // ESC to close (blurs the trigger so it doesn't keep a stuck focus ring)
   useEscToClose(onClose, isOpen);
 
   if (!isOpen) return null;
@@ -564,180 +297,152 @@ export function TokenStatsModal({ isOpen, onClose }: TokenStatsModalProps) {
     { key: 'week', label: t('tokenStats.week') },
     { key: 'month', label: t('tokenStats.month') },
   ];
+  const totals = stats?.totals;
+  const floor = totals && totals.unpricedTurns > 0 ? '+' : '';
+  const sumOf = (f: (m: (typeof models)[number]) => number) => models.reduce((s, m) => s + f(m), 0);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center">
       <div className="absolute inset-0 bg-black/50" onClick={onClose} />
-      <div className="relative bg-card rounded-xl shadow-xl w-full max-w-4xl mx-4 max-h-[90vh] flex flex-col overflow-hidden">
+      <div className="relative bg-card rounded-xl shadow-xl w-full max-w-4xl mx-4 max-h-[90vh] flex flex-col overflow-hidden" data-testid="usage-stats">
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-3 border-b border-border flex-shrink-0">
           <div className="flex items-center gap-3">
             <h2 className="text-sm font-medium text-foreground">{t('tokenStats.title')}</h2>
-            {/* Time range toggle */}
-            <div className="flex bg-muted rounded-md p-0.5">
-              {rangeButtons.map(b => (
-                <button
-                  key={b.key}
-                  className={`px-2.5 py-0.5 text-[0.786rem] rounded transition-colors ${
-                    timeRange === b.key
-                      ? 'bg-background text-foreground shadow-sm'
-                      : 'text-muted-foreground hover:text-foreground'
-                  }`}
-                  onClick={() => setTimeRange(b.key)}
-                >
-                  {b.label}
-                </button>
-              ))}
-            </div>
+            <Segmented
+              value={timeRange}
+              options={rangeButtons.map((b) => ({ value: b.key, label: b.label }))}
+              onChange={setTimeRange}
+            />
           </div>
-          <button onClick={onClose} className="p-1 text-muted-foreground hover:text-foreground hover:bg-accent rounded transition-colors">
+          <button onClick={onClose} className="p-1 text-muted-foreground hover:text-foreground hover:bg-accent rounded transition-colors" aria-label={t('common.close')}>
             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
             </svg>
           </button>
         </div>
 
-        {/* Content */}
         <div className="flex-1 overflow-y-auto px-6 py-5 space-y-6">
           {loading ? (
             <div className="text-center text-muted-foreground py-12">{t('common.loading')}</div>
-          ) : !stats ? (
+          ) : !stats || !totals || totals.turns === 0 ? (
             <div className="text-center text-muted-foreground py-12">{t('tokenStats.notFound')}</div>
           ) : (
             <>
-              {/* A: Overview cards */}
-              <div className="grid grid-cols-5 gap-3">
-                <StatCard label={t('tokenStats.totalSessions')} value={String(stats.totalSessions ?? 0)} />
-                <StatCard label={t('tokenStats.totalMessages')} value={fmtTokens(stats.totalMessages ?? 0)} />
-                <StatCard
-                  label={t('tokenStats.estimatedCost')}
-                  value={`${fmtCost(totalCost)}${stats.usageSummary && stats.usageSummary.billedComplete === false ? '+' : ''}`}
-                  title={stats.usageSummary?.detail}
-                  highlight
-                />
-                <StatCard
-                  label={t('tokenStats.longestSession')}
-                  value={stats.longestSession ? formatDuration(stats.longestSession.duration) : '-'}
-                />
-                <StatCard
-                  label={t('tokenStats.firstUse')}
-                  value={stats.firstSessionDate ? stats.firstSessionDate.slice(0, 10) : '-'}
-                />
+              {/* Overview */}
+              <div>
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+                  <StatCard label={t('tokenStats.totalSessions')} value={fmtCount(totals.sessions)} />
+                  <StatCard label={t('tokenStats.totalMessages')} value={fmtCount(totals.turns)} />
+                  <StatCard
+                    label={t('tokenStats.apiEquivalent')}
+                    value={`${fmtUsd(totals.equivalentUsd)}${floor}`}
+                    sub={
+                      totals.meteredUsd > 0
+                        ? t('tokenStats.actuallyCharged', { amount: fmtUsd(totals.meteredUsd) })
+                        : t('tokenStats.nothingCharged')
+                    }
+                    highlight
+                  />
+                  <StatCard label={t('tokenStats.last30Days')} value={`${fmtUsd(totals.last30Usd)}${floor}`} sub={t('tokenStats.apiEquivalentShort')} />
+                  <StatCard
+                    label={t('tokenStats.recordedSince')}
+                    value={totals.firstAt ? new Date(totals.firstAt).toLocaleDateString() : '-'}
+                  />
+                </div>
+                <p className="mt-2 text-[0.714rem] text-muted-foreground" data-testid="usage-stats-note">
+                  {t('tokenStats.costNote', { asOf: stats.pricesAsOf })}
+                  {totals.unpricedTurns > 0 ? ` ${t('tokenStats.unpricedNote', { count: totals.unpricedTurns })}` : ''}
+                </p>
               </div>
 
-              {/* B: Activity trend chart */}
+              {/* Activity */}
               <div>
                 <div className="flex items-center justify-between mb-2">
                   <h3 className="text-xs font-medium text-muted-foreground">{t('tokenStats.activityTrend')}</h3>
-                  <div className="flex items-center gap-3 text-[0.714rem]">
-                    <span className="flex items-center gap-1">
-                      <span className="inline-block w-2.5 h-2.5 rounded-sm" style={{ backgroundColor: '#3b82f6' }} />
-                      {t('tokenStats.messages')}
-                    </span>
-                    <span className="flex items-center gap-1">
-                      <span className="inline-block w-2.5 h-2.5 rounded-sm" style={{ backgroundColor: '#22c55e' }} />
-                      {t('tokenStats.toolCalls')}
-                    </span>
-                  </div>
+                  <Legend items={[{ label: t('tokenStats.messages'), color: '#3b82f6' }]} />
                 </div>
                 <div className="border border-border rounded-lg p-3 bg-muted/20">
-                  <BarChart data={activityChart} height={180} />
+                  <BarChart data={activityChart} height={160} formatValue={fmtCount} integer />
                 </div>
               </div>
 
-              {/* C: Token usage / cost chart (stacked by model) */}
+              {/* By model */}
               <div>
-                <div className="flex items-center justify-between mb-2">
-                  <div className="flex items-center gap-2">
-                    <h3 className="text-xs font-medium text-muted-foreground">{t('tokenStats.byModel')}</h3>
-                    <div className="flex bg-muted rounded-md p-0.5">
-                      <button
-                        className={`px-2.5 py-0.5 text-[0.786rem] rounded transition-colors ${
-                          tokenChartMode === 'tokens'
-                            ? 'bg-background text-foreground shadow-sm'
-                            : 'text-muted-foreground hover:text-foreground'
-                        }`}
-                        onClick={() => setTokenChartMode('tokens')}
-                      >{t('tokenStats.tokenUsage')}</button>
-                      <button
-                        className={`px-2.5 py-0.5 text-[0.786rem] rounded transition-colors ${
-                          tokenChartMode === 'cost'
-                            ? 'bg-background text-foreground shadow-sm'
-                            : 'text-muted-foreground hover:text-foreground'
-                        }`}
-                        onClick={() => setTokenChartMode('cost')}
-                      >{t('tokenStats.equivalentCost')}</button>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-3 text-[0.714rem] flex-wrap">
-                    {modelRows.map(r => (
-                      <span key={r.id} className="flex items-center gap-1">
-                        <span className="inline-block w-2.5 h-2.5 rounded-sm" style={{ backgroundColor: r.color }} />
-                        {r.label}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-                <div className="border border-border rounded-lg p-3 bg-muted/20">
-                  <BarChart
-                    data={tokenChartMode === 'tokens' ? tokenChart : costChart}
-                    height={180}
-                    formatValue={tokenChartMode === 'tokens' ? fmtTokens : fmtCost}
+                <div className="flex items-center gap-2 mb-2">
+                  <h3 className="text-xs font-medium text-muted-foreground whitespace-nowrap">{t('tokenStats.byModel')}</h3>
+                  <Segmented
+                    value={modelChartMode}
+                    options={[
+                      { value: 'cost', label: t('tokenStats.apiEquivalentShort') },
+                      { value: 'tokens', label: t('tokenStats.tokenUsage') },
+                    ]}
+                    onChange={setModelChartMode}
                   />
                 </div>
+                <Legend items={models.map((m) => ({ label: modelLabel(m.id), color: colors[m.id] ?? '#94a3b8' }))} wrap />
+                <div className="mt-2 border border-border rounded-lg p-3 bg-muted/20">
+                  <BarChart data={modelChart} height={180} formatValue={modelChartMode === 'cost' ? fmtUsd : fmtTokens} />
+                </div>
               </div>
 
-              {/* D: Model cost breakdown table */}
+              {/* Model table */}
               <div>
                 <h3 className="text-xs font-medium text-muted-foreground mb-2">{t('tokenStats.modelCostDetail')}</h3>
-                <div className="border border-border rounded-lg overflow-hidden">
-                  <table className="w-full text-xs">
+                <div className="border border-border rounded-lg overflow-x-auto">
+                  <table className="w-full text-xs tabular-nums" data-testid="usage-stats-table">
                     <thead>
                       <tr className="bg-muted/50 text-muted-foreground">
                         <th className="text-left px-3 py-2 font-medium">{t('tokenStats.model')}</th>
-                        <th className="text-right px-3 py-2 font-medium">Input</th>
-                        <th className="text-right px-3 py-2 font-medium">Output</th>
-                        <th className="text-right px-3 py-2 font-medium">Cache Read</th>
-                        <th className="text-right px-3 py-2 font-medium">Cache Write</th>
+                        <th className="text-right px-3 py-2 font-medium">{t('tokenStats.messages')}</th>
+                        <th className="text-right px-3 py-2 font-medium">{t('tokenStats.input')}</th>
+                        <th className="text-right px-3 py-2 font-medium">{t('tokenStats.cacheRead')}</th>
+                        <th className="text-right px-3 py-2 font-medium">{t('tokenStats.output')}</th>
                         <th className="text-right px-3 py-2 font-medium">{t('tokenStats.share')}</th>
-                        <th className="text-right px-3 py-2 font-medium">{t('tokenStats.equivalentCost')}</th>
+                        <th className="text-right px-3 py-2 font-medium">{t('tokenStats.apiEquivalentShort')}</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {modelRows.map(row => (
-                        <tr key={row.id} className="border-t border-border">
-                          <td className="px-3 py-2 font-mono text-foreground">
-                            <span className="inline-flex items-center gap-1.5">
-                              <span className="w-2 h-2 rounded-full" style={{ backgroundColor: row.color }} />
-                              {row.label}
+                      {models.map((m) => (
+                        <tr key={m.id} className="border-t border-border">
+                          <td className="px-3 py-2 text-foreground">
+                            <span className="inline-flex items-center gap-1.5 whitespace-nowrap" title={m.id}>
+                              <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ backgroundColor: colors[m.id] ?? '#94a3b8' }} />
+                              {modelLabel(m.id)}
                             </span>
                           </td>
-                          <td className="px-3 py-2 text-right text-muted-foreground">{fmtTokens(row.usage.inputTokens)}</td>
-                          <td className="px-3 py-2 text-right text-muted-foreground">{fmtTokens(row.usage.outputTokens)}</td>
-                          <td className="px-3 py-2 text-right text-muted-foreground">{fmtTokens(row.usage.cacheReadInputTokens)}</td>
-                          <td className="px-3 py-2 text-right text-muted-foreground">{fmtTokens(row.usage.cacheCreationInputTokens)}</td>
+                          <td className="px-3 py-2 text-right text-muted-foreground">{fmtCount(m.turns)}</td>
+                          <td className="px-3 py-2 text-right text-muted-foreground">{fmtTokens(m.freshInputTokens)}</td>
+                          <td className="px-3 py-2 text-right text-muted-foreground">{fmtTokens(m.cachedInputTokens)}</td>
+                          <td className="px-3 py-2 text-right text-muted-foreground">{fmtTokens(m.outputTokens)}</td>
                           <td className="px-3 py-2 text-right text-muted-foreground">
-                            {totalCost > 0 ? `${((row.cost / totalCost) * 100).toFixed(1)}%` : '-'}
+                            {m.costUsd !== null && totalCost > 0 ? `${((m.costUsd / totalCost) * 100).toFixed(1)}%` : '-'}
                           </td>
-                          <td className="px-3 py-2 text-right font-medium text-foreground">{fmtCost(row.cost)}</td>
+                          <td className="px-3 py-2 text-right font-medium text-foreground whitespace-nowrap">
+                            {m.costUsd === null ? (
+                              <span className="font-normal text-muted-foreground">{t('tokenStats.noPrice')}</span>
+                            ) : (
+                              fmtUsd(m.costUsd)
+                            )}
+                          </td>
                         </tr>
                       ))}
                       <tr className="border-t-2 border-border bg-muted/30">
                         <td className="px-3 py-2 font-medium text-foreground">{t('tokenStats.total')}</td>
-                        <td className="px-3 py-2 text-right text-muted-foreground">{fmtTokens(modelRows.reduce((s, r) => s + r.usage.inputTokens, 0))}</td>
-                        <td className="px-3 py-2 text-right text-muted-foreground">{fmtTokens(modelRows.reduce((s, r) => s + r.usage.outputTokens, 0))}</td>
-                        <td className="px-3 py-2 text-right text-muted-foreground">{fmtTokens(modelRows.reduce((s, r) => s + r.usage.cacheReadInputTokens, 0))}</td>
-                        <td className="px-3 py-2 text-right text-muted-foreground">{fmtTokens(modelRows.reduce((s, r) => s + r.usage.cacheCreationInputTokens, 0))}</td>
+                        <td className="px-3 py-2 text-right text-muted-foreground">{fmtCount(totals.turns)}</td>
+                        <td className="px-3 py-2 text-right text-muted-foreground">{fmtTokens(sumOf((m) => m.freshInputTokens))}</td>
+                        <td className="px-3 py-2 text-right text-muted-foreground">{fmtTokens(sumOf((m) => m.cachedInputTokens))}</td>
+                        <td className="px-3 py-2 text-right text-muted-foreground">{fmtTokens(sumOf((m) => m.outputTokens))}</td>
                         <td className="px-3 py-2 text-right text-muted-foreground">100%</td>
-                        <td className="px-3 py-2 text-right font-bold text-foreground">{fmtCost(totalCost)}</td>
+                        <td className="px-3 py-2 text-right font-bold text-foreground">{`${fmtUsd(totalCost)}${floor}`}</td>
                       </tr>
                     </tbody>
                   </table>
                 </div>
+                <p className="mt-1.5 text-[0.714rem] text-muted-foreground">{t('tokenStats.inputNote')}</p>
               </div>
 
-              {/* E: Active hour heatmap bar */}
-              {stats.hourCounts && Object.keys(stats.hourCounts).length > 0 && (
+              {Object.keys(stats.hourCounts).length > 0 && (
                 <div className="border border-border rounded-lg p-3 bg-muted/20">
                   <HourHeatmap hourCounts={stats.hourCounts} />
                 </div>
@@ -750,18 +455,54 @@ export function TokenStatsModal({ isOpen, onClose }: TokenStatsModalProps) {
   );
 }
 
-function StatCard({ label, value, highlight, title }: { label: string; value: string; highlight?: boolean; title?: string }) {
+/** A small segmented switch. Labels never wrap: a narrow row scrolls rather than stacking letters. */
+function Segmented<V extends string>({
+  value,
+  options,
+  onChange,
+}: {
+  value: V;
+  options: { value: V; label: string }[];
+  onChange: (v: V) => void;
+}) {
   return (
-    <div className={`bg-muted/30 rounded-lg px-3 py-2.5${title ? ' cursor-help' : ''}`} title={title}>
-      <div className="text-[0.714rem] text-muted-foreground">{label}</div>
-      <div className={`text-sm font-semibold mt-0.5 ${highlight ? 'text-brand' : 'text-foreground'}`}>{value}</div>
+    <div className="inline-flex flex-shrink-0 bg-muted rounded-md p-0.5" role="tablist">
+      {options.map((o) => (
+        <button
+          key={o.value}
+          role="tab"
+          aria-selected={value === o.value}
+          className={`px-2.5 py-0.5 text-[0.786rem] rounded whitespace-nowrap transition-colors ${
+            value === o.value ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
+          }`}
+          onClick={() => onChange(o.value)}
+        >
+          {o.label}
+        </button>
+      ))}
     </div>
   );
 }
 
-function formatDuration(ms: number): string {
-  const hours = Math.floor(ms / 3_600_000);
-  const minutes = Math.floor((ms % 3_600_000) / 60_000);
-  if (hours > 0) return `${hours}h ${minutes}m`;
-  return `${minutes}m`;
+function Legend({ items, wrap }: { items: { label: string; color: string }[]; wrap?: boolean }) {
+  return (
+    <div className={`flex items-center gap-x-3 gap-y-1 text-[0.714rem] text-muted-foreground ${wrap ? 'flex-wrap' : ''}`}>
+      {items.map((i) => (
+        <span key={i.label} className="flex items-center gap-1 whitespace-nowrap">
+          <span className="inline-block w-2.5 h-2.5 rounded-sm" style={{ backgroundColor: i.color }} />
+          {i.label}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+function StatCard({ label, value, sub, highlight }: { label: string; value: string; sub?: string; highlight?: boolean }) {
+  return (
+    <div className="bg-muted/30 rounded-lg px-3 py-2.5 min-w-0">
+      <div className="text-[0.714rem] text-muted-foreground truncate">{label}</div>
+      <div className={`text-sm font-semibold mt-0.5 tabular-nums ${highlight ? 'text-brand' : 'text-foreground'}`}>{value}</div>
+      {sub ? <div className="text-[0.643rem] text-muted-foreground mt-0.5 truncate" title={sub}>{sub}</div> : null}
+    </div>
+  );
 }

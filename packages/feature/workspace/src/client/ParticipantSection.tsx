@@ -59,7 +59,7 @@ type Reply = {
   error?: string;
   participants?: unknown;
   recommendations?: unknown;
-  participantSettings?: Partial<Limits> & { recommendationsEnabled?: boolean; quickWrapup?: boolean; pinned?: unknown };
+  participantSettings?: Partial<Limits> & { recommendationsEnabled?: boolean; quickWrapup?: boolean; reviewGate?: boolean; pinned?: unknown };
 };
 
 async function nabyPost(body: Record<string, unknown>): Promise<Reply> {
@@ -252,6 +252,9 @@ export interface ParticipantSectionViewProps {
   /** `participants.quickWrapup` — one fixed closing line instead of a model turn. */
   quickWrapup?: boolean;
   onToggleQuickWrapup?: () => void;
+  /** `participants.reviewGate` — check an answer against the request (§8.17). */
+  reviewGate?: boolean;
+  onToggleReviewGate?: () => void;
   loading: boolean;
   busy: boolean;
   confirmingId: string | null;
@@ -276,6 +279,8 @@ export const ParticipantSectionView = memo(function ParticipantSectionView({
   onToggleRecommendations,
   quickWrapup = true,
   onToggleQuickWrapup,
+  reviewGate = true,
+  onToggleReviewGate,
   loading,
   busy,
   confirmingId,
@@ -355,6 +360,27 @@ export const ParticipantSectionView = memo(function ParticipantSectionView({
               </span>
             </span>
           </label>
+          <label className="mt-2 flex cursor-pointer items-start gap-2" data-testid="participant-review-gate-toggle">
+            <input
+              type="checkbox"
+              className="mt-0.5"
+              checked={reviewGate}
+              disabled={busy || !onToggleReviewGate}
+              onChange={() => onToggleReviewGate?.()}
+              aria-label={t('participants.reviewGate.toggle', { defaultValue: 'Check participant answers against the request' })}
+            />
+            <span className="min-w-0">
+              <span className="block text-xs font-semibold text-foreground">
+                {t('participants.reviewGate.toggle', { defaultValue: 'Check participant answers against the request' })}
+              </span>
+              <span className="block text-[0.714rem] text-muted-foreground">
+                {t('participants.reviewGate.toggleHint', {
+                  defaultValue:
+                    'Before a round ends on a participant’s answer, naby checks it against a checklist made from your request, on a small model. If something is missing, naby sends it back with what to add, up to twice.',
+                })}
+              </span>
+            </span>
+          </label>
         </div>
         <div className="flex gap-1.5">
           <button
@@ -421,6 +447,7 @@ export function ParticipantSection({ isOpen, cwd }: { isOpen: boolean; cwd?: str
   const [recommendation, setRecommendation] = useState<RecommendationInfo | null>(null);
   const [recommendationsEnabled, setRecommendationsEnabled] = useState(true);
   const [quickWrapup, setQuickWrapup] = useState(true);
+  const [reviewGate, setReviewGate] = useState(true);
   const [pinned, setPinned] = useState<string[]>([]);
   const [importing, setImporting] = useState(false);
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
@@ -440,6 +467,7 @@ export function ParticipantSection({ isOpen, cwd }: { isOpen: boolean; cwd?: str
       }));
       if (typeof s.recommendationsEnabled === 'boolean') setRecommendationsEnabled(s.recommendationsEnabled);
       if (typeof s.quickWrapup === 'boolean') setQuickWrapup(s.quickWrapup);
+      if (typeof s.reviewGate === 'boolean') setReviewGate(s.reviewGate);
       setPinned(pinnedFrom(s.pinned));
     }
     setLoading(false);
@@ -509,6 +537,18 @@ export function ParticipantSection({ isOpen, cwd }: { isOpen: boolean; cwd?: str
     }
     if (typeof res.participantSettings?.quickWrapup === 'boolean') setQuickWrapup(res.participantSettings.quickWrapup);
   }, [quickWrapup, t]);
+
+  const onToggleReviewGate = useCallback(async () => {
+    const next = !reviewGate;
+    setReviewGate(next);
+    const res = await nabyPost({ action: 'participants.set', reviewGate: next });
+    if (!res.ok) {
+      setReviewGate(!next);
+      toast(t('participants.settings.actionFailed', { defaultValue: 'Could not do that: {{error}}', error: res.error ?? '' }), 'error');
+      return;
+    }
+    if (typeof res.participantSettings?.reviewGate === 'boolean') setReviewGate(res.participantSettings.reviewGate);
+  }, [reviewGate, t]);
 
   const onTogglePin = useCallback(
     async (id: string) => {
@@ -684,6 +724,8 @@ export function ParticipantSection({ isOpen, cwd }: { isOpen: boolean; cwd?: str
       recommendationsEnabled={recommendationsEnabled}
       quickWrapup={quickWrapup}
       onToggleQuickWrapup={() => void onToggleQuickWrapup()}
+      reviewGate={reviewGate}
+      onToggleReviewGate={() => void onToggleReviewGate()}
       onToggleRecommendations={() => void onToggleRecommendations()}
       loading={loading}
       busy={busy}

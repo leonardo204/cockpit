@@ -251,9 +251,9 @@ describe("Settings: naby's participant suggestions switch", () => {
   });
 
   it('off reads off', () => {
-    // Only the suggestions switch: the quick wrap-up switch beside it is off too
-    // here, so no checkbox in the section reads checked.
-    const html = view({ recommendationsEnabled: false, quickWrapup: false });
+    // Only the suggestions switch: the quick wrap-up and review switches beside
+    // it are off too here, so no checkbox in the section reads checked.
+    const html = view({ recommendationsEnabled: false, quickWrapup: false, reviewGate: false });
     expect(html).not.toMatch(/<input type="checkbox"[^>]*checked=""/);
   });
 

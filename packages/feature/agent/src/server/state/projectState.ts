@@ -289,13 +289,13 @@ export function applyProjectStateRequest(
 }
 
 /**
- * ON A DEVICE REGISTERED FOR SYNC, CLOSING A TAB KEEPS THE CONVERSATION
+ * ON A DEVICE REGISTERED FOR SYNC, A CONTEXT CLEAR KEEPS THE CONVERSATION
  * (plan-naby 2.4; skill-hub-sync §5.4). Only an explicit delete — the session
- * list's ×, the popup's discard — removes one, and that removal reaches the
- * other devices. A tab close (or a context clear) used to delete; on a synced
- * device that would delete the conversation everywhere. The rule is applied
- * here, on the server, so a screen still running older code cannot delete by
- * closing a tab.
+ * list's ×, the popup's discard, and since 2026-12-18 the desktop window's tab
+ * × (useTabState closeTab, a user decision) — removes one, and that removal
+ * reaches the other devices. What still arrives here without `explicitDelete`
+ * is a /clear, or a tab close from a screen running older code; on a synced
+ * device those keep the conversation.
  *
  * A conversation with no messages yet is still removed on close: it was never
  * sent anywhere, and keeping every empty tab would only clutter the lists.

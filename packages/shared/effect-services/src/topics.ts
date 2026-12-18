@@ -102,6 +102,9 @@ export const Topics = {
   OpenProject: defineTopic<OpenProjectPayload>("open-project"),
   SessionComplete: defineTopic<SessionCompletePayload>("session-complete"),
   OpenTokenStats: defineTopic<Record<string, never>>("open-token-stats"),
+  // The harness map (specs/harness-map.md), a parent-window modal opened from
+  // the top bar inside the project iframe. legacyType → "OPEN_HARNESS_MAP".
+  OpenHarnessMap: defineTopic<Record<string, never>>("open-harness-map"),
   // "Open the app Settings modal." The modal is a PARENT-window view (Workspace),
   // but the engine switcher / chat header that ask for it live inside the
   // per-project iframe, so the request crosses the frame boundary like the other

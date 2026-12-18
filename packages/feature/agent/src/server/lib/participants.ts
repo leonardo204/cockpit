@@ -64,6 +64,10 @@ export const PARTICIPANTS_PINNED_KEY = 'participants.pinned';
  *  the closing turn took ~20 s and mostly repeated what the user had just read).
  *  Off = the old two-or-three-sentence model wrap-up. */
 export const PARTICIPANTS_QUICK_WRAPUP_KEY = 'participants.quickWrapup';
+/** Before a round ends on a participant's answer, check it against the user's
+ *  request on a cheap model and send it back when it falls short
+ *  (multi-agent-chat §8.17, 2026-12-18 user request). Off = no check. */
+export const PARTICIPANTS_REVIEW_GATE_KEY = 'participants.reviewGate';
 
 export const PARTICIPANT_SETTINGS_DEFAULTS = {
   proposalsEnabled: true,
@@ -71,6 +75,7 @@ export const PARTICIPANT_SETTINGS_DEFAULTS = {
   showRouting: false,
   recommendationsEnabled: true,
   quickWrapup: true,
+  reviewGate: true,
   pinned: [] as readonly string[],
 } as const;
 
@@ -87,6 +92,8 @@ export type ParticipantSettings = {
   /** One fixed line instead of a model wrap-up when the round ends on a
    *  participant's answer (PARTICIPANTS_QUICK_WRAPUP_KEY). */
   quickWrapup: boolean;
+  /** Check a participant's answer before the round ends on it (§8.17). */
+  reviewGate: boolean;
   /** Pinned participant ids (§8.16). May name a participant since deleted —
    *  every reader skips ids that are not participants any more. */
   pinned: string[];
@@ -156,6 +163,7 @@ export function readParticipantSettings(store: ParticipantSettingsStore): Partic
         d.recommendationsEnabled,
       ),
       quickWrapup: readBool(store.getSetting(PARTICIPANTS_QUICK_WRAPUP_KEY), d.quickWrapup),
+      reviewGate: readBool(store.getSetting(PARTICIPANTS_REVIEW_GATE_KEY), d.reviewGate),
       pinned: readPinnedParticipants(store),
     };
   } catch {
@@ -182,6 +190,9 @@ export function writeParticipantSettings(
   if (input.quickWrapup !== undefined) {
     store.setSetting(PARTICIPANTS_QUICK_WRAPUP_KEY, input.quickWrapup ? 'true' : 'false');
   }
+  if (input.reviewGate !== undefined) {
+    store.setSetting(PARTICIPANTS_REVIEW_GATE_KEY, input.reviewGate ? 'true' : 'false');
+  }
   const ints: ['maxPerSession', string, number][] = [
     ['maxPerSession', PARTICIPANTS_MAX_PER_SESSION_KEY, d.maxPerSession],
   ];
@@ -199,7 +210,7 @@ export function parseParticipantSettingsInput(
   body: Record<string, unknown>,
 ): { ok: true; input: Partial<Omit<ParticipantSettings, 'pinned'>> } | { ok: false; error: string } {
   const input: Partial<Omit<ParticipantSettings, 'pinned'>> = {};
-  for (const field of ['proposalsEnabled', 'showRouting', 'recommendationsEnabled', 'quickWrapup'] as const) {
+  for (const field of ['proposalsEnabled', 'showRouting', 'recommendationsEnabled', 'quickWrapup', 'reviewGate'] as const) {
     const v = body[field];
     if (v === undefined) continue;
     if (typeof v !== 'boolean') return { ok: false, error: `${field} must be a boolean` };

@@ -63,6 +63,22 @@ function getStatusText(task: ScheduledTask, t: (key: string) => string): string 
   return t('common.running');
 }
 
+/** What specs/scheduled-tasks.md adds to a row: missed-run handling, a late
+ *  last run, the stop condition. Nothing when none applies. */
+function ScheduleExtras({ task }: { task: ScheduledTask }) {
+  const { t } = useTranslation();
+  const bits: string[] = [];
+  if (task.missed === 'skip') bits.push(t('scheduledTasks.skipsMissed'));
+  if (task.lastLateBy && task.lastLateBy > 0) bits.push(t('scheduledTasks.ranLate', { minutes: Math.max(1, Math.round(task.lastLateBy / 60000)) }));
+  if (task.until) bits.push(t('scheduledTasks.until', { text: task.until }));
+  if (bits.length === 0) return null;
+  return (
+    <div className="mt-0.5 text-xs text-muted-foreground truncate" data-testid="scheduled-task-extras" title={bits.join(' · ')}>
+      {bits.join(' · ')}
+    </div>
+  );
+}
+
 export function ScheduledTasksPanel({
   collapsed,
   tasks,
@@ -244,6 +260,7 @@ export function ScheduledTasksPanel({
                             </>
                           )}
                         </div>
+                        <ScheduleExtras task={task} />
                       </div>
                       {/* Action buttons */}
                       <div className="flex-shrink-0 flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
@@ -324,7 +341,7 @@ export function ScheduledTasksPanel({
                           <div className="flex-1 min-w-0">
                             <div className="text-sm text-foreground truncate">{task.message}</div>
                             <div className="text-xs text-muted-foreground mt-0.5">
-                              {formatType(task, t)} · {task.lastResult === 'success' ? t('scheduledTasks.success') : t('scheduledTasks.failure')}
+                              {formatType(task, t)} · {task.lastResult === 'success' ? t('scheduledTasks.success') : task.lastResult === 'skipped' ? t('scheduledTasks.skipped') : t('scheduledTasks.failure')}
                             </div>
                           </div>
                           <div className="flex-shrink-0 flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
@@ -366,6 +383,7 @@ export function ScheduledTasksPanel({
                 activeFrom: editingTask.activeFrom,
                 activeTo: editingTask.activeTo,
                 cron: editingTask.cron,
+                missed: editingTask.missed,
               }}
               onUpdate={(id, params) => {
                 onUpdateTask(id, params);

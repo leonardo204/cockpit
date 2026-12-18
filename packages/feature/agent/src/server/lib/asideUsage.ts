@@ -17,15 +17,19 @@
 // from naby was a general model clicking through pages with code — while carrying
 // the whole naby session as context — instead of Aside's agent starting clean.
 //
+// 2026-12-18: EXEC ONLY. The MCP server (and with it `repl` and `memory_search`)
+// is gone; the one tool runs the CLI (lib/asideExec.ts). The block now says how
+// to brief exec well, which is what the field report was about.
+//
 // This block is added wherever the toolset holds the Aside tools: naby's own
 // turn, a participant's speech, a nested run (naby_delegate, the review loop),
 // and a native SDK subagent when the Aside server is connected.
 
-import { ASIDE_SERVER_NAME } from './systemMcp';
+import { ASIDE_NAME } from './asideExec';
 
 export const ASIDE_USAGE_HEADING = '## Using the Aside browser tools';
 
-const PREFIX = `${ASIDE_SERVER_NAME}__`;
+const PREFIX = `${ASIDE_NAME}__`;
 
 /** Does this toolset hold any Aside tool (`aside__exec`, `aside__repl`, …)? */
 export function hasAsideTools(toolNames: Iterable<string>): boolean {
@@ -35,11 +39,10 @@ export function hasAsideTools(toolNames: Iterable<string>): boolean {
 
 export const ASIDE_USAGE_BLOCK = [
   ASIDE_USAGE_HEADING,
-  "- The Aside `exec` tool hands a task to the Aside browser's own agent: the same agent the user works with inside Aside, with its skills for the user's sites and its memory of the user. Use it by default for browser work: web research, reading and checking pages, filling forms, working in signed-in services. It usually does this better than you can by driving the page yourself.",
-  '- The Aside `repl` tool drives the page yourself with Playwright code. Use it only when you must inspect the DOM or a screenshot directly, or for a step exec could not do.',
+  "- The Aside `exec` tool hands a task to the Aside browser's own agent: the same agent the user works with inside Aside, with its skills for the user's sites and its memory of the user. Use it for browser work: web research, reading and checking pages, filling forms, working in signed-in services. It is the only Aside tool — you do not drive the page yourself.",
   "- exec does not see this conversation. Write its prompt as a complete brief: the user's own request in their words, the URLs, what is already known, what \"done\" looks like, and what must not be changed. Ask it to report what it opened and what it saw.",
   '- For a follow-up on the same task (a fix, a second check), pass the session_id exec returned instead of starting a new session.',
-  "- The Aside `memory_search` tool finds what Aside knows about the user, their projects and sites. Check it before asking the user for that context.",
+  "- Aside's agent knows the user's sites and remembers past work; you can ask it, in the brief, to use what it knows.",
 ].join('\n');
 
 /** The block when the toolset holds the Aside tools; otherwise nothing. */

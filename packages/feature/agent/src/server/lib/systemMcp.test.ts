@@ -567,10 +567,13 @@ describe('the aside preset (local CLI over stdio, skill-hub-builtin §2.8)', () 
     expect(stray[SKILL_HUB_SERVER_NAME]).toEqual({ configured: false });
   });
 
-  it('reads an entry the user added by hand as connected — not as a second row', () => {
-    const manual: McpEntry = { name: 'aside', transport: 'stdio', command: 'aside', args: ['mcp'] };
-    const status = readSystemMcpStatus(fakeStore([manual]), { cli: { aside: true } });
-    expect(status[ASIDE_SERVER_NAME]).toEqual({ configured: true, status: 'enabled', cli: { found: true } });
+  it('exec only (2026-12-18): its state is two settings, not a row', () => {
+    const on = readSystemMcpStatus(fakeStore([], { 'aside.enabled': 'true', 'aside.command': '/opt/bin/aside' }), { cli: { aside: true } });
+    expect(on[ASIDE_SERVER_NAME]).toEqual({ configured: true, status: 'enabled', cli: { found: true } });
+    const off = readSystemMcpStatus(fakeStore([], { 'aside.enabled': 'false', 'aside.command': '/opt/bin/aside' }));
+    expect(off[ASIDE_SERVER_NAME]).toEqual({ configured: true, status: 'disabled' });
+    expect(readSystemMcpStatus(fakeStore([]))[ASIDE_SERVER_NAME]).toEqual({ configured: false });
     expect(SYSTEM_MCP_PRESET_NAMES).toContain('aside');
+    expect(findSystemMcpPreset('aside')!.execOnly).toBe(true);
   });
 });

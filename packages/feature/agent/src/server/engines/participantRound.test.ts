@@ -1156,3 +1156,87 @@ describe('naby\'s own work is not routed away (2026-12-16 Teams report)', () => 
     expect(system).toMatch(/never send it to a browser agent/);
   });
 });
+
+
+describe('participantRound — the review gate (participants.reviewGate, §8.17)', () => {
+  const CHECK = '{"items":["영어 번역","원문의 존댓말 유지"]}';
+  const PASS = '{"results":[{"item":1,"met":true,"why":"ok"},{"item":2,"met":true,"why":"ok"}],"feedback":""}';
+  const FAIL = '{"results":[{"item":1,"met":true,"why":"ok"},{"item":2,"met":false,"why":"반말로 바뀜"}],"feedback":"존댓말 어조를 살려 다시 번역해 주세요."}';
+  const rig = (review: (string | Error)[], extra: Parameters<typeof harness>[0] = {}) => {
+    const h = harness({
+      rows: [active(TRANSLATOR)],
+      settings: { quickWrapup: true, reviewGate: true },
+      routes: [
+        '{"action":"delegate","target":"번역가","reason":"translation"}',
+        '{"action":"end","reason":"done"}',
+        '{"action":"end","reason":"done"}',
+        '{"action":"end","reason":"done"}',
+      ],
+      speech: { 번역가: ['Translation v1', 'Translation v2', 'Translation v3'] },
+      ...extra,
+    });
+    const said: string[] = [];
+    h.input.sayNabyLine = async (text) => {
+      said.push(text);
+    };
+    const reviews: string[] = [];
+    const queue = [...review];
+    h.input.reviewCall = async (system) => {
+      reviews.push(system);
+      const next = queue.shift() ?? PASS;
+      if (next instanceof Error) throw next;
+      return { text: next };
+    };
+    return { h, said, reviews };
+  };
+
+  it('a passing answer closes with the checked line — no summary, no model turn', async () => {
+    const { h, said, reviews } = rig([CHECK, PASS]);
+    const r = await runParticipantRound(h.input);
+    expect(reviews).toHaveLength(2);
+    expect(said).toEqual(['위 Translator의 답변을 요청 기준 2개로 확인했어요. 모두 충족해요.']);
+    expect(h.calls.naby).toHaveLength(0);
+    expect(r.endedBy).toBe('end');
+  });
+
+  it('a failing answer goes back to the participant with the feedback, and the next pass closes it', async () => {
+    const { h, said, reviews } = rig([CHECK, FAIL, PASS]);
+    await runParticipantRound(h.input);
+    expect(h.speakers()).toEqual(['번역가', 'naby', '번역가', 'naby']);
+    expect(said[0]).toMatch(/^@번역가 /);
+    expect(said[0]).toContain('존댓말 어조를 살려 다시 번역해 주세요.');
+    expect(h.calls.participant[1]!.brief).toContain('Missing:');
+    expect(h.calls.participant[1]!.decision).toBe('hub-mention');
+    // The checklist is made once; each answer is reviewed.
+    expect(reviews.filter((s) => s.includes('acceptance checklist for one answer'))).toHaveLength(1);
+    expect(reviews.at(-1)).toContain('Translation v2');
+    expect(said.at(-1)).toMatch(/모두 충족해요/);
+  });
+
+  it('sent back at most twice; then the user is told what is still missing', async () => {
+    const { h, said } = rig([CHECK, FAIL, FAIL, FAIL]);
+    const r = await runParticipantRound(h.input);
+    expect(h.calls.participant).toHaveLength(3);
+    expect(said).toHaveLength(3);
+    expect(said[2]).toContain('아직 채워지지 않았어요');
+    expect(said[2]).toContain('반말로 바뀜');
+    expect(r.endedBy).toBe('end');
+    const outcomes = h.logs.filter((l) => l.kind === 'participant_review').map((l) => l.fields.outcome);
+    expect(outcomes).toEqual(['revision', 'revision', 'unresolved']);
+  });
+
+  it('a failed or unreadable review call falls back to the plain close — the gate never blocks', async () => {
+    for (const review of [[new Error('down')], [CHECK, 'not json'], ['nonsense']]) {
+      const { h, said } = rig(review);
+      await runParticipantRound(h.input);
+      expect(said).toEqual(['위 Translator의 답변을 확인해 주세요.']);
+    }
+  });
+
+  it('off by setting: no review call at all', async () => {
+    const { h, said, reviews } = rig([CHECK, FAIL], { settings: { quickWrapup: true, reviewGate: false } });
+    await runParticipantRound(h.input);
+    expect(reviews).toHaveLength(0);
+    expect(said).toEqual(['위 Translator의 답변을 확인해 주세요.']);
+  });
+});

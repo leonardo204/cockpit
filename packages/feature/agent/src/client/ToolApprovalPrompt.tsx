@@ -52,6 +52,9 @@ type Pending = ApprovalAsker & {
   approvalId: string;
   toolName: string;
   inputPreview: string;
+  /** Sentences the server wrote for this card (scheduled-tasks §2.8), shown in
+   *  place of the JSON preview. Such a tool asks every time, so no "always". */
+  cardText?: string;
   /** multi-agent-chat R6.7: naby proposes adding a participant. Drawn as the
    *  proposal card (approve / decline only) instead of the tool card. */
   proposal?: ParticipantProposal;
@@ -280,6 +283,7 @@ export function ToolApprovalPrompt({ sessionId, cwd }: { sessionId?: string; cwd
         approvalId: d.approvalId,
         toolName: typeof d.tool_name === 'string' ? d.tool_name : 'tool',
         inputPreview: previewInput(d.input),
+        ...(typeof d.card_text === 'string' && d.card_text.trim() ? { cardText: d.card_text } : {}),
         // A proposal's / draft's `reason`/`source` are naby's, not an org hook's:
         // they are drawn by their own card and must not reach the hook-copy rules.
         ...(proposal ? { proposal } : draft ? { draft } : crossProject ? { crossProject } : approvalAskerFrom(d)),
@@ -457,7 +461,11 @@ export function ToolApprovalPrompt({ sessionId, cwd }: { sessionId?: string; cwd
           {say(line)}
         </div>
       ))}
-      {current.inputPreview ? (
+      {current.cardText ? (
+        <div className="mt-1.5 text-sm text-foreground whitespace-pre-wrap break-words" data-testid="tool-approval-card-text">
+          {current.cardText}
+        </div>
+      ) : current.inputPreview ? (
         <div className="mt-0.5 text-[0.786rem] font-mono text-muted-foreground break-all line-clamp-2">
           {current.inputPreview}
         </div>
@@ -477,7 +485,7 @@ export function ToolApprovalPrompt({ sessionId, cwd }: { sessionId?: string; cwd
         >
           {t('toolApproval.denyOnce', { defaultValue: 'Deny once' })}
         </button>
-        {!approvalOffersRemember(current) ? null : (
+        {!approvalOffersRemember(current) || current.cardText ? null : (
           <>
             <button
               onClick={() => void act('allow', true)}

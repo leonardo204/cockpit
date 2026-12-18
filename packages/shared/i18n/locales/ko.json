@@ -288,6 +288,12 @@
     "interval": "반복",
     "quickSelect": "빠른 선택",
     "customCron": "사용자 지정 Cron 표현식",
+    "skipMissed": "놓치면 건너뛰기",
+    "skipMissedHint": "PC가 잠들어 있거나 꺼져 있어서 놓친 실행을 나중에 하지 않아요. 끄면 깨어난 뒤 한 번 실행해요.",
+    "skipsMissed": "놓치면 건너뜀",
+    "ranLate": "지난번 {{minutes}}분 늦게 실행됨",
+    "until": "끝: {{text}}",
+    "skipped": "건너뜀",
     "customMinutes": "사용자 지정 분",
     "cronPlaceholder": "예: 0 9 * * 1-5 (평일 오전 9시)",
     "cronFormat": "형식: 분 시 일 월 요일 (예: 0 9 * * 1-5)",
@@ -1466,6 +1472,7 @@
     "couldNotSave": "저장할 수 없습니다"
   },
   "systemMcp": {
+    "disabled": "꺼짐 (하네스 지도에서 끔)",
     "title": "시스템 MCP",
     "description": "주소는 이미 들어 있고, 내 값만 넣으면 됩니다.",
     "detailsNote": "주소와 전송 방식, 헤더 이름은 naby가 알아서 채우고, 이 서버들의 도구도 다른 도구와 똑같이 승인 게이트를 지납니다.",
@@ -1514,7 +1521,7 @@
       },
       "aside": {
         "title": "Aside (브라우저)",
-        "description": "로그인해 둔 브라우저로 페이지를 열고, 누르고, 화면을 찍습니다."
+        "description": "로그인해 둔 브라우저의 Aside 에이전트에게 일을 통째로 맡깁니다. 나비가 호출할 때마다 aside CLI(exec)로 실행합니다."
       }
     },
     "oauthUseLogin": "이 서버는 브라우저로 로그인합니다. 로그인 버튼을 쓰세요.",
@@ -2142,30 +2149,148 @@
     "previewImage": "이미지 미리보기",
     "deleteImage": "이미지 삭제"
   },
+  "harnessMap": {
+    "title": "하네스 지도",
+    "subtitle": "대화 참가자, MCP, 스킬, 서브에이전트가 어떻게 이어져 있는지 보고 바꿉니다.",
+    "legend": {
+      "org": "조직 스킬",
+      "user": "내 스킬",
+      "project": "프로젝트 스킬",
+      "lines": "실선 = 내가 연결 · 점선 = 스킬 문서에서 찾은 연결",
+      "naby": "나비는 켜진 항목을 모두 씁니다 (지도에 따로 그리지 않음)",
+      "tools": "도구·서비스",
+      "subagents": "서브에이전트는 스킬을 눌러서 봅니다 · 어느 스킬에도 속하지 않고 나비가 직접 쓰는 서브에이전트 {{count}}개({{names}})는 설정에서 관리"
+    },
+    "col": {
+      "participant": "대화 참가자 (누가)",
+      "mcp": "도구·서비스 (무엇으로)",
+      "skill": "스킬 (어떻게)",
+      "subagent": "서브에이전트"
+    },
+    "kind": {
+      "participant": "대화 참가자",
+      "mcp": "도구·서비스",
+      "skill": "스킬",
+      "subagent": "서브에이전트"
+    },
+    "scope": {
+      "org": "조직 (Skill Hub가 관리)",
+      "user": "내 것",
+      "project": "이 프로젝트"
+    },
+    "where": {
+      "local": "로컬",
+      "remote": "원격"
+    },
+    "badge": {
+      "on": "켜짐",
+      "off": "꺼짐",
+      "org": "조직",
+      "project": "이 프로젝트",
+      "nabyOnly": "나비만",
+      "autoJoin": "자동 참여",
+      "noLinks": "연결 없음",
+      "proposed": "승인 대기",
+      "subagents": "서브에이전트 {{count}}"
+    },
+    "sec": {
+      "mcp": "쓸 수 있는 도구·서비스",
+      "skills": "쓸 수 있는 스킬",
+      "participants": "연결된 참가자",
+      "usedBySkills": "이것을 쓰는 스킬",
+      "skillUses": "이 스킬이 쓰는 도구·서비스",
+      "calledBy": "이 서브에이전트를 부르는 스킬",
+      "subagents": "이 스킬이 부르는 서브에이전트 (읽기 전용)"
+    },
+    "none": "없음",
+    "plusHint": "지도에서 이 참가자 옆의 ＋를 누르면 연결할 수 있는 스킬·도구가 표시됩니다.",
+    "derivedNote": "스킬 문서에서 이름을 찾아 이은 연결이라 빠지거나 틀릴 수 있습니다. 여기서는 바꾸지 않습니다.",
+    "proposedNote": "나비가 제안한 서버입니다. 설정 › MCP에서 승인하세요.",
+    "orgNote": "조직 스킬은 Skill Hub가 관리해서 삭제할 수 없고 끌 수만 있습니다.",
+    "emptyTitle": "항목을 눌러 보세요",
+    "emptyBody": "이어진 것이 강조되고, 여기에 무엇과 연결됐는지와 할 수 있는 일이 나옵니다. 연결할 수 있는 항목이면 옆에 ＋가 생기고, 누르면 연결할 수 있는 상대가 초록색으로 표시됩니다.",
+    "connectHint": "연결할 상대 보기",
+    "cancelConnect": "연결 취소",
+    "clickToConnect": "눌러서 연결",
+    "pickTarget": "{{name}}에 연결할 {{what, eulreul}} 지도에서 누르세요.",
+    "mcpOrSkill": "스킬이나 도구·서비스",
+    "participant": "참가자",
+    "connected": "{{a}} ↔ {{b}} 연결했어요",
+    "disconnected": "{{a}} ↔ {{b}} 연결을 끊었어요",
+    "disconnect": "연결 끊기",
+    "disconnectTitle": "{{a}} ↔ {{b}} 연결을 끊을까요?",
+    "disconnectLead": "{{a, iga}} 앞으로 {{b, eulreul}} 쓰지 못합니다.",
+    "turnOn": "켜기",
+    "turnOff": "끄기",
+    "turnedOn": "{{name, eulreul}} 켰어요",
+    "turnedOff": "{{name, eulreul}} 껐어요",
+    "offTitle": "{{name, eulreul}} 끌까요?",
+    "offLead": "끄기는 지우지 않으므로 언제든 다시 켤 수 있습니다. 먼저 영향을 확인하세요.",
+    "delete": "삭제",
+    "deleted": "{{name, eulreul}} 삭제했어요",
+    "deleteTitle": "{{name, eulreul}} 삭제할까요?",
+    "deleteLead": "이 PC에서 지웁니다. 되돌릴 수 있는 방법은 끄기입니다. 먼저 영향을 확인하세요.",
+    "deleteLeadParticipant": "참가자를 삭제합니다. 먼저 영향을 확인하세요.",
+    "failed": "하지 못했어요: {{error}}",
+    "loadFailed": "하네스 지도를 불러오지 못했어요: {{error}}",
+    "dep": {
+      "participantsLoseMcp": "이것을 잃는 참가자 ({{count}})",
+      "skillsMayFail": "제대로 동작하지 않을 수 있는 스킬 ({{count}}) — 스킬 문서에서 찾은 연결",
+      "nabyLoses": "나비도 이것을 쓰지 못합니다.",
+      "signInForgotten": "로그인 정보도 지워집니다. 다시 추가하면 다시 로그인해야 합니다.",
+      "participantsLoseSkill": "이 스킬을 잃는 참가자 ({{count}})",
+      "orphanSubagents": "이 스킬만 부르던 서브에이전트 ({{count}}) — 남지만 부르는 곳이 없어집니다",
+      "nabyStopsSkill": "나비가 이 스킬을 더 이상 고르지 않습니다.",
+      "callerSkills": "이 서브에이전트를 부르는 스킬 ({{count}}) — 그 단계가 실행되지 않습니다",
+      "nabyStopsSubagent": "나비가 이 서브에이전트에 일을 맡기지 않습니다.",
+      "autoJoinStops": "새 대화에 자동으로 들어오던 설정이 없어집니다.",
+      "leavesConversations": "참여 중인 대화 {{count}}개에서 빠집니다. 지난 발언은 남습니다.",
+      "connectionsGo": "함께 지워지는 연결 ({{count}})",
+      "ownSkillsNeedMcp": "이 참가자의 스킬 중 이 도구가 필요한 것 ({{count}})",
+      "nothingLeft": "끊고 나면 이 참가자에게 남는 스킬·도구가 없습니다.",
+      "none": "영향받는 곳이 없습니다."
+    },
+    "via": {
+      "mcp": "MCP · {{where}}",
+      "exec": "exec로 Aside 에이전트에 위임"
+    },
+    "noDescription": "설명 없음",
+    "more": "전체 설명",
+    "less": "접기",
+    "asideDescription": "로그인해 둔 브라우저의 Aside 에이전트에게 일을 통째로 맡깁니다(exec).",
+    "execNote": "Aside는 CLI로 실행하는 도구라 삭제 대신 끄기만 됩니다. 연결 해제는 설정 › MCP의 Aside 카드에서 합니다."
+  },
   "tokenStats": {
     "title": "사용량 및 비용",
     "activeHours": "활동 시간대 분포",
     "hourSessions": "{{h}}:00 — {{count}}턴",
     "messages": "턴",
-    "toolCalls": "도구 호출",
     "activityTrend": "활동 추이",
     "byModel": "모델별",
     "tokenUsage": "토큰 사용량",
-    "equivalentCost": "비용",
     "modelCostDetail": "모델 비용 상세",
     "model": "모델",
     "share": "비중",
     "total": "합계",
     "totalSessions": "전체 세션",
     "totalMessages": "전체 턴",
-    "equivalentApiCost": "API 환산 비용",
-    "estimatedCost": "예상 비용",
-    "longestSession": "최장 세션",
-    "firstUse": "최초 사용",
     "notFound": "아직 기록된 사용량이 없습니다",
     "day": "일",
     "week": "주",
-    "month": "월"
+    "month": "월",
+    "apiEquivalent": "API 요금 환산",
+    "apiEquivalentShort": "API 환산",
+    "actuallyCharged": "실제 청구 {{amount}}",
+    "nothingCharged": "실제 청구 없음 (구독)",
+    "last30Days": "최근 30일",
+    "recordedSince": "기록 시작",
+    "costNote": "Claude 로그인(구독)으로 쓴 턴은 메시지마다 청구되지 않아요. 같은 토큰을 API 키로 썼을 때의 요금으로 환산했어요. 가격표 기준일: {{asOf}}.",
+    "unpricedNote": "가격 정보가 없는 모델의 {{count}}턴은 금액에서 빠졌어요.",
+    "input": "입력",
+    "cacheRead": "캐시 읽기",
+    "output": "출력",
+    "noPrice": "가격 정보 없음",
+    "inputNote": "입력은 캐시에서 읽은 토큰을 뺀 값이에요. 캐시 쓰기는 따로 기록되지 않아 입력에 들어 있어요."
   },
   "toolCall": {
     "inputParams": "입력 파라미터",
@@ -2279,6 +2404,10 @@
     "closeWorkMessage": "이 세션에서 작업한 내역이 있어요. 탭을 닫아도 세션은 지워지지 않고, 세션 목록에서 다시 열 수 있어요.",
     "closeWorkConfirm": "닫기",
     "closeWorkCancel": "취소",
+    "closeDeleteTitle": "이 대화를 삭제할까요?",
+    "closeDeleteMessage": "탭을 닫으면 이 대화가 삭제돼요. 동기화를 켰다면 다른 기기에서도 지워져요.",
+    "closeDeleteConfirm": "삭제",
+    "closeDeleteCancel": "취소",
     "newTab": "새 탭",
     "noLearn": "학습 제외",
     "noLearnOff": "학습 포함",
@@ -2296,6 +2425,7 @@
     "clearSummaryFailed": "대화를 요약하지 못했습니다"
   },
   "tabManagerTopBar": {
+    "harnessMap": "하네스 지도",
     "copyPageUrl": "페이지 URL 복사",
     "copyDirPath": "디렉터리 경로 복사",
     "refreshProject": "프로젝트 새로고침",
@@ -2691,6 +2821,10 @@
     "dismiss": "닫기"
   },
   "participants": {
+    "reviewGate": {
+      "toggle": "참가자 답변 검수",
+      "toggleHint": "라운드가 참가자 답변으로 끝나기 전에, 요청에서 뽑은 확인 항목으로 작은 모델이 답변을 검사합니다. 빠진 것이 있으면 나비가 보완할 점을 적어 다시 맡깁니다(최대 2번)."
+    },
     "quickWrapup": {
       "toggle": "참가자 답변 뒤 짧게 마무리",
       "toggleHint": "나비가 더할 말이 없으면 요약 대신 한 줄로 마칩니다."

@@ -17,10 +17,15 @@ import type { RunCtx, RunEvent } from './types';
  * the throwaway one vitest.setup.ts points NABY_DB_PATH at.
  */
 
-type Call = { system: string; tools: string[]; kind: 'route' | 'participant' | 'naby'; prompt?: string };
+type Call = { system: string; tools: string[]; kind: 'route' | 'participant' | 'naby' | 'checklist' | 'review'; prompt?: string };
 
-function scriptedModel(script: { routes?: string[]; participant?: string; naby?: string | string[] }, calls: Call[]) {
+function scriptedModel(
+  script: { routes?: string[]; participant?: string | string[]; naby?: string | string[]; reviews?: string[] },
+  calls: Call[],
+) {
   const routes = [...(script.routes ?? [])];
+  const reviews = [...(script.reviews ?? [])];
+  const participantTexts = typeof script.participant === 'string' ? [script.participant] : [...(script.participant ?? [])];
   // naby's speeches in order; the last one repeats.
   const nabyTexts = typeof script.naby === 'string' ? [script.naby] : [...(script.naby ?? [])];
   return {
@@ -35,12 +40,18 @@ function scriptedModel(script: { routes?: string[]; participant?: string; naby?:
       const tools = (options.tools ?? []).map((t) => t.name);
       let text: string;
       let kind: Call['kind'];
-      if (system.includes('Decide who should respond')) {
+      if (system.includes('acceptance checklist for one answer')) {
+        kind = 'checklist';
+        text = '{"items":["영어로 답한다","존댓말을 지킨다"]}';
+      } else if (system.includes('against an acceptance checklist')) {
+        kind = 'review';
+        text = reviews.shift() ?? '{"results":[{"item":1,"met":true,"why":"ok"},{"item":2,"met":true,"why":"ok"}],"feedback":""}';
+      } else if (system.includes('Decide who should respond')) {
         kind = 'route';
         text = routes.shift() ?? '{"action":"end","reason":"done"}';
       } else if (/You are @\S+ \(/.test(system)) {
         kind = 'participant';
-        text = script.participant ?? 'Hello from the participant.';
+        text = (participantTexts.length > 1 ? participantTexts.shift() : participantTexts[0]) ?? 'Hello from the participant.';
       } else {
         kind = 'naby';
         text = (nabyTexts.length > 1 ? nabyTexts.shift() : nabyTexts[0]) ?? 'naby here.';
@@ -119,9 +130,11 @@ function participant(name = `tr${(seq += 1)}`, over: Partial<Agent> = {}): Agent
 }
 
 // These tests pin the MODEL wrap-up's mechanics, so the quick wrap-up (on by
-// default since 2026-12-16) is switched off here; its own test is at the end.
+// default since 2026-12-16) and the review gate (on by default since
+// 2026-12-18) are switched off here; their own tests are at the end.
 beforeEach(() => {
   getStore().setSetting('participants.quickWrapup', 'false');
+  getStore().setSetting('participants.reviewGate', 'false');
 });
 
 afterEach(() => {
@@ -129,6 +142,7 @@ afterEach(() => {
   for (const a of store.listAgents()) if (a.kind === 'participant') store.removeAgent(a.id);
   store.setSetting('participants.proposals.enabled', '');
   store.setSetting('participants.quickWrapup', '');
+  store.setSetting('participants.reviewGate', '');
 });
 
 describe('naby engine — participant round', () => {
@@ -531,6 +545,8 @@ describe('naby engine — quick wrap-up (participants.quickWrapup)', () => {
   it('a round ending on a participant answer closes with one stored line and no model call', async () => {
     const store = getStore();
     store.setSetting('participants.quickWrapup', '');
+    // The plain line is what a round says with the review gate off.
+    store.setSetting('participants.reviewGate', 'false');
     const tr = participant();
     const { sessionId } = store.createSession('', 'round');
     store.putSessionParticipant(sessionId, tr.id, { status: 'active', addedBy: 'user' });
@@ -546,5 +562,43 @@ describe('naby engine — quick wrap-up (participants.quickWrapup)', () => {
     expect(last).not.toHaveProperty('speaker');
     expect(events.filter((e) => e.type === 'result')).toHaveLength(1);
     expect(String(events.find((e) => e.type === 'result')!.result)).toContain('확인해 주세요');
+  });
+});
+
+describe('naby engine — review gate (participants.reviewGate, §8.17)', () => {
+  it('an answer that misses a point goes back with the feedback; the revised one passes with the checked line', async () => {
+    const store = getStore();
+    store.setSetting('participants.quickWrapup', '');
+    store.setSetting('participants.reviewGate', '');
+    const tr = participant();
+    const { sessionId } = store.createSession('', 'round');
+    store.putSessionParticipant(sessionId, tr.id, { status: 'active', addedBy: 'user' });
+    const calls: Call[] = [];
+    const spec = createNabySpec({
+      resolveModel: once(
+        scriptedModel(
+          {
+            participant: ['Hey, hello!', 'Hello, how do you do?'],
+            reviews: [
+              '{"results":[{"item":1,"met":true,"why":"ok"},{"item":2,"met":false,"why":"반말이에요"}],"feedback":"정중한 표현으로 다시 써 주세요."}',
+            ],
+          },
+          calls,
+        ) as never,
+      ),
+    });
+    const { ctx, events } = harness(sessionId, `@${tr.name} 안녕을 영어로`);
+    await spec.runner.run(ctx);
+
+    expect(calls.map((c) => c.kind)).toEqual(['participant', 'route', 'checklist', 'review', 'participant', 'route', 'review']);
+    const texts = store
+      .getMessages(sessionId)
+      .filter((m) => m.role === 'assistant')
+      .map((m) => String(m.content));
+    expect(texts.some((t) => t.startsWith(`@${tr.name} `) && t.includes('정중한 표현으로 다시 써 주세요.'))).toBe(true);
+    expect(texts.at(-1)).toBe('위 Translator의 답변을 요청 기준 2개로 확인했어요. 모두 충족해요.');
+    // The participant's second turn was briefed with what was missing.
+    expect(calls.filter((c) => c.kind === 'participant')[1]!.prompt).toContain('Missing:');
+    expect(events.filter((e) => e.type === 'result')).toHaveLength(1);
   });
 });

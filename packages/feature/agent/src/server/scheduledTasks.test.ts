@@ -28,6 +28,9 @@ import { join } from 'node:path';
 
 const dispatchChat = vi.fn();
 const getSession = vi.fn();
+// The tasks live in app.db now (specs/scheduled-tasks.md §2.1): the mocked
+// store keeps them in a runtime MemoryStore, assigned below once it is loaded.
+const tasksStore = vi.hoisted(() => ({ current: undefined as unknown as Record<string, unknown> }));
 
 vi.mock('./engines/orchestrator', () => ({
   dispatchChat: (...args: unknown[]) => dispatchChat(...args),
@@ -36,7 +39,15 @@ vi.mock('./engines/orchestrator', () => ({
 vi.mock('./engines/naby', () => ({
   // The spec identity is what the test asserts on — nothing here runs.
   nabySpec: { name: 'naby', runner: { run: async () => {} } },
-  getStore: () => ({ getSession: (id: string) => getSession(id) }),
+  getStore: () =>
+    new Proxy(tasksStore.current, {
+      get: (target, prop) =>
+        prop === 'getSession'
+          ? (id: string) => getSession(id)
+          : typeof target[prop as string] === 'function'
+            ? (target[prop as string] as (...a: unknown[]) => unknown).bind(target)
+            : target[prop as string],
+    }),
 }));
 
 vi.mock('./sessionRunHub', () => ({
@@ -57,6 +68,8 @@ vi.mock('./state/globalState', () => ({
 // reads it once, at load.
 process.env.COCKPIT_HOME = mkdtempSync(join(tmpdir(), 'cockpit-tasks-'));
 
+const { MemoryStore } = await import('../../../../../../dist/naby-runtime.mjs');
+tasksStore.current = new MemoryStore() as unknown as Record<string, unknown>;
 const { sendChatMessageEff, scheduledTaskManager } = await import('./scheduledTasks');
 
 type Task = Parameters<typeof sendChatMessageEff>[0];
@@ -157,8 +170,8 @@ describe('scheduled tasks are pinned to the naby engine', () => {
  * reads — the same wrong-place failure the `startFresh` rebind fixes for a session
  * that is GONE, applied to one that has been superseded.
  *
- * Every task here is created PAUSED on purpose: an unpaused one arms a real timer
- * in the test process, and the rebind is supposed to work regardless of state.
+ * Every task here is created PAUSED on purpose: the rebind is supposed to work
+ * regardless of state, and nothing here should ever look due.
  */
 describe('rebinding the session a task is bound to', () => {
   it('moves exactly the tasks bound to the old session, and persists them', async () => {
@@ -174,8 +187,8 @@ describe('rebinding the session a task is bound to', () => {
 
     expect(await scheduledTaskManager.rebindSession('old-sess', 'new-sess')).toBe(2);
 
-    // Read back from DISK (getTasks always does) — the file is the shared truth
-    // between the two module instances, so a rebind only in memory is no rebind.
+    // Read back from the STORE (getTasks always does) — it is the only copy,
+    // shared by the two module instances.
     const after = await scheduledTaskManager.getTasks();
     const byId = Object.fromEntries(after.map((t) => [t.id, t.sessionId]));
     expect(byId.r1).toBe('new-sess');

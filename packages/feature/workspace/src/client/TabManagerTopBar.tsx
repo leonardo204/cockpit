@@ -147,6 +147,22 @@ export function TabManagerTopBar({
               the whole document, which drops every live stream in the
               window: one click mid-answer cut the answer off. Folder and git
               panels have their own, scoped refresh buttons. */}
+          {/* The harness map (specs/harness-map.md): who uses which MCP server,
+              skill and subagent, drawn as lines. Four nodes joined by links —
+              drawn in the row's own outline style. */}
+          <button
+            onClick={() => publishTopic(Topics.OpenHarnessMap, {})}
+            className="p-2 text-muted-foreground hover:text-foreground hover:bg-accent rounded-lg transition-colors"
+            data-tooltip={t('tabManagerTopBar.harnessMap', { defaultValue: 'Harness map' })}
+            data-testid="open-harness-map"
+          >
+            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <rect x="3" y="4" width="6" height="5" rx="1.5" strokeWidth={2} />
+              <rect x="15" y="4" width="6" height="5" rx="1.5" strokeWidth={2} />
+              <rect x="9" y="15" width="6" height="5" rx="1.5" strokeWidth={2} />
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 6.5h6M6 9v2.5a2 2 0 002 2h1.5M18 9v2.5a2 2 0 01-2 2h-1.5" />
+            </svg>
+          </button>
           {/* Token stats */}
           <button
             onClick={() => publishTopic(Topics.OpenTokenStats, {})}

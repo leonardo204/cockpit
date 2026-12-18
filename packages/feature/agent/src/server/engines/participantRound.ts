@@ -44,6 +44,18 @@
  */
 
 import {
+  MAX_REVISIONS,
+  checklistSystem,
+  parseChecklist,
+  parseReview,
+  passLine,
+  reviewSystem,
+  revisionRequest,
+  unresolvedLine,
+  type Checklist,
+  type ReviewVerdict,
+} from './participantReview';
+import {
   mentionsHub,
   parseLeadingMentions,
   parseMentions,
@@ -154,6 +166,10 @@ export type RoundSettings = {
   /** Close a round that ended on a participant's answer with one fixed line
    *  instead of a model wrap-up (`participants.quickWrapup`). Absent = off. */
   quickWrapup?: boolean;
+  /** Check a participant's answer against the user's request before the round
+   *  ends on it, and send it back when it falls short (§8.17,
+   *  `participants.reviewGate`). Absent = off. */
+  reviewGate?: boolean;
 };
 
 export type RoundStore = {
@@ -201,6 +217,10 @@ export type RoundInput = {
   /** naby's routing decision: one tool-less call with `system`. Writes no
    *  message; the caller records its usage. */
   routeCall: (system: string) => Promise<RouteCallResult>;
+  /** The review gate's calls (§8.17): one tool-less call with `system`, on a
+   *  cheap model. Writes no message; the caller records its usage. Absent =
+   *  no review. */
+  reviewCall?: (system: string) => Promise<RouteCallResult>;
   /** The round's FIRST routing call, started by the caller before the turn's
    *  other preparation (hooks, memory) so the two overlap. Used only when its
    *  `system` is byte-for-byte the one this round builds for its first route
@@ -235,7 +255,8 @@ export type RoundLogKind =
   | 'participant_cap'
   | 'participant_round_step'
   | 'round_loop_hint'
-  | 'round_completed';
+  | 'round_completed'
+  | 'participant_review';
 
 export type RoundEndReason = 'answer' | 'end' | 'cap' | 'loop' | 'backstop' | 'abort' | 'error';
 
@@ -353,6 +374,8 @@ type State =
        *  sentence posted without a model turn. */
       wrapup?: { note: string; endAs: RoundEndReason; line?: string };
     }
+  /** The review gate sent the answer back (§8.17): naby's fixed line, then the participant again. */
+  | { at: 'REVISE'; line: string; item: DelegateItem }
   | { at: 'END'; by: RoundEndReason };
 
 /** State transitions allowed WITHOUT a speech in between — a bug in the machine
@@ -571,6 +594,83 @@ export async function runParticipantRound(input: RoundInput): Promise<RoundResul
   };
 
   /** ROUTE / ROUTE_FOLLOWUP: naby's structured decision. */
+  // ---- THE REVIEW GATE (§8.17) -------------------------------------------
+  /** The round's checklist: made once, on the first review, from the request. */
+  let checklist: Checklist | null | undefined;
+  /** How many times each participant was sent back this round. */
+  const revisions = new Map<string, number>();
+  const makeChecklist = async (after: RoundAgent): Promise<Checklist | undefined> => {
+    if (checklist !== undefined) return checklist ?? undefined;
+    try {
+      const raw = await input.reviewCall!(
+        checklistSystem({ userText: input.userText, recent: input.recent(), participant: after.name }),
+      );
+      checklist = parseChecklist(raw.text) ?? null;
+    } catch (e) {
+      checklist = null;
+      input.log('participant_review', { round: roundId, step: 'checklist', error: e instanceof Error ? e.message : String(e) });
+    }
+    return checklist ?? undefined;
+  };
+
+  /**
+   * The round is about to end on a participant's answer (`end` after it spoke).
+   * Check the answer first; fall back to the ordinary close whenever the gate is
+   * off or a call fails — the gate advises, it never blocks a reply.
+   */
+  const reviewOrClose = async (): Promise<State> => {
+    const after = lastSpeaker;
+    if (
+      !settings.reviewGate ||
+      !input.reviewCall ||
+      !input.sayNabyLine ||
+      !after ||
+      after.id === hub.id ||
+      !lastOk ||
+      !lastText.trim() ||
+      signal.aborted
+    ) {
+      return closeOrEnd('end');
+    }
+    const list = await makeChecklist(after);
+    if (!list || signal.aborted) return closeOrEnd('end');
+    let verdict: ReviewVerdict | undefined;
+    try {
+      const raw = await input.reviewCall(
+        reviewSystem({ checklist: list, participant: after.name, answer: lastText, userText: input.userText }),
+      );
+      verdict = parseReview(raw.text, list);
+    } catch (e) {
+      input.log('participant_review', { round: roundId, step: 'review', agentId: after.id, error: e instanceof Error ? e.message : String(e) });
+      return closeOrEnd('end');
+    }
+    if (!verdict || signal.aborted) {
+      input.log('participant_review', { round: roundId, step: 'review', agentId: after.id, error: 'unreadable verdict' });
+      return closeOrEnd('end');
+    }
+    const used = revisions.get(after.id) ?? 0;
+    const outcome = verdict.pass ? 'pass' : used < MAX_REVISIONS ? 'revision' : 'unresolved';
+    input.log('participant_review', {
+      round: roundId,
+      agentId: after.id,
+      agentName: after.name,
+      outcome,
+      checklist: list.items,
+      results: verdict.results,
+      revision: used,
+    });
+    const name = after.displayName || after.name;
+    if (outcome === 'revision') {
+      revisions.set(after.id, used + 1);
+      const { line, brief } = revisionRequest(after.name, verdict, list, input.userText);
+      return { at: 'REVISE', line, item: { agent: after, brief, reason: 'review', decision: 'hub-mention' } };
+    }
+    // Passed with the quick wrap-up off: naby's own wrap-up, as before.
+    if (outcome === 'pass' && !settings.quickWrapup) return closeOrEnd('end');
+    const line = outcome === 'pass' ? passLine(name, list, input.userText) : unresolvedLine(name, verdict, list, input.userText);
+    return { at: 'NABY', reason: 'wrapup', after, wrapup: { note: wrapupInstruction(after), endAs: 'end', line } };
+  };
+
   /** The last routing call's token use, attached to the event its decision emits. */
   let lastRouteTokens: RouteTokens = { input: 0, output: 0 };
   /** The prefetched first call is offered to the first route only. */
@@ -833,7 +933,8 @@ export async function runParticipantRound(input: RoundInput): Promise<RoundResul
           // `end` is only an ending once somebody has spoken; as the first
           // decision of a round it means naby answers. After a participant, naby
           // still has the last word (R3.11).
-          state = speeches > 0 ? closeOrEnd('end') : { at: 'NABY', reason: 'answer' };
+          // The review gate (§8.17) checks the answer before the round ends on it.
+          state = speeches > 0 ? await reviewOrClose() : { at: 'NABY', reason: 'answer' };
         } else if (d.action === 'delegate' && d.target) {
           const agent = find(d.target)!;
           state = {
@@ -949,6 +1050,35 @@ export async function runParticipantRound(input: RoundInput): Promise<RoundResul
           noteLoop(ledger.checkSpeech() ?? repeated);
         }
         state = next ?? (lastSpoke ? { at: 'ROUTE', followup: { after: lastSpoke, asked } } : { at: 'NABY', reason: 'answer' });
+        break;
+      }
+
+      case 'REVISE': {
+        // naby's line to the participant, posted as naby's own speech without a
+        // model turn, then the participant answers again (§8.17).
+        if (!input.sayNabyLine || signal.aborted) {
+          state = { at: 'END', by: signal.aborted ? 'abort' : 'end' };
+          break;
+        }
+        emitSpeaker(hub, true);
+        speeches += 1;
+        userRowWritten = true;
+        await input.sayNabyLine(state.line);
+        lastText = state.line;
+        lastOk = true;
+        lastSpeaker = hub;
+        recordStep(hub, { text: state.line, ok: true, toolCalls: 0, tools: [] }, {
+          targets: [state.item.agent],
+          outBriefs: [state.item.brief],
+        });
+        input.log('participant_route', {
+          decision: 'hub-mention',
+          from: 'review',
+          targets: [state.item.agent.name],
+          inputTokens: 0,
+          outputTokens: 0,
+        });
+        state = { at: 'DELEGATE', queue: [state.item] };
         break;
       }
 

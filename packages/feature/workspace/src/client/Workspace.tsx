@@ -26,6 +26,7 @@ import { MemoryQuestionPopup } from './MemoryQuestionPopup';
 import { AsideImportPrompt } from './AsideImport';
 import { EmbeddingHealthWatcher } from './EmbeddingStatus';
 import { TokenStatsModal } from '@cockpit/feature-agent';
+import { HarnessMapModal } from './HarnessMapModal';
 import { SessionCompleteToastContainer, showSessionCompleteToast, OrgUpdateToast } from '@cockpit/feature-agent';
 import { useOrgUpdateNotice } from './useOrgUpdateNotice';
 import { APP_TITLE, appTitleForCwd, desktopBridge, projectNameFromCwd } from '@cockpit/shared-utils';
@@ -107,6 +108,7 @@ export function Workspace({ initialCwd, initialSessionId }: WorkspaceProps) {
     setIsSettingsOpen(true);
   }, []);
   const [isTokenStatsOpen, setIsTokenStatsOpen] = useState(false);
+  const [isHarnessMapOpen, setIsHarnessMapOpen] = useState(false);
   const [isLoaded, setIsLoaded] = useState(false);
   // THE HOME SCREEN.
   //
@@ -432,6 +434,10 @@ export function Workspace({ initialCwd, initialSessionId }: WorkspaceProps) {
       // Open token stats
       if (event.data?.type === 'OPEN_TOKEN_STATS') {
         setIsTokenStatsOpen(true);
+      }
+      // The harness map (specs/harness-map.md), asked for from the top bar.
+      if (event.data?.type === 'OPEN_HARNESS_MAP') {
+        setIsHarnessMapOpen(true);
       }
       // Open the app Settings modal — asked for from inside a project iframe
       // (the engine switcher's "Manage in Settings", the chat header gear). The
@@ -968,6 +974,13 @@ export function Workspace({ initialCwd, initialSessionId }: WorkspaceProps) {
             ? projectSessionIdsRef.current.get(projects[activeIndex].cwd)
             : undefined
         }
+      />
+
+      {/* Harness map (specs/harness-map.md) */}
+      <HarnessMapModal
+        isOpen={isHarnessMapOpen}
+        onClose={() => setIsHarnessMapOpen(false)}
+        {...(projects[activeIndex]?.cwd ? { cwd: projects[activeIndex]!.cwd } : {})}
       />
 
       {/* Token Stats Modal */}

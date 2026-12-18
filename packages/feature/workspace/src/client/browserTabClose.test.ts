@@ -8,8 +8,10 @@ import { loadProjectState, saveProjectState } from './effect/stateClient';
 /**
  * device-handoff DH-1/DH-2 client half.
  *
- * Closing a tab and /clear on a browser screen must not queue the session for
- * deletion (R6, R8); in the app window they still do (R7). There is no render
+ * Closing a tab and /clear on a browser screen must not remove the session
+ * (R6, R8). In the app window a tab close DELETES it through the explicit
+ * delete (user decision 2026-12-18), and /clear queues it as before (R7),
+ * where a synced device keeps it. There is no render
  * harness for hooks here (node environment), so the rule is asserted on the
  * source, next to the one predicate it uses.
  */
@@ -17,17 +19,19 @@ import { loadProjectState, saveProjectState } from './effect/stateClient';
 const src = readFileSync(join(__dirname, 'useTabState.ts'), 'utf8');
 
 describe('tab close on a browser screen', () => {
-  it('closeTab queues the session only in the desktop app', () => {
-    expect(src).toContain('if (closingSessionId && isDesktopApp()) pendingClosedRef.current.add(closingSessionId);');
+  it('closeTab deletes the session — the explicit delete — only in the desktop app', () => {
+    const closer = /const closeTab = useCallback[\s\S]*?\n  \}, \[/.exec(src)?.[0] ?? '';
+    expect(closer).toMatch(/if \(closingSessionId && isDesktopApp\(\)\) \{\s*BrowserRuntime\.runFork\(\s*deleteSession\(closing\?\.cwd \?\? initialCwd \?\? '', closingSessionId\)/);
+    expect(closer).not.toContain('pendingClosedRef.current.add(');
   });
 
   it('clearTab keeps the old session on a browser screen', () => {
     expect(src).toContain('if (isDesktopApp()) pendingClosedRef.current.add(out.closedSessionId);');
   });
 
-  it('there is no other unconditional enqueue', () => {
+  it('there is no other enqueue', () => {
     const adds = src.match(/pendingClosedRef\.current\.add\(/g) ?? [];
-    expect(adds).toHaveLength(2);
+    expect(adds).toHaveLength(1);
   });
 
   it('uses the shared predicate rather than a local probe of window.naby', () => {

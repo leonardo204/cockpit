@@ -106,6 +106,8 @@ interface TaskParams {
   activeFrom?: string;
   activeTo?: string;
   cron?: string;
+  /** specs/scheduled-tasks.md §2.3 — what a run missed while asleep does. */
+  missed?: 'run-late' | 'skip';
 }
 
 interface ScheduleTaskPopoverProps {
@@ -121,6 +123,7 @@ interface ScheduleTaskPopoverProps {
     activeFrom?: string;
     activeTo?: string;
     cron?: string;
+    missed?: 'run-late' | 'skip';
   };
   onUpdate?: (id: string, params: TaskParams) => void;
 }
@@ -161,6 +164,7 @@ export function ScheduleTaskPopover({ onClose, onCreate, editTask, onUpdate }: S
   const [activeFrom, setActiveFrom] = useState(editTask?.activeFrom || '09:00');
   const [activeTo, setActiveTo] = useState(editTask?.activeTo || '18:00');
   const [useTimeRange, setUseTimeRange] = useState(!!(editTask?.activeFrom && editTask?.activeTo));
+  const [skipMissed, setSkipMissed] = useState(editTask?.missed === 'skip');
   const [selectedPreset, setSelectedPreset] = useState<number | string | null>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
   const messageRef = useRef<HTMLTextAreaElement>(null);
@@ -206,6 +210,7 @@ export function ScheduleTaskPopover({ onClose, onCreate, editTask, onUpdate }: S
     }
 
     if (!params) return;
+    params = { ...params, missed: skipMissed ? 'skip' : 'run-late' };
 
     if (isEdit && editTask && onUpdate) {
       onUpdate(editTask.id, params);
@@ -214,7 +219,7 @@ export function ScheduleTaskPopover({ onClose, onCreate, editTask, onUpdate }: S
     }
 
     onClose();
-  }, [message, type, selectedPreset, customMinutes, customCron, useTimeRange, activeFrom, activeTo, onCreate, onClose, isEdit, editTask, onUpdate]);
+  }, [message, type, selectedPreset, customMinutes, customCron, useTimeRange, activeFrom, activeTo, onCreate, onClose, isEdit, editTask, onUpdate, skipMissed]);
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Escape') {
@@ -369,6 +374,20 @@ export function ScheduleTaskPopover({ onClose, onCreate, editTask, onUpdate }: S
             )}
           </div>
         )}
+
+        {/* A run missed while the computer slept (specs/scheduled-tasks.md §2.3) */}
+        <label className="flex items-start gap-2 text-xs text-muted-foreground cursor-pointer" data-testid="schedule-skip-missed">
+          <input
+            type="checkbox"
+            checked={skipMissed}
+            onChange={(e) => setSkipMissed(e.target.checked)}
+            className="mt-0.5 rounded border-border"
+          />
+          <span>
+            {t('scheduledTasks.skipMissed')}
+            <span className="block text-[0.714rem]">{t('scheduledTasks.skipMissedHint')}</span>
+          </span>
+        </label>
 
         {/* Submit button */}
         <button

@@ -1337,6 +1337,9 @@ describe('POST /api/naby — the aside preset (local CLI, §2.8)', () => {
   afterEach(() => {
     process.env[ASIDE_ENV] = original;
     getStore().removeMcpEntry('aside');
+    // Exec only: Aside's state is two settings (lib/asideExec.ts).
+    getStore().setSetting('aside.enabled', '');
+    getStore().setSetting('aside.command', '');
   });
 
   const withAside = () => {
@@ -1376,7 +1379,7 @@ describe('POST /api/naby — the aside preset (local CLI, §2.8)', () => {
     expect(storedEntry('aside')).toBeUndefined();
   });
 
-  it('connects and disconnects: the entry appears enabled, then is deleted', async () => {
+  it('connects and disconnects — exec only (2026-12-18): a setting and the CLI path, never an MCP row', async () => {
     withAside();
     const connected = await runNabyAction({ action: 'systemMcp.set', preset: 'aside' });
     expect(connected.ok).toBe(true);
@@ -1387,18 +1390,23 @@ describe('POST /api/naby — the aside preset (local CLI, §2.8)', () => {
         cli: { found: true },
       });
     }
-    expect(storedEntry('aside')).toEqual({
-      name: 'aside',
-      transport: 'stdio',
-      command: fakeAside,
-      args: ['mcp'],
-      status: 'enabled',
-    });
+    expect(storedEntry('aside')).toBeUndefined();
+    expect(getStore().getSetting('aside.enabled')).toBe('true');
+    expect(getStore().getSetting('aside.command')).toBe(fakeAside);
 
     const removed = await runNabyAction({ action: 'systemMcp.remove', preset: 'aside' });
     expect(removed.ok).toBe(true);
     if (removed.ok) expect(removed.systemMcp?.aside).toEqual({ configured: false, cli: { found: true } });
+    expect(getStore().getSetting('aside.enabled')).toBe('false');
+  });
+
+  it('an old `aside mcp` row is moved into the settings and removed', async () => {
+    withoutAside();
+    getStore().upsertMcpEntry({ name: 'aside', transport: 'stdio', command: '/opt/bin/aside', args: ['mcp'] });
+    expect((await readNabyState(null)).systemMcp.aside).toMatchObject({ configured: true, status: 'enabled' });
     expect(storedEntry('aside')).toBeUndefined();
+    expect(getStore().getSetting('aside.command')).toBe('/opt/bin/aside');
+    await runNabyAction({ action: 'systemMcp.remove', preset: 'aside' });
   });
 
   it('reads a hand-added `aside` entry as connected', async () => {

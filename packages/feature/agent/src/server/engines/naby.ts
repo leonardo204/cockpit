@@ -208,6 +208,8 @@ import {
 } from '../../../../../../../dist/naby-runtime.mjs';
 import { runningIndependentCheck, startIndependentCheck } from '../lib/independentCheck';
 import { buildBackgroundTaskTools } from '../lib/backgroundTask';
+import { buildScheduleTools, scheduleCardText, type CardLanguage } from '../lib/scheduleTools';
+import { getNextCronTime, scheduledTurnNotice, type ScheduledRunInfo } from '../scheduledTaskRules';
 import { teamsSignedIn } from '../lib/teams/auth';
 import { isTeamsRequest, TEAMS_HOST_ABILITY, teamsChatSessionInstruction } from '../lib/teams/briefing';
 import { teamsProjectContext } from '../lib/teams/assist';
@@ -257,7 +259,8 @@ import {
 import { canLearn, learningInstruction } from '../lib/learning';
 import { canSteerInstalls, harnessHomeInstruction } from '../lib/harnessHome';
 import { readAutoEnableNabyHome } from '../lib/harnessImporter';
-import { ASIDE_SERVER_NAME, configuredHarnessBundles } from '../lib/systemMcp';
+import { configuredHarnessBundles } from '../lib/systemMcp';
+import { buildAsideExecTools, readAsideState } from '../lib/asideExec';
 import { asideUsageNote, withAsideUsage } from '../lib/asideUsage';
 import {
   applyAtlassianAtTurnBoundary,
@@ -843,6 +846,32 @@ export function toRateLimitRunEvent(
  * R2). `chat` and `telegram` are the user typing — Telegram counts as user input —
  * so they have none.
  */
+/** `DispatchParams.scheduled`, checked (scheduled-tasks §2.3). */
+export function scheduledRunOf(v: unknown): ScheduledRunInfo | undefined {
+  if (!v || typeof v !== 'object') return undefined;
+  const r = v as Record<string, unknown>;
+  if (typeof r.taskId !== 'string' || !r.taskId) return undefined;
+  return {
+    taskId: r.taskId,
+    dueAt: typeof r.dueAt === 'number' ? r.dueAt : Date.now(),
+    lateBy: typeof r.lateBy === 'number' && r.lateBy > 0 ? r.lateBy : 0,
+    ...(typeof r.until === 'string' && r.until.trim() ? { until: r.until.trim() } : {}),
+  };
+}
+
+/** The task a schedule-update card is about, read from the store (§2.8). */
+function scheduleCardCurrent(call: ToolCall): import('../scheduledTasks').ScheduledTask | undefined {
+  if (!/naby_schedule_update$/.test(call.toolName)) return undefined;
+  const id = (call.input as { id?: unknown } | undefined)?.id;
+  if (typeof id !== 'string') return undefined;
+  try {
+    const row = getStore().getScheduledTask(id);
+    return row ? { ...(JSON.parse(row.data) as import('../scheduledTasks').ScheduledTask), id: row.id, runOn: row.runOn } : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export function harnessOriginOf(source: string): HarnessUserOrigin | undefined {
   if (source === 'scheduled') return 'scheduled';
   if (source === JOB_REPORT_SOURCE) return 'job-report';
@@ -1684,9 +1713,8 @@ export function createNabySpec(deps: NabyEngineDeps = {}): EngineSpec {
         // And how to use the Aside browser tools when that server is connected
         // (lib/asideUsage.ts) — the MCP toolset is loaded later, so the entry
         // list is what says so here.
-        const subagentAside = store
-          .listMcpEntries()
-          .some((e) => e.name === ASIDE_SERVER_NAME && isMcpEntryActive(e));
+        const asideState = readAsideState(store);
+        const subagentAside = asideState.enabled && asideState.command !== undefined;
         const turnSubagents = gatherSubagents(store, projectCwd, engineId).map((s) => {
           const withRules = subagentInstructions
             ? withDelegatedInstructions(s.systemPrompt, subagentInstructions) ?? s.systemPrompt
@@ -1928,6 +1956,17 @@ export function createNabySpec(deps: NabyEngineDeps = {}): EngineSpec {
           for (const failure of mcp.failures) {
             console.warn(`[engine:naby] MCP server "${failure.name}" unavailable: ${failure.message}`);
           }
+          // ASIDE, BY EXEC ONLY (lib/asideExec.ts): one built-in tool that runs the
+          // CLI, merged here so it reaches naby and its participants exactly as
+          // the old `aside mcp` tools did (same name, same `aside__` prefix).
+          const asideTools = buildAsideExecTools(readAsideState(store));
+          if (asideTools) {
+            mcp = {
+              ...mcp,
+              toolSchemas: [...mcp.toolSchemas.filter((t) => !t.name.startsWith('aside__')), ...asideTools.toolSchemas],
+              executors: { ...mcp.executors, ...asideTools.executors },
+            };
+          }
         } catch (e) {
           console.warn(
             `[engine:naby] MCP registry could not be loaded: ${e instanceof Error ? e.message : String(e)}`,
@@ -2076,6 +2115,8 @@ export function createNabySpec(deps: NabyEngineDeps = {}): EngineSpec {
         // participant never gets them (participantTurn's exclusion list), a
         // delegated run has them filtered out, and the gate refuses a subagent.
         const crossSessionTurn = isCrossSessionMeta(ctx.params.crossSession) ? ctx.params.crossSession : undefined;
+        // The scheduled task this turn runs, when the scheduler started it (scheduled-tasks §2.3).
+        const scheduledRun = scheduledRunOf(ctx.params.scheduled);
         // A dictated message (specs/speech-input.md §6). Never on a turn another
         // session started: that prompt is not the user's speech.
         const speechTurn = crossSessionTurn ? undefined : speechMetaFrom(ctx.params.speech);
@@ -2249,6 +2290,25 @@ export function createNabySpec(deps: NabyEngineDeps = {}): EngineSpec {
           toolSchemas.push(...taskTools.toolSchemas);
           Object.assign(executors, taskTools.executors);
         }
+        // ---- SCHEDULED TASKS FROM A CONVERSATION (specs/scheduled-tasks.md §2.6).
+        // Listing is everyone's. Making and changing is not offered to a turn no
+        // person started (scheduled, job report, cross-session): a task must not
+        // multiply itself. `done` goes only to the scheduled turn of a task with a
+        // stop condition, for that task.
+        if (nabyOwnsTurn) {
+          const turnSource = typeof ctx.params.source === 'string' ? ctx.params.source : 'chat';
+          const manage = !crossSessionTurn && turnSource !== 'scheduled' && turnSource !== JOB_REPORT_SOURCE;
+          const scheduleTools = buildScheduleTools({
+            manager: async () => (await import('../scheduledTasks')).scheduledTaskManager,
+            sessionId,
+            cwd: projectCwd ?? (typeof ctx.params.cwd === 'string' ? ctx.params.cwd : ''),
+            manage,
+            ...(turnSource === 'scheduled' && scheduledRun?.until ? { doneFor: scheduledRun.taskId } : {}),
+            nextCron: getNextCronTime,
+          });
+          toolSchemas.push(...scheduleTools.toolSchemas);
+          Object.assign(executors, scheduleTools.executors);
+        }
         // ---- Microsoft Teams reads (specs/teams-graph.md §5.2) — only when an
         // account is signed in, so a turn on a machine without Teams carries no
         // Teams tools at all. Reads only; sending comes with its own approval.
@@ -2346,6 +2406,8 @@ export function createNabySpec(deps: NabyEngineDeps = {}): EngineSpec {
         // answered a Korean user in English after every job. Settings › Language
         // decides instead, named in the prompt, the style line and the voice layer.
         const reportLanguage = ctx.params.source === JOB_REPORT_SOURCE ? await readAppLanguage(store) : undefined;
+        // The language the schedule approval card is written in (scheduled-tasks §2.8).
+        const cardLanguage: CardLanguage = (await readAppLanguage(store)) === 'ko' ? 'ko' : 'en';
         const turnText = addressedAgent ? addressed!.taskText
           : reportLanguage ? withNamedReportLanguage(ctx.prompt ?? '', reportLanguage)
           : ctx.prompt ?? '';
@@ -2851,6 +2913,9 @@ export function createNabySpec(deps: NabyEngineDeps = {}): EngineSpec {
             // ---- TEAMS ROOMS LINKED TO THIS PROJECT (teams-graph §5b.4 R-A3) —
             // context: their decisions and open questions, summarized.
             teamsProjectContext(projectCwd),
+            // ---- A SCHEDULED RUN SAYS IF IT IS LATE AND WHAT ENDS IT
+            // (scheduled-tasks §2.3, §2.7). Context about this run.
+            ctx.params.source === 'scheduled' ? scheduledTurnNotice(scheduledRun, Date.now()) : undefined,
             // ---- A READ-ONLY TURN SAYS WHY (gate.ts `readOnlyTurnNotice`). Policy,
             // like the delegation block below: naby must know before it tries a
             // write which switch is holding it back, so it can name that switch
@@ -3068,6 +3133,12 @@ export function createNabySpec(deps: NabyEngineDeps = {}): EngineSpec {
           // the policy may ask separately about the rewrite afterwards (§7.10),
           // and the two must not share an id.
           const approvalId = `${sessionId}:${call.toolCallId}${opts?.source === 'hook' ? ':hook' : ''}`;
+          const scheduleCard = scheduleCardText(call.toolName, call.input, {
+            lang: cardLanguage,
+            now: Date.now(),
+            nextCron: getNextCronTime,
+            ...(scheduleCardCurrent(call) ? { current: scheduleCardCurrent(call)! } : {}),
+          });
           return new Promise<GateDecision>((resolve) => {
             let settled = false;
             const settle = (d: GateDecision) => {
@@ -3140,6 +3211,8 @@ export function createNabySpec(deps: NabyEngineDeps = {}): EngineSpec {
               // name and its members, added for the card only — the executor
               // reads `chat` and `text` and ignores the rest.
               input: withTeamsSendCard(call.toolName, call.input),
+              // A schedule card reads as sentences, not JSON (scheduled-tasks §2.8).
+              ...(scheduleCard ? { card_text: scheduleCard } : {}),
               session_id: sessionId,
               // WHO ASKED (multi-agent-chat §8.9): a participant's tool call goes
               // to the USER for approval like naby's, and the card names the
@@ -4651,6 +4724,13 @@ export function createNabySpec(deps: NabyEngineDeps = {}): EngineSpec {
               return { text: text || partial, inputTokens, outputTokens };
             };
             const routeCall = async (system: string) => accountRoute(await invokeRoute(routeEngine, routeModel, system));
+            // THE REVIEW GATE'S CALLS (multi-agent-chat §8.17): a checklist and a
+            // verdict, each a short JSON answer — the cheapest tier does them. Same
+            // engine and accounting as a routing call; on a session's own model
+            // (an API key, not auto) they run on that model, as routing does.
+            const reviewModel =
+              autoRequested || routeOnSubscription ? modelValueForTier(store, 'haiku') : effectiveAgentModel(modelForEngine);
+            const reviewCall = async (system: string) => accountRoute(await invokeRoute(routeEngine, reviewModel, system));
             // The prefetched first call (see `routePrefetch`) is accounted whether
             // or not the round ends up using it: its tokens were spent either way.
             const prefetchedRoute = routePrefetch
@@ -5091,6 +5171,7 @@ export function createNabySpec(deps: NabyEngineDeps = {}): EngineSpec {
                 return { text: stepText, ok: speechOk, toolCalls: stepTools.length, tools: [...stepTools] };
               },
               routeCall,
+              reviewCall,
               ...(prefetchedRoute ? { prefetchedRoute } : {}),
               propose,
               // §8.13 R9.5: a proposal that brought a participant in settles a

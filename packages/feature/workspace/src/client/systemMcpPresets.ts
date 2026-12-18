@@ -106,7 +106,7 @@ export type SystemMcpStatus = {
   /** Browser-OAuth presets: the sign-in, and whether the old API-token row is
    *  still the one in use (§4.4). */
   oauth?: { status: 'connected' | 'relogin' | 'none'; legacy: boolean };
-  status?: 'enabled' | 'proposed';
+  status?: 'enabled' | 'proposed' | 'disabled';
   /** Stored values of the fields marked NON-secret, so the form shows which
    *  account is connected instead of a blank box. Secrets are never in here. */
   nonSecretFields?: Record<string, string>;

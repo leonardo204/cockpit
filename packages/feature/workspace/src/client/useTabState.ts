@@ -7,7 +7,7 @@ import { applyTitleUpdate } from './titleLock';
 // `MMDD-HHmm-animal` string every list shows for the same session.
 import { untitledTabTitle } from './untitledTabTitle';
 import { clearTabInPlace } from './clearTab';
-import { closedSessionIdsForViewer } from './projectSessionTree';
+import { closedSessionIdsForViewer, deleteSession } from './projectSessionTree';
 import { projectOpenPlan } from './projectOpenPlan';
 import { reconcileUnreadTabs, snapshotStatuses } from './unreadSync';
 import { isDesktopApp } from '@cockpit/shared-utils';
@@ -476,7 +476,22 @@ export function useTabState({ initialCwd, initialSessionId, activeView }: UseTab
     // still goes through deleteSession from any screen.
     const closing = tabsRef.current.find((t) => t.id === tabId);
     const closingSessionId = closing ? closableSessionId(closing) : undefined;
-    if (closingSessionId && isDesktopApp()) pendingClosedRef.current.add(closingSessionId);
+    //
+    // IN THE DESKTOP WINDOW, CLOSING A TAB DELETES ITS CONVERSATION (user
+    // decision 2026-12-18). It goes through the same explicit delete as the
+    // session list's ×, so on a device registered for sync the conversation is
+    // removed on the other devices too — plan-naby 2.4 had made a tab close keep
+    // it there, and the user wants the × on a tab to mean delete. The server
+    // drops it from the open-session union in the same request and broadcasts,
+    // so nothing is queued here. /clear (below) still keeps the old session.
+    if (closingSessionId && isDesktopApp()) {
+      BrowserRuntime.runFork(
+        deleteSession(closing?.cwd ?? initialCwd ?? '', closingSessionId).pipe(
+          Effect.tapError((e) => Effect.sync(() => console.error('Failed to delete the closed tab\'s session:', e))),
+          Effect.catchAll(() => Effect.void),
+        ),
+      );
+    }
     setTabs((prev) => {
       const newTabs = prev.filter((t) => t.id !== tabId);
       if (tabId === activeTabId && newTabs.length > 0) {

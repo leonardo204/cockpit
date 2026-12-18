@@ -28,10 +28,11 @@ describe('the block', () => {
     expect(asideUsageNote(['Bash'])).toBeUndefined();
   });
 
-  it('says exec by default, repl only for the DOM or a screenshot, and that exec needs a full brief', () => {
+  it('says exec is the only Aside tool, and that exec needs a full brief (exec only, 2026-12-18)', () => {
     expect(ASIDE_USAGE_BLOCK.startsWith(ASIDE_USAGE_HEADING)).toBe(true);
-    expect(ASIDE_USAGE_BLOCK).toContain('Use it by default for browser work');
-    expect(ASIDE_USAGE_BLOCK).toMatch(/repl.*only when you must inspect the DOM or a screenshot/);
+    expect(ASIDE_USAGE_BLOCK).toContain('Use it for browser work');
+    expect(ASIDE_USAGE_BLOCK).toContain('It is the only Aside tool');
+    expect(ASIDE_USAGE_BLOCK).not.toContain('repl');
     expect(ASIDE_USAGE_BLOCK).toContain('exec does not see this conversation');
     expect(ASIDE_USAGE_BLOCK).toContain("the user's own request in their words");
     expect(ASIDE_USAGE_BLOCK).toContain('session_id');
@@ -95,8 +96,8 @@ describe('the turn wires it (source facts)', () => {
     expect(block).toContain('asideUsageNote(pSchemas.map((t) => t.name))');
   });
 
-  it('a native subagent carries it when the Aside server is connected', () => {
-    expect(src).toMatch(/e\.name === ASIDE_SERVER_NAME && isMcpEntryActive\(e\)/);
+  it('a native subagent carries it when Aside is on and its CLI is known', () => {
+    expect(src).toContain('const subagentAside = asideState.enabled && asideState.command !== undefined;');
     expect(src).toContain('withAsideUsage(withRules, subagentAside)');
   });
 });

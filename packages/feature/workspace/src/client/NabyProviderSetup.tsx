@@ -1642,7 +1642,7 @@ type McpRow = {
   headerKeys?: string[];
   /** 'proposed' = added by the chat agent, awaiting the user's approval before it
    *  runs; absent/'enabled' = active. */
-  status?: 'enabled' | 'proposed';
+  status?: 'enabled' | 'proposed' | 'disabled';
   /** 'oauth' = signs in through the browser (mcp-oauth-catalog §3.3): a status
    *  badge and a log-in button, no header field, no edit (the tokens are keyed
    *  by the name and belong to the URL they were issued for). */
@@ -2395,6 +2395,9 @@ function SystemMcpRow({
         <span className="text-xs">
           {proposed ? (
             <span className="text-warning">{t('systemMcp.proposed')}</span>
+          ) : state.configured && state.status === 'disabled' ? (
+            // Turned off in the harness map (specs/harness-map.md): kept, not loaded.
+            <span className="text-muted-foreground" data-testid={`system-mcp-disabled-${preset.name}`}>{t('systemMcp.disabled')}</span>
           ) : state.configured ? (
             <span className="text-success">{t('systemMcp.connected')}</span>
           ) : (
@@ -2611,6 +2614,11 @@ export function NabyMcpServers({ isOpen }: { isOpen: boolean }) {
                   {row.status === 'proposed' && (
                     <span className="shrink-0 text-[0.714rem] uppercase tracking-wide text-warning border border-warning/50 rounded px-1 py-px">
                       {t('providerSetup.mcpProposed')}
+                    </span>
+                  )}
+                  {row.status === 'disabled' && (
+                    <span className="shrink-0 text-[0.714rem] text-muted-foreground border border-border rounded px-1 py-px">
+                      {t('systemMcp.disabled')}
                     </span>
                   )}
                   {isOAuth && <McpOAuthStatusBadge status={oauthStatus} />}

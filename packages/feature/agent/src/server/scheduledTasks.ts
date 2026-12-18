@@ -1,6 +1,11 @@
+import { existsSync, readFileSync, renameSync } from 'node:fs';
+import { networkInterfaces } from 'node:os';
+import { randomUUID } from 'node:crypto';
+import { SCHEDULED_TASKS_FILE } from '@cockpit/shared-utils';
 import {
-  SCHEDULED_TASKS_FILE, readJsonFile, writeJsonFile, mutateJsonFile, withFileLock,
-} from '@cockpit/shared-utils';
+  TICK_MS, decideDue, getNextCronTime, hasNetwork, nextAfter,
+  type DueDecision, type MissedPolicy, type ScheduledRunInfo,
+} from './scheduledTaskRules';
 import { updateGlobalState } from './state/globalState';
 import { isRunActive, getRunSnapshot, getRunSessionId, requestStop } from './sessionRunHub';
 import { dispatchChat } from './engines/orchestrator';
@@ -37,78 +42,32 @@ export interface ScheduledTask {
   completed?: boolean;     // type=once: set after firing
   unread?: boolean;
   lastFiredAt?: number;
-  lastResult?: 'success' | 'error';
+  lastResult?: 'success' | 'error' | 'skipped';
   consecutiveFailures?: number; // resets on success; recurring tasks auto-pause at the threshold
   createdAt: number;
   sortIndex?: number;
+  // ---- specs/scheduled-tasks.md ----
+  /** A run missed while the machine slept or the app was closed (§2.3). Absent = 'run-late'. */
+  missed?: MissedPolicy;
+  /** Stop condition in the user's words; naby ends the task when it holds (§2.7). */
+  until?: string;
+  /** How late the last run was, in ms. Absent = on time. */
+  lastLateBy?: number;
+  /** When the last skipped occurrence was due. */
+  lastMissedAt?: number;
+  /** Who made it: the clock button, or naby from a conversation (§2.6). */
+  createdBy?: 'user' | 'naby';
+  /** The device that runs it (§2.5), from the store row. null/absent = this one. */
+  runOn?: string | null;
 }
 
 /** Recurring tasks auto-pause after this many consecutive failures (circuit breaker). */
 const MAX_CONSECUTIVE_FAILURES = 3;
 
-// ============================================
-// Cron Parser (minimal, supports: min hour dom month dow)
-// ============================================
-
-function parseCronField(field: string, min: number, max: number): number[] {
-  const values: number[] = [];
-  for (const part of field.split(',')) {
-    if (part === '*') {
-      for (let i = min; i <= max; i++) values.push(i);
-    } else if (part.includes('/')) {
-      const [range, stepStr] = part.split('/');
-      const step = parseInt(stepStr, 10);
-      const start = range === '*' ? min : parseInt(range, 10);
-      for (let i = start; i <= max; i += step) values.push(i);
-    } else if (part.includes('-')) {
-      const [a, b] = part.split('-').map(Number);
-      for (let i = a; i <= b; i++) values.push(i);
-    } else {
-      values.push(parseInt(part, 10));
-    }
-  }
-  return values;
-}
-
-/**
- * Calculate the next fire time for a cron expression.
- */
-export function getNextCronTime(cronExpr: string, after: Date = new Date()): number {
-  const parts = cronExpr.trim().split(/\s+/);
-  if (parts.length !== 5) return after.getTime() + 60000; // fallback 1 min
-
-  const minutes = parseCronField(parts[0], 0, 59);
-  const hours = parseCronField(parts[1], 0, 23);
-  const doms = parseCronField(parts[2], 1, 31);
-  const months = parseCronField(parts[3], 1, 12);
-  const dows = parseCronField(parts[4], 0, 6); // 0=Sunday
-
-  // Scan minute-by-minute starting from after + 1 min; cap at 366 days
-  const candidate = new Date(after);
-  candidate.setSeconds(0, 0);
-  candidate.setMinutes(candidate.getMinutes() + 1);
-
-  const limit = 366 * 24 * 60; // max iterations
-  for (let i = 0; i < limit; i++) {
-    const m = candidate.getMinutes();
-    const h = candidate.getHours();
-    const d = candidate.getDate();
-    const mo = candidate.getMonth() + 1;
-    const dow = candidate.getDay();
-
-    if (
-      minutes.includes(m) &&
-      hours.includes(h) &&
-      doms.includes(d) &&
-      months.includes(mo) &&
-      dows.includes(dow)
-    ) {
-      return candidate.getTime();
-    }
-    candidate.setMinutes(candidate.getMinutes() + 1);
-  }
-  return after.getTime() + 86400000; // fallback 1 day
-}
+// The cron parser lives in scheduledTaskRules.ts (pure, and importable by the
+// engine without a cycle through this file). Re-exported for the callers that
+// have always imported it from here.
+export { getNextCronTime } from './scheduledTaskRules';
 
 // ============================================
 // Send Chat Message — unified loopback-HTTP execution (#10 ws-converge)
@@ -139,6 +98,7 @@ const dispatchEngineMessageEff = (
   task: ScheduledTask,
   engine: string,
   startFresh: boolean,
+  run?: ScheduledRunInfo,
 ): Effect.Effect<boolean, AgentError> =>
   Effect.tryPromise({
     try: async () => {
@@ -169,6 +129,9 @@ const dispatchEngineMessageEff = (
         ...(startFresh ? {} : { sessionId: task.sessionId }),
         cwd: task.cwd,
         engine, // always 'naby' — kept on the params so the run is labelled
+        // What this turn is (specs/scheduled-tasks.md §2.3, §2.7): the engine
+        // says "running late" and offers naby_schedule_done from it.
+        ...(run ? { scheduled: run } : {}),
         // The model snapshot a task was created with. It is a REQUEST: naby's
         // preflight resolves it against the configured providers and answers
         // with a clear error if it cannot be honoured.
@@ -280,7 +243,7 @@ function resumeTargetExists(task: ScheduledTask): boolean {
  */
 const LEGACY_ENGINE_VALUES = ['claude', 'claude2'];
 
-export const sendChatMessageEff = (task: ScheduledTask): Effect.Effect<boolean, never> =>
+export const sendChatMessageEff = (task: ScheduledTask, run?: ScheduledRunInfo): Effect.Effect<boolean, never> =>
   Effect.gen(function* () {
     const requested = task.engine;
 
@@ -312,7 +275,7 @@ export const sendChatMessageEff = (task: ScheduledTask): Effect.Effect<boolean, 
       );
     }
 
-    return yield* dispatchEngineMessageEff(task, engine, startFresh);
+    return yield* dispatchEngineMessageEff(task, engine, startFresh, run);
   }).pipe(
     Effect.catchAll((err) =>
       Effect.gen(function* () {
@@ -331,8 +294,8 @@ export const sendChatMessageEff = (task: ScheduledTask): Effect.Effect<boolean, 
  * fireTask / fireTaskManual continue to use Promise/async so the manager's
  * scheduling logic stays unchanged.
  */
-async function sendChatMessage(task: ScheduledTask): Promise<boolean> {
-  return AppRuntime.runPromise(sendChatMessageEff(task));
+async function sendChatMessage(task: ScheduledTask, run?: ScheduledRunInfo): Promise<boolean> {
+  return AppRuntime.runPromise(sendChatMessageEff(task, run));
 }
 
 // ============================================
@@ -341,499 +304,390 @@ async function sendChatMessage(task: ScheduledTask): Promise<boolean> {
 
 type TaskFiredCallback = (task: ScheduledTask) => void;
 
-class ScheduledTaskManager {
-  private tasks: ScheduledTask[] = [];
-  private timers = new Map<string, ReturnType<typeof setTimeout>>();
-  /** Tasks currently inside fireTask — prevents reentrant double-fire (manual trigger + cron, HMR-leaked timer, etc.) */
+/** The store calls the scheduler makes (runtime Store, specs/scheduled-tasks.md §2.1). */
+type TaskStore = {
+  listScheduledTasks(): { id: string; data: string; runOn: string | null; createdAt: number }[];
+  getScheduledTask(id: string): { id: string; data: string; runOn: string | null; createdAt: number } | undefined;
+  putScheduledTask(row: { id: string; data: string; runOn?: string | null; createdAt?: number }): unknown;
+  deleteScheduledTask(id: string): boolean;
+  getSetting(key: string): string | undefined;
+  setSetting(key: string, value: string): void;
+};
+
+export type ScheduledTaskManagerDeps = {
+  store: () => TaskStore;
+  now: () => number;
+  /** Any network up? Local look only (§2.4). */
+  online: () => boolean;
+  send: (task: ScheduledTask, run: ScheduledRunInfo) => Promise<boolean>;
+  /** The pre-v27 task file, imported once (§2.1). */
+  legacyFile: string;
+  nextCron: (expr: string, after: Date) => number;
+};
+
+/** Where this device's local id lives (§2.5). Never synced: not on any allowlist. */
+export const DEVICE_LOCAL_ID_SETTING = 'device.localId';
+
+/** This device's local id, made on first use (§2.5). */
+export function localDeviceId(store: Pick<TaskStore, 'getSetting' | 'setSetting'>): string {
+  const have = store.getSetting(DEVICE_LOCAL_ID_SETTING)?.trim();
+  if (have) return have;
+  const id = randomUUID();
+  store.setSetting(DEVICE_LOCAL_ID_SETTING, id);
+  return id;
+}
+
+function taskFromRow(row: { id: string; data: string; runOn: string | null }): ScheduledTask | undefined {
+  try {
+    const t = JSON.parse(row.data) as ScheduledTask;
+    if (!t || typeof t !== 'object') return undefined;
+    return { ...t, id: row.id, runOn: row.runOn };
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * THE SCHEDULER (specs/scheduled-tasks.md §2).
+ *
+ * `app.db` is the only copy. Every call reads the rows it needs and writes the
+ * one it changed — there is no in-memory list to drift, so the two module
+ * instances this file is loaded as (server.mjs's and the API routes' bundle)
+ * cannot disagree. What IS in memory is what must not be shared through the
+ * database: the tick timer and the set of runs in flight.
+ *
+ * ONE TICK, NOT A TIMER PER TASK (scheduledTaskRules.ts explains why).
+ */
+export class ScheduledTaskManager {
+  /** Tasks inside a run — the guard against a second concurrent run of one task. */
   private firing = new Set<string>();
-  private initialized = false;
-  private initPromise: Promise<void> | null = null;
+  private inflight = new Map<string, Promise<void>>();
+  private ticker: ReturnType<typeof setInterval> | null = null;
+  private imported = false;
   private onTaskFired: TaskFiredCallback | null = null;
+  /** Tasks already logged as waiting for the network, so the log says it once. */
+  private offlineLogged = new Set<string>();
 
-  /**
-   * Ensure the manager is initialized (lazy init; supports calls from different module instances in API routes).
-   */
-  async ensureInit(): Promise<void> {
-    if (this.initialized) return;
-    if (this.initPromise) return this.initPromise;
-    this.initPromise = this.init();
-    return this.initPromise;
-  }
+  constructor(private readonly deps: ScheduledTaskManagerDeps) {}
 
-  /**
-   * Initialize: load tasks from disk and rebuild timers. Tasks belong to this data dir
-   * (COCKPIT_DIR), not a port — a single instance per data dir is enforced at startup
-   * (server.mjs's health-probe lock), so loading the whole file is correct and safe.
-   */
+  /** Start the tick (server process only) and run one at once. Idempotent. */
   async init(): Promise<void> {
-    if (this.initialized) return;
-    this.initialized = true;
-
-    this.tasks = await readJsonFile<ScheduledTask[]>(SCHEDULED_TASKS_FILE, []);
-
-    console.log(`[ScheduledTaskManager] Loaded ${this.tasks.length} scheduled tasks`);
-
-    // Rebuild timers (expired tasks get their nextFireTime recalculated or are marked completed)
-    for (const task of this.tasks) {
-      if (!task.paused && !task.completed) {
-        this.scheduleTask(task);
-      }
+    this.importLegacy();
+    if (!this.ticker) {
+      this.ticker = setInterval(() => void this.tick(), TICK_MS);
+      // Never the reason the process stays alive.
+      (this.ticker as { unref?: () => void }).unref?.();
+      console.log(`[ScheduledTaskManager] ${this.rows().length} scheduled task(s); checking every ${TICK_MS / 1000}s`);
     }
-    // scheduleTask may have modified nextFireTime / completed for expired tasks; persist
-    await this.saveToDisk();
+    await this.tick();
   }
 
-  /**
-   * Register a task-fired callback (used for WS broadcast).
-   */
+  /** Kept for callers that only need the data: imports, arms nothing. */
+  async ensureInit(): Promise<void> {
+    this.importLegacy();
+  }
+
+  /** Stop the tick. Tests; the app never stops it. */
+  stop(): void {
+    if (this.ticker) clearInterval(this.ticker);
+    this.ticker = null;
+  }
+
+  /** Resolves when every run started so far has finished. Tests. */
+  async idle(): Promise<void> {
+    while (this.inflight.size) await Promise.all([...this.inflight.values()]);
+  }
+
   setOnTaskFired(cb: TaskFiredCallback): void {
     this.onTaskFired = cb;
   }
 
-  /**
-   * Read tasks from disk (avoids in-memory inconsistency between dual module instances).
-   */
-  private async readTasksFromDisk(): Promise<ScheduledTask[]> {
-    return readJsonFile<ScheduledTask[]>(SCHEDULED_TASKS_FILE, []);
+  // ---- storage ----
+
+  /** The pre-v27 JSON file, moved into app.db once (§2.1). */
+  private importLegacy(): void {
+    if (this.imported) return;
+    this.imported = true;
+    const file = this.deps.legacyFile;
+    try {
+      if (!existsSync(file)) return;
+      const raw = JSON.parse(readFileSync(file, 'utf8')) as unknown;
+      if (!Array.isArray(raw)) throw new Error('not a task list');
+      const store = this.deps.store();
+      let moved = 0;
+      for (const t of raw as ScheduledTask[]) {
+        if (!t || typeof t.id !== 'string' || store.getScheduledTask(t.id)) continue;
+        const { runOn: _ignored, ...rest } = t;
+        store.putScheduledTask({
+          id: t.id,
+          data: JSON.stringify(rest),
+          runOn: null,
+          ...(typeof t.createdAt === 'number' ? { createdAt: t.createdAt } : {}),
+        });
+        moved += 1;
+      }
+      renameSync(file, `${file}.imported`);
+      console.log(`[ScheduledTaskManager] imported ${moved} task(s) from ${file}`);
+    } catch (e) {
+      // The file stays where it is; the next start tries again (§2.1).
+      console.warn('[ScheduledTaskManager] could not import the task file; leaving it for the next start:', e);
+    }
   }
 
-  /**
-   * Return all tasks for the current instance (reads from disk each time to ensure cross-instance consistency).
-   */
+  private rows(): ScheduledTask[] {
+    this.importLegacy();
+    const out: ScheduledTask[] = [];
+    for (const row of this.deps.store().listScheduledTasks()) {
+      const t = taskFromRow(row);
+      if (t) out.push(t);
+    }
+    return out;
+  }
+
+  private read(id: string): ScheduledTask | undefined {
+    const row = this.deps.store().getScheduledTask(id);
+    return row ? taskFromRow(row) : undefined;
+  }
+
+  private write(task: ScheduledTask): ScheduledTask {
+    const { runOn, ...rest } = task;
+    this.deps.store().putScheduledTask({ id: task.id, data: JSON.stringify(rest), runOn: runOn ?? null });
+    return task;
+  }
+
+  private patch(id: string, fields: Partial<ScheduledTask>): ScheduledTask | null {
+    const cur = this.read(id);
+    if (!cur) return null;
+    return this.write({ ...cur, ...fields, id });
+  }
+
+  /** This device's local id (§2.5). */
+  deviceId(): string {
+    return localDeviceId(this.deps.store());
+  }
+
+  /** Does this device run `task`? (§2.5) */
+  runsHere(task: Pick<ScheduledTask, 'runOn'>): boolean {
+    return !task.runOn || task.runOn === this.deviceId();
+  }
+
+  // ---- reads ----
+
   async getTasks(): Promise<ScheduledTask[]> {
-    await this.ensureInit();
-    const tasks = await this.readTasksFromDisk();
-    // Sort by sortIndex; tasks without sortIndex fall back to createdAt
+    const tasks = this.rows();
     tasks.sort((a, b) => (a.sortIndex ?? a.createdAt) - (b.sortIndex ?? b.createdAt));
     return tasks;
   }
 
-  /**
-   * Return the count of unread tasks (reads from disk each time).
-   */
+  async getTask(id: string): Promise<ScheduledTask | undefined> {
+    this.importLegacy();
+    return this.read(id);
+  }
+
   async getUnreadCount(): Promise<number> {
-    await this.ensureInit();
-    const tasks = await this.readTasksFromDisk();
-    return tasks.filter(t => t.unread).length;
+    return this.rows().filter((t) => t.unread).length;
   }
 
-  /**
-   * Add a task.
-   */
+  // ---- writes ----
+
+  /** Add a task. It runs on this device unless it names another (§2.5). */
   async addTask(task: ScheduledTask): Promise<ScheduledTask> {
-    await this.ensureInit();
-    const fullTask: ScheduledTask = { ...task };
-
-    // Append directly to disk (avoids dual-instance issues); locked read-modify-write.
-    await mutateJsonFile<ScheduledTask[]>(SCHEDULED_TASKS_FILE, [], (allTasks) => [...allTasks, fullTask]);
-
-    // Sync in-memory state (the server.mjs instance needs to set a timer)
-    this.tasks.push(fullTask);
-    if (!fullTask.paused && !fullTask.completed) {
-      this.scheduleTask(fullTask);
-    }
-    return fullTask;
+    this.importLegacy();
+    return this.write({ ...task, runOn: task.runOn ?? this.deviceId() });
   }
 
-  /**
-   * Update a task (read → modify → write to disk; avoids dual-instance issues).
-   */
   async updateTask(id: string, fields: Partial<ScheduledTask>): Promise<ScheduledTask | null> {
-    await this.ensureInit();
-    // Locked read-modify-write so a concurrent fireTask/saveToDisk can't interleave
-    // and revert this update (or vice-versa).
-    const task = await withFileLock(SCHEDULED_TASKS_FILE, async () => {
-      const allTasks = await readJsonFile<ScheduledTask[]>(SCHEDULED_TASKS_FILE, []);
-      const idx = allTasks.findIndex(t => t.id === id);
-      if (idx === -1) return null;
-      const updated = { ...allTasks[idx], ...fields };
-      allTasks[idx] = updated;
-      await writeJsonFile(SCHEDULED_TASKS_FILE, allTasks);
-      return updated;
-    });
-    if (!task) return null;
-
-    // Sync in-memory state (the server.mjs instance needs to rebuild its timer)
-    const memIdx = this.tasks.findIndex(t => t.id === id);
-    if (memIdx !== -1) {
-      this.tasks[memIdx] = task;
-      this.clearTimer(id);
-      if (!task.paused && !task.completed) {
-        this.scheduleTask(task);
-      }
-    }
-    return task;
+    this.importLegacy();
+    return this.patch(id, fields);
   }
 
-  /**
-   * Delete a task (read → modify → write to disk; avoids dual-instance issues).
-   */
   async deleteTask(id: string): Promise<boolean> {
-    await this.ensureInit();
-    const removed = await withFileLock(SCHEDULED_TASKS_FILE, async () => {
-      const allTasks = await readJsonFile<ScheduledTask[]>(SCHEDULED_TASKS_FILE, []);
-      const idx = allTasks.findIndex(t => t.id === id);
-      if (idx === -1) return false;
-      allTasks.splice(idx, 1);
-      await writeJsonFile(SCHEDULED_TASKS_FILE, allTasks);
-      return true;
-    });
-    if (!removed) return false;
-
-    // Sync in-memory state
-    const memIdx = this.tasks.findIndex(t => t.id === id);
-    if (memIdx !== -1) {
-      this.clearTimer(id);
-      this.tasks.splice(memIdx, 1);
-    }
-    return true;
+    this.importLegacy();
+    return this.deps.store().deleteScheduledTask(id);
   }
 
-  /**
-   * Pause a task.
-   */
   async pauseTask(id: string): Promise<ScheduledTask | null> {
     return this.updateTask(id, { paused: true });
   }
 
-  /**
-   * Resume a task.
-   */
+  /** Resume. A time already past moves to the next occurrence (a one-off: a minute from now). */
   async resumeTask(id: string): Promise<ScheduledTask | null> {
-    // Read latest data from disk
-    const allTasks = await readJsonFile<ScheduledTask[]>(SCHEDULED_TASKS_FILE, []);
-    const task = allTasks.find(t => t.id === id);
+    const task = await this.getTask(id);
     if (!task) return null;
-
-    // Recalculate nextFireTime
-    const now = Date.now();
+    const now = this.deps.now();
     let nextFireTime = task.nextFireTime;
-    if (nextFireTime <= now) {
-      if (task.type === 'interval' && task.intervalMinutes) {
-        nextFireTime = now + task.intervalMinutes * 60000;
-      } else if (task.type === 'cron' && task.cron) {
-        nextFireTime = getNextCronTime(task.cron);
-      } else {
-        // once type already expired; schedule 1 minute from now
-        nextFireTime = now + 60000;
-      }
-    }
-
-    // Reset the failure counter so a resumed task (incl. one auto-paused by the
-    // circuit breaker) gets a fresh set of attempts instead of re-tripping on the
-    // first failure.
+    if (nextFireTime <= now) nextFireTime = nextAfter(task, now, this.deps.nextCron) ?? now + 60_000;
+    // A resumed task (incl. one the circuit breaker paused) gets a fresh set of attempts.
     return this.updateTask(id, { paused: false, nextFireTime, consecutiveFailures: 0 });
   }
 
-  /**
-   * Manually trigger a task (runs in the background; returns immediately; does not affect the existing schedule).
-   * Skips paused / activeRange checks and sends the message directly.
-   */
-  async triggerTask(id: string): Promise<void> {
-    await this.ensureInit();
-    const allTasks = await readJsonFile<ScheduledTask[]>(SCHEDULED_TASKS_FILE, []);
-    const task = allTasks.find(t => t.id === id);
-    if (!task) return;
-
-    // Sync to in-memory state
-    const memIdx = this.tasks.findIndex(t => t.id === id);
-    if (memIdx !== -1) {
-      this.tasks[memIdx] = task;
-    } else {
-      this.tasks.push(task);
-    }
-
-    // Execute in the background to avoid blocking the HTTP request (sendChatMessage can take minutes)
-    this.fireTaskManual(id).catch(err => {
-      console.error(`[ScheduledTask] Manual trigger failed for ${id}:`, err);
-    });
+  /** End a task because its stop condition holds (§2.7). */
+  async completeTask(id: string): Promise<ScheduledTask | null> {
+    return this.updateTask(id, { completed: true });
   }
 
-  /** Internal implementation for manual trigger; skips paused / activeRange checks. */
-  private async fireTaskManual(id: string): Promise<void> {
-    // Share the same in-flight Set as fireTask: if the task is mid-flight from a
-    // cron tick, the manual trigger would otherwise start a second concurrent run
-    // against the same session (the route's 409 guard is the second line of defense).
-    if (this.firing.has(id)) {
-      console.warn(`[ScheduledTask] Skipping manual trigger of ${id}: still in flight`);
-      return;
-    }
-
-    const task = this.tasks.find(t => t.id === id);
-    if (!task) return;
-
-    console.log(`[ScheduledTask] Manual trigger ${id}: "${task.message}"`);
-
-    this.firing.add(id);
-    try {
-      const success = await sendChatMessage(task);
-
-      task.lastFiredAt = Date.now();
-      task.lastResult = success ? 'success' : 'error';
-      // Track the counter (a manual success clears the breaker) but never auto-pause on a
-      // user-initiated trigger — only the scheduled path trips the circuit breaker.
-      task.consecutiveFailures = success ? 0 : (task.consecutiveFailures ?? 0) + 1;
-      task.unread = true;
-
-      // Manual trigger does not change completed / nextFireTime; preserves the existing schedule
-      await this.saveToDisk();
-
-      if (this.onTaskFired) {
-        this.onTaskFired(task);
-      }
-    } finally {
-      this.firing.delete(id);
-    }
-  }
-
-  /**
-   * Mark a task as read.
-   */
   async markRead(id: string): Promise<void> {
     await this.updateTask(id, { unread: false });
   }
 
-  /**
-   * Mark tasks as read by sessionId (called when user views a tab).
-   */
   async markReadBySessionId(sessionId: string): Promise<void> {
-    await this.ensureInit();
-    await withFileLock(SCHEDULED_TASKS_FILE, async () => {
-      const allTasks = await readJsonFile<ScheduledTask[]>(SCHEDULED_TASKS_FILE, []);
-      let changed = false;
-      for (const task of allTasks) {
-        if (task.sessionId === sessionId && task.unread) {
-          task.unread = false;
-          changed = true;
-        }
-      }
-      if (changed) await writeJsonFile(SCHEDULED_TASKS_FILE, allTasks);
-    });
+    for (const t of this.rows()) if (t.sessionId === sessionId && t.unread) this.patch(t.id, { unread: false });
+  }
+
+  async markAllRead(): Promise<void> {
+    for (const t of this.rows()) if (t.unread) this.patch(t.id, { unread: false });
+  }
+
+  async reorderTasks(orderedIds: string[]): Promise<void> {
+    orderedIds.forEach((id, i) => this.patch(id, { sortIndex: i }));
   }
 
   /**
-   * REBIND every task bound to `fromSessionId` onto `toSessionId`.
-   *
-   * WHY THIS EXISTS (session-context-management §2.2). A task names the session it
-   * resumes, and "continue in a new tab" retires that session in everything but
-   * name: the user is now working in the continuation, which carries the handoff
-   * and the session-scoped memory. A task left pointing at the old id keeps firing
-   * unattended turns into a conversation nobody will read — the same silent-wrong-
-   * place failure the `startFresh` rebind above already fixes for a session that is
-   * GONE, applied to one that has merely been superseded.
-   *
-   * Same shape as `markReadBySessionId`: one locked read-modify-write on the file
-   * (which is the shared truth across the two module instances), plus a sync of the
-   * in-memory copy so this instance's already-armed timer fires against the new id
-   * rather than reverting the file on its next saveToDisk.
-   *
-   * IT DOES NOT `ensureInit()`, and that is the one difference from its neighbours.
-   * A rebind is a side effect of a chat action, reachable from the API-route module
-   * instance; initializing there would ARM A TIMER PER TASK in a process that was
-   * never meant to run them. The file is the shared truth, so writing it is enough:
-   * an uninitialized manager picks the new ids up when it does init, and an
-   * initialized one is patched in place below.
-   *
-   * Returns how many tasks moved, so the caller can log it and a test can assert it.
+   * REBIND every task bound to `fromSessionId` onto `toSessionId`
+   * (session-context-management §2.2): "continue in a new tab" retires the old
+   * session in everything but name, and a task left on it keeps firing into a
+   * conversation nobody reads. Returns how many tasks moved.
    */
   async rebindSession(fromSessionId: string, toSessionId: string): Promise<number> {
     if (!fromSessionId || !toSessionId || fromSessionId === toSessionId) return 0;
-    const moved = await withFileLock(SCHEDULED_TASKS_FILE, async () => {
-      const allTasks = await readJsonFile<ScheduledTask[]>(SCHEDULED_TASKS_FILE, []);
-      let count = 0;
-      for (const task of allTasks) {
-        if (task.sessionId === fromSessionId) {
-          task.sessionId = toSessionId;
-          count += 1;
-        }
-      }
-      if (count > 0) await writeJsonFile(SCHEDULED_TASKS_FILE, allTasks);
-      return count;
-    });
-    if (moved > 0) {
-      for (const task of this.tasks) {
-        if (task.sessionId === fromSessionId) task.sessionId = toSessionId;
-      }
-      console.log(
-        `[ScheduledTask] rebound ${moved} task(s) from session ${fromSessionId} to ${toSessionId}`,
-      );
+    let moved = 0;
+    for (const t of this.rows()) {
+      if (t.sessionId !== fromSessionId) continue;
+      this.patch(t.id, { sessionId: toSessionId });
+      moved += 1;
     }
+    if (moved > 0) console.log(`[ScheduledTask] rebound ${moved} task(s) from session ${fromSessionId} to ${toSessionId}`);
     return moved;
   }
 
+  // ---- running ----
+
   /**
-   * Mark all tasks as read (operates directly on disk; avoids dual-instance issues).
+   * One look at the wall clock (§2.2). Starts every due run without waiting for
+   * it; returns the ids it started.
    */
-  async markAllRead(): Promise<void> {
-    await this.ensureInit();
-    await withFileLock(SCHEDULED_TASKS_FILE, async () => {
-      const allTasks = await readJsonFile<ScheduledTask[]>(SCHEDULED_TASKS_FILE, []);
-      let changed = false;
-      for (const task of allTasks) {
-        if (task.unread) {
-          task.unread = false;
-          changed = true;
+  async tick(): Promise<string[]> {
+    const now = this.deps.now();
+    let tasks: ScheduledTask[];
+    try {
+      tasks = this.rows();
+    } catch (e) {
+      console.error('[ScheduledTaskManager] could not read tasks:', e);
+      return [];
+    }
+    const started: string[] = [];
+    let online: boolean | undefined;
+    for (const task of tasks) {
+      if (this.firing.has(task.id) || !this.runsHere(task)) continue;
+      const d = decideDue(task, now, this.deps.nextCron);
+      if (d.kind === 'wait') continue;
+      if (d.kind === 'outside-hours') {
+        this.patch(task.id, { nextFireTime: d.next });
+        continue;
+      }
+      if (d.kind === 'skip') {
+        this.skip(task, d);
+        continue;
+      }
+      online ??= this.deps.online();
+      if (!online) {
+        // §2.4: wait for the network; not a failure. The run stays due, so the
+        // tick after the network returns decides it again (late by then).
+        if (!this.offlineLogged.has(task.id)) {
+          this.offlineLogged.add(task.id);
+          console.log(`[ScheduledTask] ${task.id} is due but no network is up; waiting`);
+          logActivity('scheduled_task_run', { taskId: task.id, phase: 'offline', sessionId: task.sessionId });
         }
+        continue;
       }
-      if (changed) await writeJsonFile(SCHEDULED_TASKS_FILE, allTasks);
+      this.offlineLogged.delete(task.id);
+      started.push(task.id);
+      this.start(task, d, false);
+    }
+    return started;
+  }
+
+  private skip(task: ScheduledTask, d: Extract<DueDecision, { kind: 'skip' }>): void {
+    const fields: Partial<ScheduledTask> =
+      d.next === null
+        ? { completed: true, lastResult: 'skipped', lastMissedAt: d.dueAt, unread: true }
+        : { nextFireTime: d.next, lastMissedAt: d.dueAt };
+    const updated = this.patch(task.id, fields);
+    console.log(`[ScheduledTask] ${task.id}: skipped the run due ${new Date(d.dueAt).toISOString()} (${d.reason})`);
+    logActivity('scheduled_task_run', { taskId: task.id, phase: 'missed', sessionId: task.sessionId, dueAt: d.dueAt, reason: d.reason });
+    if (updated && d.next === null) this.onTaskFired?.(updated);
+  }
+
+  private start(task: ScheduledTask, d: { dueAt: number; lateBy: number }, manual: boolean): void {
+    this.firing.add(task.id);
+    const p = this.fire(task, d, manual)
+      .catch((err) => console.error(`[ScheduledTask] run of ${task.id} failed:`, err))
+      .finally(() => {
+        this.firing.delete(task.id);
+        this.inflight.delete(task.id);
+      });
+    this.inflight.set(task.id, p);
+  }
+
+  private async fire(task: ScheduledTask, d: { dueAt: number; lateBy: number }, manual: boolean): Promise<void> {
+    const startedAt = this.deps.now();
+    // Advance BEFORE the run (a run takes minutes): a tick or an edit meanwhile
+    // sees the next occurrence, not this one. A manual run leaves the schedule alone.
+    if (!manual && task.type !== 'once') {
+      const next = nextAfter(task, startedAt, this.deps.nextCron);
+      if (next !== null) this.patch(task.id, { nextFireTime: next });
+    }
+    console.log(`[ScheduledTask] ${manual ? 'manual run of' : 'firing'} ${task.id}${d.lateBy ? ` (${Math.round(d.lateBy / 60_000)} min late)` : ''}`);
+
+    const sent = { ...task };
+    const success = await this.deps.send(sent, {
+      taskId: task.id,
+      dueAt: d.dueAt,
+      lateBy: d.lateBy,
+      ...(task.until ? { until: task.until } : {}),
     });
-  }
 
-  /**
-   * Reorder tasks by writing sortIndex values based on the given id array order.
-   */
-  async reorderTasks(orderedIds: string[]): Promise<void> {
-    await this.ensureInit();
-    await withFileLock(SCHEDULED_TASKS_FILE, async () => {
-      const allTasks = await readJsonFile<ScheduledTask[]>(SCHEDULED_TASKS_FILE, []);
-      for (let i = 0; i < orderedIds.length; i++) {
-        const task = allTasks.find(t => t.id === orderedIds[i]);
-        if (task) task.sortIndex = i;
-      }
-      await writeJsonFile(SCHEDULED_TASKS_FILE, allTasks);
-    });
-  }
-
-  // ---- Internal ----
-
-  /**
-   * Schedule a task. If nextFireTime has already passed, recalculate the next fire time instead of firing immediately.
-   * Returns true if a timer was set, or false if the task has expired and cannot be rescheduled (once type).
-   */
-  private scheduleTask(task: ScheduledTask): boolean {
-    const now = Date.now();
-
-    if (task.nextFireTime <= now) {
-      // Expired: recalculate the next fire time
-      if (task.type === 'interval' && task.intervalMinutes) {
-        task.nextFireTime = now + task.intervalMinutes * 60000;
-      } else if (task.type === 'cron' && task.cron) {
-        task.nextFireTime = getNextCronTime(task.cron);
-      } else {
-        // once type has expired; mark as completed and do not schedule
-        task.completed = true;
-        return false;
+    // Read again: the user may have edited it, and naby_schedule_done may have
+    // completed it, while the run was going.
+    const cur = this.read(task.id);
+    if (!cur) return;
+    const failures = success ? 0 : (cur.consecutiveFailures ?? 0) + 1;
+    const fields: Partial<ScheduledTask> = {
+      lastFiredAt: this.deps.now(),
+      lastResult: success ? 'success' : 'error',
+      consecutiveFailures: failures,
+      unread: true,
+      ...(sent.sessionId !== task.sessionId ? { sessionId: sent.sessionId } : {}),
+    };
+    if (!manual) {
+      fields.lastLateBy = d.lateBy > 0 ? d.lateBy : undefined;
+      if (cur.type === 'once') fields.completed = true;
+      else if (!success && failures >= MAX_CONSECUTIVE_FAILURES) {
+        // Circuit breaker — only the scheduled path trips it.
+        fields.paused = true;
+        console.warn(`[ScheduledTask] auto-paused task ${task.id} after ${failures} consecutive failures`);
       }
     }
-
-    // Defensive: if a timer already exists for this task, clear it first.
-    // Map.set would otherwise overwrite the reference and leak the prior timer
-    // into Node's timer heap, where it would still fire and double-trigger fireTask.
-    this.clearTimer(task.id);
-
-    const delay = task.nextFireTime - now;
-    const timer = setTimeout(() => {
-      this.fireTask(task.id);
-    }, delay);
-    this.timers.set(task.id, timer);
-    return true;
-  }
-
-  private clearTimer(id: string): void {
-    const timer = this.timers.get(id);
-    if (timer) {
-      clearTimeout(timer);
-      this.timers.delete(id);
-    }
+    const updated = this.patch(task.id, fields);
+    if (updated) this.onTaskFired?.(updated);
   }
 
   /**
-   * Check whether the current time falls within the active time range for an interval task.
+   * Run a task now (the "run now" button). Skips paused / active-hours checks
+   * and leaves the schedule as it is. Not a task another device runs (§2.5).
    */
-  private isInActiveRange(task: ScheduledTask): boolean {
-    if (task.type !== 'interval' || !task.activeFrom || !task.activeTo) return true;
-    const now = new Date();
-    const [fh, fm] = task.activeFrom.split(':').map(Number);
-    const [th, tm] = task.activeTo.split(':').map(Number);
-    const current = now.getHours() * 60 + now.getMinutes();
-    const from = fh * 60 + fm;
-    const to = th * 60 + tm;
-    // Support cross-midnight ranges such as 22:00 ~ 06:00
-    if (from <= to) {
-      return current >= from && current <= to;
-    } else {
-      return current >= from || current <= to;
+  async triggerTask(id: string): Promise<void> {
+    const task = await this.getTask(id);
+    if (!task) return;
+    if (!this.runsHere(task)) {
+      console.warn(`[ScheduledTask] ${id} runs on another device; not running it here`);
+      return;
     }
-  }
-
-  private async fireTask(id: string): Promise<void> {
-    // Reentrancy guard: sendChatMessage can take minutes; without this, a manual
-    // trigger overlapping with cron, an HMR-leaked timer, or any other re-entry
-    // would start a second run against the same session and likely trip the engine's
-    // burst rate limit (the route's 409 guard would also reject it, recorded as error).
     if (this.firing.has(id)) {
-      console.warn(`[ScheduledTask] Skipping reentrant fire of ${id}: still in flight`);
+      console.warn(`[ScheduledTask] Skipping manual trigger of ${id}: still in flight`);
       return;
     }
-
-    const task = this.tasks.find(t => t.id === id);
-    if (!task || task.paused) return;
-
-    // Recurring task: if outside the active range, skip and schedule the next occurrence
-    if (!this.isInActiveRange(task)) {
-      console.log(`[ScheduledTask] Skipping task ${id}: outside active range ${task.activeFrom}-${task.activeTo}`);
-      if (task.type === 'interval' && task.intervalMinutes) {
-        task.nextFireTime = Date.now() + task.intervalMinutes * 60000;
-        this.scheduleTask(task);
-        await this.saveToDisk();
-      }
-      return;
-    }
-
-    console.log(`[ScheduledTask] Firing task ${id}: "${task.message}"`);
-
-    this.firing.add(id);
-    try {
-      // Execute the send
-      const success = await sendChatMessage(task);
-
-      // Update state
-      task.lastFiredAt = Date.now();
-      task.lastResult = success ? 'success' : 'error';
-      task.consecutiveFailures = success ? 0 : (task.consecutiveFailures ?? 0) + 1;
-      task.unread = true;
-
-      // Circuit breaker: stop a recurring task that keeps failing (e.g. persistent
-      // rate-limit / route-down) instead of retrying forever. The jsonl-missing case
-      // self-heals (fresh session), so this guards the *other* persistent failures.
-      const tripped =
-        !success && (task.consecutiveFailures ?? 0) >= MAX_CONSECUTIVE_FAILURES;
-
-      if (task.type === 'once') {
-        task.completed = true;
-      } else if (tripped) {
-        task.paused = true;
-        this.clearTimer(id);
-        console.warn(
-          `[ScheduledTask] auto-paused task ${id} after ${task.consecutiveFailures} consecutive failures`,
-        );
-      } else if (task.type === 'interval' && task.intervalMinutes) {
-        task.nextFireTime = Date.now() + task.intervalMinutes * 60000;
-        this.scheduleTask(task);
-      } else if (task.type === 'cron' && task.cron) {
-        task.nextFireTime = getNextCronTime(task.cron);
-        this.scheduleTask(task);
-      }
-
-      await this.saveToDisk();
-
-      // Notify the frontend
-      if (this.onTaskFired) {
-        this.onTaskFired(task);
-      }
-    } finally {
-      this.firing.delete(id);
-    }
-  }
-
-  private async saveToDisk(): Promise<void> {
-    try {
-      // Single instance per data dir (enforced at startup): the in-memory set IS the whole
-      // file. The lock serializes against updateTask/addTask/etc.
-      await mutateJsonFile<ScheduledTask[]>(SCHEDULED_TASKS_FILE, [], () => [...this.tasks]);
-    } catch (error) {
-      console.error('[ScheduledTaskManager] Failed to save:', error);
-    }
+    this.start(task, { dueAt: this.deps.now(), lateBy: 0 }, true);
   }
 }
 
@@ -848,4 +702,13 @@ class ScheduledTaskManager {
 // scheduled prompt would be double-dispatched, tripping Anthropic's burst rate
 // limit. Following the same pattern as PgPoolManager / RedisManager / etc.
 const g = globalThis as unknown as { __scheduledTaskManager?: ScheduledTaskManager };
-export const scheduledTaskManager = g.__scheduledTaskManager ?? (g.__scheduledTaskManager = new ScheduledTaskManager());
+export const scheduledTaskManager =
+  g.__scheduledTaskManager ??
+  (g.__scheduledTaskManager = new ScheduledTaskManager({
+    store: () => getStore(),
+    now: () => Date.now(),
+    online: () => hasNetwork(networkInterfaces()),
+    send: sendChatMessage,
+    legacyFile: SCHEDULED_TASKS_FILE,
+    nextCron: getNextCronTime,
+  }));

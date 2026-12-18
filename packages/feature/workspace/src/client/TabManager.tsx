@@ -32,6 +32,7 @@ import { isChatTab, isDiffTab, isMarkdownTab } from './tabKinds';
 import { MarkdownDocument } from './MarkdownDocument';
 import { DiffDocument } from './DiffDocument';
 import { deleteSession } from './projectSessionTree';
+import { isDesktopApp } from '@cockpit/shared-utils';
 import {
   FileBrowserPanel,
   FILES_DEFAULT_WIDTH,
@@ -681,7 +682,11 @@ export function TabManager({ initialCwd, initialSessionId, chatOnly = false, unl
     const tr = tRef.current;
     // An unsent message is the bigger loss (it is gone for good), so its words
     // win; otherwise the session's own (it stays in the session list).
-    const k = draft ? 'closeDraft' : 'closeWork';
+    // In the desktop window a close DELETES the conversation (useTabState
+    // closeTab, 2026-12-18), so a tab with work says delete; a browser screen
+    // only takes the tab off itself and keeps the old words.
+    const deletes = isDesktopApp() && hasSessionWork(tabId);
+    const k = deletes ? 'closeDelete' : draft ? 'closeDraft' : 'closeWork';
     void confirm(tr(`tabBar.${k}Message`), {
       title: tr(`tabBar.${k}Title`),
       confirmText: tr(`tabBar.${k}Confirm`),

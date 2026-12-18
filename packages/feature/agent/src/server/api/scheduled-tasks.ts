@@ -42,6 +42,7 @@ export const POST = handler((req) =>
       activeFrom?: string
       activeTo?: string
       cron?: string
+      missed?: "run-late" | "skip"
     }
     const {
       cwd,
@@ -56,6 +57,7 @@ export const POST = handler((req) =>
       activeFrom,
       activeTo,
       cron,
+      missed,
     } = body
     if (!cwd || !tabId || !sessionId || !message || !type) {
       return yield* Effect.fail(
@@ -114,6 +116,9 @@ export const POST = handler((req) =>
       nextFireTime,
       paused: false,
       createdAt: now,
+      createdBy: "user",
+      // specs/scheduled-tasks.md §2.3: absent = run late.
+      ...(missed === "skip" ? { missed } : {}),
     }
     const created = yield* addTaskEff(task)
     return ok({ task: created })
