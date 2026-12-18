@@ -309,7 +309,7 @@ export function TeamsPanel({
         onDoubleClick={() => void openBriefing(chat)}
         title={t('teamsPanel.doubleClickHint')}
       >
-        <span className={`w-2 h-2 rounded-full flex-shrink-0 ${chat.unread ? 'bg-brand' : 'bg-transparent'}`} />
+        <span className={`w-2 h-2 rounded-full flex-shrink-0 ${chat.unread ? 'bg-info' : 'bg-transparent'}`} />
         <div className="flex-1 min-w-0">
           <div className={`text-sm truncate ${chat.unread ? 'font-medium' : ''}`}>
             {chat.name}
@@ -449,7 +449,7 @@ export function TeamsPanel({
         {!collapsed && <span className="text-sm flex-1 text-left">Teams</span>}
         {unreadCount > 0 && (
           <span
-            className={`min-w-[18px] h-[18px] px-1 text-xs font-medium rounded-full flex items-center justify-center bg-brand text-white ${
+            className={`min-w-[18px] h-[18px] px-1 text-xs font-medium rounded-full flex items-center justify-center bg-info text-info-foreground ${
               collapsed ? 'absolute -top-1 -right-1' : ''
             }`}
           >

@@ -3862,10 +3862,7 @@
     "deleteAccountConfirm": "서버에 있는 이 계정의 동기화 데이터를 모두 지울까요? 각 기기의 대화는 남아요.",
     "deleteAccountConfirm2": "다른 기기도 동기화를 멈춰요. 다시 쓰려면 처음부터 새로 설정해야 해요. 정말 지울까요?",
     "status": {
-      "ok": "동기화를 마쳤어요 ({{ago}})",
-      "justNow": "방금",
-      "minutesAgo": "{{count}}분 전",
-      "hoursAgo": "{{count}}시간 전",
+      "ok": "동기화를 마쳤어요 ({{time}})",
       "running": "동기화하고 있어요",
       "runningCount": "동기화하고 있어요 ({{done}}/{{total}})",
       "pending": "올리지 않은 변경이 {{count}}건 있어요",

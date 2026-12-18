@@ -85,6 +85,26 @@
  * the list is as long as this file lets it be.
  */
 export const RELEASE_NOTES_MARKDOWN = `
+## 1.57.1 — 2026-12-18
+
+### en
+
+Two small changes to the sidebar.
+
+**Improved**
+
+- **The sync line says when.** It now shows the time the last sync finished, such as "Synced (2:57 PM)", with the date once it was another day. It used to say "just now" all the time, because sync runs every minute.
+- **Teams unread counts are blue.** The count beside Teams and the dot on unread chats are now blue, so they no longer look like naby's purple or the red of urgent to-dos.
+
+### ko
+
+사이드바 두 군데를 다듬었어요.
+
+**나아진 것**
+
+- **동기화 줄에 시각이 나와요.** 마지막 동기화를 마친 시각이 "동기화를 마쳤어요 (오후 2:57)"처럼 보이고, 다른 날이면 날짜도 붙어요. 동기화가 1분마다 돌아서 전에는 늘 "방금"으로만 보였어요.
+- **Teams 안 읽은 표시가 파란색이에요.** Teams 옆 개수와 안 읽은 대화 점이 파란색으로 바뀌어, 나비의 보라색이나 급한 할 일의 빨간색과 헷갈리지 않아요.
+
 ## 1.57.0 — 2026-12-17
 
 ### en

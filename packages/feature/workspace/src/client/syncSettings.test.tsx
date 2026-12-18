@@ -6,7 +6,7 @@ import { I18nextProvider } from 'react-i18next';
 import i18n from '@cockpit/shared-i18n';
 import { SyncSettingsPanel } from './SyncSettingsPanel';
 import type { SyncStatusView } from './effect/syncClient';
-import { syncStatusText } from './SyncStatusLine';
+import { syncStatusText, syncedAt } from './SyncStatusLine';
 
 /**
  * Settings → Account and sync (plan-naby 2.2). Rendered statically per phase
@@ -55,12 +55,28 @@ describe('SettingsModal wiring', () => {
   });
 });
 
+describe('when the last sync finished', () => {
+  // Local-time dates, so the checks hold in any time zone.
+  const now = new Date(2026, 11, 17, 15, 0).getTime();
+  it('is a clock time today, not "just now"', () => {
+    expect(syncedAt(new Date(2026, 11, 17, 14, 57).getTime(), now, 'ko')).toBe('오후 2:57');
+    expect(syncedAt(new Date(2026, 11, 17, 9, 5).getTime(), now, 'en')).toBe('9:05 AM');
+  });
+  it('adds the date once it is another day', () => {
+    expect(syncedAt(new Date(2026, 11, 16, 9, 5).getTime(), now, 'ko')).toBe('12월 16일 오전 9:05');
+  });
+  it('names the time in the status line', () => {
+    const t = i18n.getFixedT('ko');
+    expect(syncStatusText({ state: 'ok', at: new Date(2026, 11, 17, 14, 57).getTime() }, now, t, 'ko')).toBe('동기화를 마쳤어요 (오후 2:57)');
+  });
+});
+
 describe('the sync status line', () => {
   const t = i18n.getFixedT('ko');
   const now = Date.UTC(2026, 11, 17, 10, 0);
   it('says each state in the words of skill-hub-sync §6', () => {
     expect(syncStatusText({ state: 'hidden' }, now, t)).toBeNull();
-    expect(syncStatusText({ state: 'ok', at: now - 3 * 60_000 }, now, t)).toBe('동기화를 마쳤어요 (3분 전)');
+    expect(syncStatusText({ state: 'ok', at: now - 3 * 60_000 }, now, t)).toMatch(/^동기화를 마쳤어요 \(.+\)$/);
     expect(syncStatusText({ state: 'running', done: 12, total: 40 }, now, t)).toBe('동기화하고 있어요 (12/40)');
     expect(syncStatusText({ state: 'pending', count: 3 }, now, t)).toBe('올리지 않은 변경이 3건 있어요');
     expect(syncStatusText({ state: 'offline' }, now, t)).toBe('회사망에 연결되면 동기화해요');

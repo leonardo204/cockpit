@@ -3862,10 +3862,7 @@
     "deleteAccountConfirm": "Delete all of this account's sync data on the server? Each device keeps its conversations.",
     "deleteAccountConfirm2": "Your other devices stop syncing too, and using sync again means setting it up from the start. Delete it?",
     "status": {
-      "ok": "Synced ({{ago}})",
-      "justNow": "just now",
-      "minutesAgo": "{{count}} min ago",
-      "hoursAgo": "{{count}} h ago",
+      "ok": "Synced ({{time}})",
       "running": "Syncing",
       "runningCount": "Syncing ({{done}}/{{total}})",
       "pending": "{{count}} change(s) not sent yet",

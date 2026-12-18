@@ -16,20 +16,30 @@ import { useWebSocket } from '@cockpit/shared-ui';
 import { Effect } from 'effect';
 import { syncAction, type SyncIndicatorView } from './effect/syncClient';
 
-function ago(at: number, now: number, t: (k: string, o?: Record<string, unknown>) => string): string {
-  const s = Math.max(0, Math.round((now - at) / 1000));
-  if (s < 60) return t('sync.status.justNow');
-  const m = Math.round(s / 60);
-  if (m < 60) return t('sync.status.minutesAgo', { count: m });
-  return t('sync.status.hoursAgo', { count: Math.round(m / 60) });
+/**
+ * When the last pass finished, as a clock time ("오후 3:42"), with the date once
+ * it is not today. A pass runs every minute, so "just now" was always true and
+ * told the user nothing.
+ */
+export function syncedAt(at: number, now: number, lang: string): string {
+  const d = new Date(at);
+  const today = new Date(now).toDateString() === d.toDateString();
+  return today
+    ? d.toLocaleTimeString(lang, { hour: 'numeric', minute: '2-digit' })
+    : d.toLocaleString(lang, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 }
 
-export function syncStatusText(i: SyncIndicatorView, now: number, t: (k: string, o?: Record<string, unknown>) => string): string | null {
+export function syncStatusText(
+  i: SyncIndicatorView,
+  now: number,
+  t: (k: string, o?: Record<string, unknown>) => string,
+  lang = 'ko',
+): string | null {
   switch (i.state) {
     case 'hidden':
       return null;
     case 'ok':
-      return t('sync.status.ok', { ago: ago(i.at, now, t) });
+      return t('sync.status.ok', { time: syncedAt(i.at, now, lang) });
     case 'running':
       return i.total ? t('sync.status.runningCount', { done: i.done ?? 0, total: i.total }) : t('sync.status.running');
     case 'pending':
@@ -52,7 +62,7 @@ export function syncStatusText(i: SyncIndicatorView, now: number, t: (k: string,
 const NEEDS_USER = new Set(['relogin', 'approval', 'quota', 'update']);
 
 export function SyncStatusLine({ onOpen, collapsed = false }: { onOpen: () => void; collapsed?: boolean }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [indicator, setIndicator] = useState<SyncIndicatorView>({ state: 'hidden' });
   const [now, setNow] = useState(() => Date.now());
 
@@ -68,10 +78,10 @@ export function SyncStatusLine({ onOpen, collapsed = false }: { onOpen: () => vo
   }, []);
   useWebSocket({ url: '/ws/global-state', onMessage: onPush });
 
-  // "3 minutes ago" stays true without a push.
+  // The date appears once the last pass is from another day.
   useEffect(() => {
     if (indicator.state !== 'ok') return;
-    const id = setInterval(() => setNow(Date.now()), 30_000);
+    const id = setInterval(() => setNow(Date.now()), 60_000);
     return () => clearInterval(id);
   }, [indicator.state]);
 
@@ -82,7 +92,7 @@ export function SyncStatusLine({ onOpen, collapsed = false }: { onOpen: () => vo
     return () => window.removeEventListener('online', wake);
   }, []);
 
-  const text = syncStatusText(indicator, now, t);
+  const text = syncStatusText(indicator, now, t, i18n.language);
   if (!text) return null;
   const alert = NEEDS_USER.has(indicator.state);
   return (
