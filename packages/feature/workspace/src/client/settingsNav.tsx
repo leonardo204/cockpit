@@ -70,7 +70,7 @@ export type SettingsNavGroup = { titleKey?: string; items: SettingsNavItem[] };
 export const SETTINGS_NAV: SettingsNavGroup[] = [
   {
     items: [
-      { id: 'general', labelKey: 'settings.general', Icon: SettingsIcon, tone: 'bg-slate-500', keywords: ['테마', '언어', '글꼴', '폰트', '폴더', 'theme', 'language', 'font', 'folder', 'dark', 'light'] },
+      { id: 'general', labelKey: 'settings.general', Icon: SettingsIcon, tone: 'bg-slate-500', keywords: ['테마', '언어', '글꼴', '폰트', '폴더', '알림', '팝업', 'theme', 'language', 'font', 'folder', 'dark', 'light', 'notification'] },
       { id: 'sync', labelKey: 'sync.title', Icon: RefreshCw, tone: 'bg-blue-500', keywords: ['동기화', '기기', '계정', '복구', 'sync', 'device', 'account', 'recovery'] },
     ],
   },

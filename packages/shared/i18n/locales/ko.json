@@ -3876,5 +3876,19 @@
     "labsTitle": "실험 기능",
     "labsDeviceSync": "기기 간 동기화 (미리보기)",
     "labsDeviceSyncNote": "켜면 설정에 계정과 동기화가 나타나요. 회사 계정으로 로그인해 여러 기기에서 같은 대화를 이어 쓸 수 있어요. 아직 시험 중인 기능이에요."
+  },
+  "desktopNotify": {
+    "title": "시스템 알림",
+    "statusAllowed": "허용됨 — 시스템이 나비 알림을 보여 주고 있어요",
+    "statusBlocked": "차단됨 — 시스템이 나비 알림을 막았어요",
+    "statusUnknown": "아직 확인하지 않았어요",
+    "statusUnsupported": "이 기기는 시스템 알림을 지원하지 않아요",
+    "checkedAt": "{{time}} 확인",
+    "blockedHint": "시스템 설정에서 Naby 알림을 허용한 뒤 테스트를 다시 보내 주세요.",
+    "enabled": "작업 완료·확인 요청·Teams 메시지를 시스템 알림으로 받기",
+    "test": "테스트 알림 보내기",
+    "testing": "확인하는 중…",
+    "openSystem": "시스템 알림 설정 열기",
+    "updateApp": "나비를 업데이트하면 여기서 시스템 알림을 관리할 수 있어요."
   }
 }

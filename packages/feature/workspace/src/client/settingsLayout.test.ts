@@ -220,7 +220,7 @@ describe('every settings block is a section', () => {
   // device sync preview switch (plan-naby 2.5) — kept off the nav until it ships.
   // Account and sync itself is a nav row of its own, listed only with the switch on.
   const EXPECTED: Record<string, number> = {
-    general: 4, // theme + language (merged) + fonts (2026-08-06) + project folder (2026-10-13)
+    general: 5, // theme + language (merged) + fonts (2026-08-06) + project folder (2026-10-13) + system notifications, desktop only (2026-12-18)
     provider: 2, // engine choice + API keys; the embedding model (moved from memory, 2026-12-17)
     // browser support in the app, browser notifications in a browser: one of
     // the two renders, but the source carries both.

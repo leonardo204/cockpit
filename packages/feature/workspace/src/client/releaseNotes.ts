@@ -85,6 +85,24 @@
  * the list is as long as this file lets it be.
  */
 export const RELEASE_NOTES_MARKDOWN = `
+## 1.57.3 — 2026-12-18
+
+### en
+
+See and control naby's system notifications in Settings.
+
+**New**
+
+- **System notifications in Settings > General.** It shows whether your system is showing naby's notifications, as of the last one naby sent, and when. Send a test notification to check again, open your system's notification settings in one click, or turn naby's notifications off. The sidebar badges stay either way.
+
+### ko
+
+나비의 시스템 알림을 설정에서 확인하고 켜고 끌 수 있어요.
+
+**새로 생긴 것**
+
+- **설정 > 일반 > 시스템 알림.** 나비가 마지막으로 보낸 알림을 시스템이 보여 줬는지 막았는지, 언제 확인했는지 보여요. 테스트 알림으로 다시 확인하고, 버튼 하나로 시스템 알림 설정을 열고, 나비 알림을 끌 수도 있어요. 사이드바 배지는 어느 쪽이든 그대로예요.
+
 ## 1.57.2 — 2026-12-18
 
 ### en

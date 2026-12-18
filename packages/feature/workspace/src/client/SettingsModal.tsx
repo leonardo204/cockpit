@@ -23,6 +23,7 @@ import { UpdatePanel } from './UpdatePanel';
 import { BrowserAccessSettings } from './BrowserAccessSettings';
 import { RemoteAccessSettings } from './RemoteAccessSettings';
 import { BrowserNotificationSettings } from './BrowserNotificationSettings';
+import { DesktopNotificationSettings } from './DesktopNotificationSettings';
 // P15-06. The scoped-memory review + delete panel. Given the active session/cwd
 // so its `session`/`project` scopes are addressable; `user` scope needs neither.
 // It reads its own summary (`fetchMemorySummary`, exported from that file) and
@@ -422,6 +423,15 @@ export function SettingsModal({ isOpen, onClose, sessionId, cwd, requestedSectio
               <SettingsSection title={t('projectFolder.title')}>
                 <ProjectFolderSettingsPanel />
               </SettingsSection>
+
+              {/* SYSTEM NOTIFICATIONS — desktop only: whether the OS showed
+                  naby's last banner, the switch, a test, and the OS page. A
+                  browser has its own half under Connections (browser-access R20). */}
+              {isDesktopApp() ? (
+                <SettingsSection title={t('desktopNotify.title')}>
+                  <DesktopNotificationSettings />
+                </SettingsSection>
+              ) : null}
               </>
             ) : null}
 

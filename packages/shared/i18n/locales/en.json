@@ -3876,5 +3876,19 @@
     "labsTitle": "Experimental",
     "labsDeviceSync": "Device sync (preview)",
     "labsDeviceSyncNote": "Shows Account and sync in Settings: sign in with your company account to continue the same conversations on several devices. Still being tested."
+  },
+  "desktopNotify": {
+    "title": "System notifications",
+    "statusAllowed": "Allowed — your system is showing naby's notifications",
+    "statusBlocked": "Blocked — your system stopped naby's notifications",
+    "statusUnknown": "Not checked yet",
+    "statusUnsupported": "This device does not support system notifications",
+    "checkedAt": "checked {{time}}",
+    "blockedHint": "Allow Naby in your system settings, then send the test again.",
+    "enabled": "Get finished work, requests for your answer and Teams messages as system notifications",
+    "test": "Send a test notification",
+    "testing": "Checking…",
+    "openSystem": "Open system notification settings",
+    "updateApp": "Update naby to manage system notifications here."
   }
 }
