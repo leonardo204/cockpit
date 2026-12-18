@@ -47,7 +47,8 @@ export { MobileSideRail, type RailItem } from './mobile/MobileSideRail';
 
 // Workspace sidebar contributions (chat-domain panels mounted by app's Workspace)
 export { PinnedSessionsPanel } from './PinnedSessionsPanel';
-export { ScheduledTasksPanel } from './ScheduledTasksPanel';
+export { ScheduledTasksPanel, openScheduledTasksSettings } from './ScheduledTasksPanel';
+export * from './scheduledTaskView';
 export { GlobalSessionMonitor, type GlobalSession } from './GlobalSessionMonitor';
 // The × on a recent-sessions row: the shared control plus the pure rules behind
 // it. `withoutRecentSession` is exported because the OWNER of the recents array
@@ -73,6 +74,7 @@ export { useChatStream } from './useChatStream';
 export { useChatSearch } from './useChatSearch';
 export { usePinnedSessions } from './usePinnedSessions';
 export { useScheduledTasks } from './useScheduledTasks';
+export type { ScheduledTask } from './useScheduledTasks';
 // The account's plan windows — a shared store, not per-tab state. See the
 // module header for why, and for when it refetches.
 export { useSubscriptionUsage, refreshSubscriptionUsage } from './subscriptionUsage';

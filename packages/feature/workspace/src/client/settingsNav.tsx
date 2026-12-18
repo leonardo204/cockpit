@@ -9,7 +9,7 @@
  * Telegram and Teams on one long page — "too cluttered". Now:
  *
  *   (top)       일반 · 계정과 동기화 (preview only)
- *   에이전트     나비 · AI 모델 · 기억 · 하네스 · 권한
+ *   에이전트     나비 · 예약 작업 · AI 모델 · 기억 · 하네스 · 권한
  *   연결        MCP 서버 · Teams · 텔레그램 · 원격 접속 · 음성 입력
  *   (bottom)    정보
  *
@@ -24,6 +24,7 @@
 import {
   Bot,
   Brain,
+  CalendarClock,
   Cpu,
   Info,
   Mic,
@@ -44,6 +45,7 @@ export type SettingsSectionId =
   | 'general'
   | 'sync'
   | 'agents'
+  | 'scheduled'
   | 'provider'
   | 'memory'
   | 'harness'
@@ -78,6 +80,7 @@ export const SETTINGS_NAV: SettingsNavGroup[] = [
     titleKey: 'settings.groupAgent',
     items: [
       { id: 'agents', labelKey: 'agentManager.title', Icon: Bot, tone: 'bg-violet-500', keywords: ['나비', '에이전트', '지침', '참가자', 'agent', 'instructions', 'persona'] },
+      { id: 'scheduled', labelKey: 'scheduledTasks.title', Icon: CalendarClock, tone: 'bg-cyan-600', keywords: ['예약', '스케줄', '반복', '정기', '매일', '크론', 'schedule', 'scheduled', 'cron', 'recurring', 'task'] },
       { id: 'provider', labelKey: 'settings.navProvider', Icon: Cpu, tone: 'bg-indigo-500', keywords: ['모델', '엔진', 'API 키', 'Claude', 'OpenAI', 'Gemini', '임베딩', '의미 검색', 'model', 'engine', 'key', 'embedding', 'semantic'] },
       { id: 'memory', labelKey: 'memoryReview.title', Icon: Brain, tone: 'bg-emerald-500', keywords: ['기억', '학습', '메모리', 'memory', 'learning'] },
       { id: 'harness', labelKey: 'harnessReview.title', Icon: Puzzle, tone: 'bg-orange-500', keywords: ['스킬', '명령', '하네스', '조직', 'skill', 'command', 'harness', 'org'] },

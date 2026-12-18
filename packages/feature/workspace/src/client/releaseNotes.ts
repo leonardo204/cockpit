@@ -85,6 +85,34 @@
  * the list is as long as this file lets it be.
  */
 export const RELEASE_NOTES_MARKDOWN = `
+## 1.58.1 — 2026-12-18
+
+### en
+
+Scheduled tasks get their own page in Settings, and remote access comes back by itself after a reboot.
+
+**New**
+
+- **Settings › Scheduled tasks.** Every task in one place: select one to see what it sends, its schedule in words, the next and last run, how missed runs are handled and when it ends, with run now, edit, pause, open conversation and delete. Selecting a task in the sidebar list now opens it here.
+
+**Fixed**
+
+- **Remote access after a reboot.** When naby started before Tailscale had connected, phones could not reach the PC until Settings was opened. naby now keeps retrying until Tailscale is ready, and checks the connection every few minutes.
+- **Dates in the scheduled tasks list** are written in your language instead of Chinese.
+
+### ko
+
+예약 작업을 설정에서 관리할 수 있고, 재부팅 뒤 원격 접속이 저절로 다시 연결돼요.
+
+**새로 생긴 것**
+
+- **설정 › 예약 작업.** 모든 예약 작업을 한곳에서 봐요. 항목을 누르면 보내는 메시지, 말로 풀어 쓴 일정, 다음·마지막 실행, 놓친 실행 처리, 끝나는 조건이 나오고, 지금 실행·편집·일시정지·대화 열기·삭제를 할 수 있어요. 사이드바 예약 작업 목록에서 항목을 누르면 이 화면으로 열려요.
+
+**고친 것**
+
+- **재부팅 뒤 원격 접속.** 나비가 Tailscale보다 먼저 켜지면, 설정 화면을 열기 전까지 폰에서 접속이 안 됐어요. 이제 Tailscale이 준비될 때까지 스스로 다시 시도하고, 몇 분마다 연결을 확인해요.
+- **예약 작업 목록의 날짜**가 중국어 형식("12月21日") 대신 화면 언어로 나와요.
+
 ## 1.58.0 — 2026-12-18
 
 ### en

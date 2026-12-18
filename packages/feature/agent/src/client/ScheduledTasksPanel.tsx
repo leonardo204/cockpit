@@ -5,12 +5,31 @@ import { useTranslation } from 'react-i18next';
 import type { ScheduledTask } from './useScheduledTasks';
 import { ScheduleTaskPopover } from './ScheduleTaskPopover';
 import { projectNameFromCwd } from '@cockpit/shared-utils';
+import { publishTopic } from '@cockpit/effect-react';
+import { Topics } from '@cockpit/effect-services';
+import {
+  formatNextFire,
+  formatSchedule,
+  scheduledTaskAnchor,
+  SCHEDULED_TASKS_SETTINGS_SECTION,
+  STATUS_DOT,
+  taskStatus,
+} from './scheduledTaskView';
+
+/** Settings › Scheduled tasks, opened on one task when `id` is given. The
+ *  popover is a glance; managing a task happens there (user request
+ *  2026-12-18: a row used to jump to the task's session). */
+export function openScheduledTasksSettings(id?: string): void {
+  publishTopic(Topics.OpenSettings, {
+    section: SCHEDULED_TASKS_SETTINGS_SECTION,
+    ...(id ? { focus: scheduledTaskAnchor(id) } : {}),
+  });
+}
 
 interface ScheduledTasksPanelProps {
   collapsed?: boolean;
   tasks: ScheduledTask[];
   unreadCount: number;
-  onSwitchProject: (cwd: string, sessionId: string) => void;
   onPause: (id: string) => void;
   onResume: (id: string) => void;
   onTrigger: (id: string) => void;
@@ -22,39 +41,6 @@ interface ScheduledTasksPanelProps {
 
 function getProjectName(cwd: string): string {
   return projectNameFromCwd(cwd) || cwd;
-}
-
-function formatNextFire(ts: number, t: (key: string, opts?: Record<string, unknown>) => string): string {
-  if (!ts) return '-';
-  const diff = ts - Date.now();
-  if (diff <= 0) return t('scheduledTasks.aboutToTrigger');
-  if (diff < 60000) return t('scheduledTasks.secondsLater', { count: Math.ceil(diff / 1000) });
-  if (diff < 3600000) return t('scheduledTasks.minutesLater', { count: Math.ceil(diff / 60000) });
-  if (diff < 86400000) {
-    const h = Math.floor(diff / 3600000);
-    const m = Math.ceil((diff % 3600000) / 60000);
-    return m > 0 ? t('scheduledTasks.hoursMinutesLater', { h, m }) : t('scheduledTasks.hoursLater', { h });
-  }
-  return new Date(ts).toLocaleDateString('zh-CN', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
-}
-
-function formatType(task: ScheduledTask, t: (key: string, opts?: Record<string, unknown>) => string): string {
-  if (task.type === 'once') return t('scheduledTasks.onceType', { minutes: task.delayMinutes });
-  if (task.type === 'interval') {
-    const base = t('scheduledTasks.everyNMinutes', { minutes: task.intervalMinutes });
-    if (task.activeFrom && task.activeTo) return `${base} (${task.activeFrom}-${task.activeTo})`;
-    return base;
-  }
-  if (task.type === 'cron') return task.cron || 'cron';
-  return task.type;
-}
-
-function getStatusColor(task: ScheduledTask): string {
-  if (task.unread) return 'bg-destructive';
-  if (task.completed) return 'bg-muted-foreground';
-  if (task.paused) return 'bg-warning';
-  if (task.lastResult === 'error') return 'bg-destructive';
-  return 'bg-success';
 }
 
 function getStatusText(task: ScheduledTask, t: (key: string) => string): string {
@@ -83,7 +69,6 @@ export function ScheduledTasksPanel({
   collapsed,
   tasks,
   unreadCount,
-  onSwitchProject,
   onPause,
   onResume,
   onTrigger,
@@ -92,7 +77,8 @@ export function ScheduledTasksPanel({
   onUpdateTask,
   onReorder,
 }: ScheduledTasksPanelProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const locale = i18n.language;
   const [isOpen, setIsOpen] = useState(false);
   const [editingTask, setEditingTask] = useState<ScheduledTask | null>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -231,15 +217,16 @@ export function ScheduledTasksPanel({
                     } ${dragIndex === index ? 'opacity-50' : ''} ${
                       dragOverIndex === index ? 'border-t-2 border-brand' : ''
                     }`}
+                    data-testid="scheduled-task-row"
                     onClick={() => {
-                      onSwitchProject(task.cwd, task.sessionId);
                       if (task.unread) onMarkRead(task.id);
                       setIsOpen(false);
+                      openScheduledTasksSettings(task.id);
                     }}
                   >
                     <div className="flex items-start gap-2">
                       {/* Status dot */}
-                      <span className={`mt-1.5 w-2 h-2 rounded-full flex-shrink-0 ${getStatusColor(task)}`} />
+                      <span className={`mt-1.5 w-2 h-2 rounded-full flex-shrink-0 ${STATUS_DOT[taskStatus(task)]}`} />
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-2">
                           <span className="text-xs text-muted-foreground font-mono">{getProjectName(task.cwd)}</span>
@@ -250,9 +237,9 @@ export function ScheduledTasksPanel({
                           {task.message}
                         </div>
                         <div className="flex items-center gap-3 mt-1 text-xs text-muted-foreground">
-                          <span>{formatType(task, t)}</span>
+                          <span>{formatSchedule(task, t, locale)}</span>
                           <span>·</span>
-                          <span>{task.paused ? t('scheduledTasks.paused') : formatNextFire(task.nextFireTime, t)}</span>
+                          <span>{task.paused ? t('scheduledTasks.paused') : formatNextFire(task.nextFireTime, t, Date.now(), locale)}</span>
                           {task.lastFiredAt && (
                             <>
                               <span>·</span>
@@ -331,17 +318,18 @@ export function ScheduledTasksPanel({
                       <div
                         key={task.id}
                         className="group px-3 py-2 hover:bg-accent transition-colors border-b border-border/50 opacity-60 cursor-pointer"
+                        data-testid="scheduled-task-row"
                         onClick={() => {
-                          onSwitchProject(task.cwd, task.sessionId);
                           setIsOpen(false);
+                          openScheduledTasksSettings(task.id);
                         }}
                       >
                         <div className="flex items-start gap-2">
-                          <span className={`mt-1.5 w-2 h-2 rounded-full flex-shrink-0 ${getStatusColor(task)}`} />
+                          <span className={`mt-1.5 w-2 h-2 rounded-full flex-shrink-0 ${STATUS_DOT[taskStatus(task)]}`} />
                           <div className="flex-1 min-w-0">
                             <div className="text-sm text-foreground truncate">{task.message}</div>
                             <div className="text-xs text-muted-foreground mt-0.5">
-                              {formatType(task, t)} · {task.lastResult === 'success' ? t('scheduledTasks.success') : task.lastResult === 'skipped' ? t('scheduledTasks.skipped') : t('scheduledTasks.failure')}
+                              {formatSchedule(task, t, locale)} · {task.lastResult === 'success' ? t('scheduledTasks.success') : task.lastResult === 'skipped' ? t('scheduledTasks.skipped') : t('scheduledTasks.failure')}
                             </div>
                           </div>
                           <div className="flex-shrink-0 flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
@@ -363,6 +351,17 @@ export function ScheduledTasksPanel({
               </>
             )}
           </div>
+          <button
+            type="button"
+            data-testid="scheduled-tasks-manage"
+            onClick={() => {
+              setIsOpen(false);
+              openScheduledTasksSettings();
+            }}
+            className="flex-shrink-0 border-t border-border px-3 py-2 text-left text-xs text-brand hover:bg-accent rounded-b-lg"
+          >
+            {t('scheduledTasks.manageInSettings')}
+          </button>
         </div>
       )}
 

@@ -48,6 +48,7 @@ import { NabyUserInstructions } from './NabyUserInstructions';
 // the user for a critical decision and sends its final report.
 import { NabyTelegramSettings } from './NabyTelegramSettings';
 import { NabyTeamsSettings } from './NabyTeamsSettings';
+import { ScheduledTasksSettings } from './ScheduledTasksSettings';
 // org-harness-sync M2. The org harness card — version, Skill Hub key status, the
 // org skills and the §4.5 same-name copy choices (no on/off switch: the org
 // harness is mandatory, §4.8). Sits at
@@ -104,12 +105,14 @@ interface SettingsModalProps {
   /** Folded foldable (one pane): Close / Back move from the header to a side
    *  rail on the trailing edge (specs/mobile-ui.md §4.4). */
   mobileRail?: boolean;
+  /** Open a conversation (Settings › Scheduled tasks "open session"). */
+  onOpenSession?: (cwd: string, sessionId: string) => void;
 }
 
 // The section list, its groups, icons and search live in ./settingsNav
 // (settings-ia-reorg §3.6, 2026-12-17). Earlier history of this list — why the
 // rows are what they are — is in that spec's §3.1–§3.3.
-export function SettingsModal({ isOpen, onClose, sessionId, cwd, requestedSection, mobile, mobileRail = false }: SettingsModalProps) {
+export function SettingsModal({ isOpen, onClose, sessionId, cwd, requestedSection, mobile, mobileRail = false, onOpenSession }: SettingsModalProps) {
   const { t, i18n } = useTranslation();
   const { theme, setTheme } = useTheme();
   const [appVersion, setAppVersion] = useState<string>('');
@@ -465,6 +468,19 @@ export function SettingsModal({ isOpen, onClose, sessionId, cwd, requestedSectio
             {/* Teams and Telegram were the second and third block of the old
                 "연결" page; each is its own page now (settings-ia-reorg §3.6).
                 The page title above names them, so no section heading. */}
+            {section === 'scheduled' ? (
+              <ScheduledTasksSettings
+                  isOpen={isOpen}
+                  {...(onOpenSession
+                    ? {
+                        onOpenSession: (taskCwd: string, sid: string) => {
+                          onClose();
+                          onOpenSession(taskCwd, sid);
+                        },
+                      }
+                    : {})}
+                />
+            ) : null}
             {section === 'teams' ? <NabyTeamsSettings isOpen={isOpen} /> : null}
             {section === 'telegram' ? <NabyTelegramSettings isOpen={isOpen} /> : null}
 

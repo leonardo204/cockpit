@@ -964,6 +964,7 @@ export function Workspace({ initialCwd, initialSessionId }: WorkspaceProps) {
         isOpen={isSettingsOpen}
         onClose={() => setIsSettingsOpen(false)}
         requestedSection={settingsRequest}
+        onOpenSession={handleSwitchProject}
         // Active project cwd + its current session, so the Memory section
         // (P15-06) can address `session`/`project`-scoped memory. Read from the
         // ref at render time — the modal only reloads while open, so the value

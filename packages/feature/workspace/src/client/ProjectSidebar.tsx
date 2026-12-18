@@ -859,7 +859,6 @@ export function ProjectSidebar({
           collapsed={collapsed}
           tasks={scheduledTasks}
           unreadCount={scheduledUnread}
-          onSwitchProject={onSwitchProject}
           onPause={pauseTask}
           onResume={resumeTask}
           onTrigger={triggerTask}

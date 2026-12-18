@@ -16,7 +16,7 @@ describe('settings navigation', () => {
   it('groups: top, 에이전트, 연결, bottom — every section once', () => {
     expect(SETTINGS_NAV.map((g) => g.titleKey ?? null)).toEqual([null, 'settings.groupAgent', 'settings.groupConnect', null]);
     expect(SETTINGS_NAV_ITEMS.map((i) => i.id)).toEqual([
-      'general', 'sync', 'agents', 'provider', 'memory', 'harness', 'permissions',
+      'general', 'sync', 'agents', 'scheduled', 'provider', 'memory', 'harness', 'permissions',
       'connections', 'teams', 'telegram', 'remote', 'voice', 'about',
     ]);
   });

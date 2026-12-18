@@ -157,7 +157,7 @@ describe('creating from a conversation asks on a card in sentences (§2.8)', () 
     expect(text).not.toContain('{');
     const before = getStore().listScheduledTasks().filter((r) => JSON.parse(r.data).sessionId === sessionId);
     expect(before).toHaveLength(0);
-    resolveApproval((card as { approvalId: string }).approvalId, { behavior: 'allow' });
+    resolveApproval((card as unknown as { approvalId: string }).approvalId, { behavior: 'allow' });
     await running;
     const after = getStore().listScheduledTasks().filter((r) => JSON.parse(r.data).sessionId === sessionId);
     expect(after).toHaveLength(1);
