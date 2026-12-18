@@ -9,6 +9,7 @@ import {
 } from './voice';
 import { DONE_MARKER, VERIFIED_MARKER_PREFIX } from './autonomy';
 import {
+  renderVoiceLanguageLine,
   serializeStyleFingerprint,
   STYLE_FINGERPRINT_KEY,
   VOICE_TURN_REWRITE_CAP,
@@ -17,6 +18,7 @@ import {
   type StyleFingerprint,
 } from '../../../../../../../dist/naby-runtime.mjs';
 import type { JudgeBackend } from './reflection';
+import { REPORT_LANGUAGE_LINE, withNamedReportLanguage } from './backgroundJobReport';
 
 // ---------------------------------------------------------------------------
 // Fixtures
@@ -580,5 +582,58 @@ describe('createVoicePort — what it measures the answer against', () => {
     await port.render(req(polite));
     expect(backend.calls).toHaveLength(0);
     expect(readVoiceStats(store).byReason.endings).toBeUndefined();
+  });
+});
+
+describe('createVoicePort — a background-job report answers in the app language', () => {
+  // The turn's only "user" text is our English notice. Read from it, an English
+  // answer looked right, and the notice's own sentence about language switched
+  // the check off: a Korean user got the report in English after every job.
+  const NOTICE = [
+    '[system] The background job job-0001 you started has ended — it finished successfully.',
+    '',
+    '  command: npm run check',
+    '',
+    'Read the end of its output before you say anything about it, then tell the user how it went.',
+    REPORT_LANGUAGE_LINE,
+  ].join('\n');
+  const ENGLISH_REPORT =
+    'The check finished normally. The quality got better, but the cost went down by less than we expected, so the old way is still worth keeping for the small announcements.';
+  const KOREAN_REPORT = '검사가 정상으로 끝났어요. 품질은 좋아졌지만 비용은 기대보다 덜 줄어서, 작은 공고에는 예전 방식을 남겨 둘 만해요.';
+
+  it('without the app language, the English notice made an English answer look right', async () => {
+    const backend = fakeBackend(KOREAN_REPORT);
+    const port = createVoicePort({ store: fakeStore(), stage: 'egg', learningAllowed: true, turnText: NOTICE, resolveBackend: async () => backend });
+    expect(await port.render(req(ENGLISH_REPORT))).toBe(ENGLISH_REPORT);
+    expect(backend.calls).toHaveLength(0);
+  });
+
+  it('with the app language set to Korean, an English report is rendered in Korean', async () => {
+    const store = fakeStore();
+    const backend = fakeBackend(KOREAN_REPORT);
+    const port = createVoicePort({
+      store,
+      stage: 'egg',
+      learningAllowed: true,
+      turnText: withNamedReportLanguage(NOTICE, 'ko'),
+      fixedLanguage: 'ko',
+      resolveBackend: async () => backend,
+    });
+    expect(await port.render(req(ENGLISH_REPORT))).toBe(KOREAN_REPORT);
+    expect(String(backend.calls[0]!.system)).toContain('Render the answer in Korean');
+    expect(readVoiceStats(store).byReason.language).toBe(1);
+  });
+
+  it('leaves a Korean report alone', async () => {
+    const backend = fakeBackend(KOREAN_REPORT);
+    const port = createVoicePort({ store: fakeStore(), stage: 'egg', learningAllowed: true, turnText: NOTICE, fixedLanguage: 'ko', resolveBackend: async () => backend });
+    expect(await port.render(req(KOREAN_REPORT))).toBe(KOREAN_REPORT);
+    expect(backend.calls).toHaveLength(0);
+  });
+
+  it('names the language in the line every persona turn carries', () => {
+    expect(renderVoiceLanguageLine('ko')).toContain('Answer in Korean');
+    expect(renderVoiceLanguageLine('en')).toContain('Answer in English');
+    expect(renderVoiceLanguageLine()).toContain('the language the user wrote this turn in');
   });
 });

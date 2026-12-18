@@ -121,6 +121,27 @@ export const REPORT_LANGUAGE_LINE =
   'not in the language of this notice.';
 
 /**
+ * THE SAME SENTENCE WITH THE LANGUAGE NAMED, put in by the engine when it runs the
+ * turn (it can read Settings › Language; the builders above cannot).
+ *
+ * "The language the user has been writing in" was still not enough: the notice
+ * is the latest user-role message, so the model read the notice as the user's
+ * writing and answered a Korean user in English. Naming the language leaves the
+ * model nothing to infer.
+ */
+export function namedReportLanguageLine(lang: 'ko' | 'en'): string {
+  const name = lang === 'ko' ? 'Korean' : 'English';
+  return `Write your reply in ${name}, the language the user set naby to, not in the language of this notice.`;
+}
+
+/** Swap the generic line for the named one. A prompt without the line (a notice
+ *  built elsewhere) gets the named line appended, so every report turn has one. */
+export function withNamedReportLanguage(prompt: string, lang: 'ko' | 'en'): string {
+  const named = namedReportLanguageLine(lang);
+  return prompt.includes(REPORT_LANGUAGE_LINE) ? prompt.replace(REPORT_LANGUAGE_LINE, named) : `${prompt}\n${named}`;
+}
+
+/**
  * What the follow-up turn is asked to do.
  *
  * ENGLISH, like `DEFAULT_KICKOFF_TEXT`, because this server has no locale — and

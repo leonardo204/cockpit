@@ -39,6 +39,8 @@ import {
   verifyVoiceRewrite,
   voiceRewriteMode,
   voiceUserLanguage,
+  voiceLanguageOfApp,
+  VOICE_LANGUAGE_NAME,
   VOICE_MIN_PROSE_CHARS,
   VOICE_TIMEOUT_MS,
   VOICE_TURN_REWRITE_CAP,
@@ -114,6 +116,13 @@ export type VoicePortDeps = {
    * fallback for callers with no such notion, and on step 1 the two are identical.
    */
   turnText?: string;
+  /**
+   * The language the answer must be in, from Settings › Language, on a turn the
+   * user did not type (a background-job report). Its "user" text is our English
+   * notice, so reading the language from it judged an English answer correct and
+   * the notice's own "write in the user's language" switched the check off.
+   */
+  fixedLanguage?: 'ko' | 'en';
   /** Test seam: which backend answers. Production resolves the reflection judge's
    *  backend, imported rather than re-derived (§8). */
   resolveBackend?: () => Promise<JudgeBackend | undefined>;
@@ -404,10 +413,12 @@ export function createVoicePort(deps: VoicePortDeps): VoicePort {
         const userText =
           deps.turnText && deps.turnText.trim().length > 0 ? deps.turnText : req.userText;
         const fingerprint = readFingerprint(deps.store);
+        const fixedTarget = deps.fixedLanguage ? voiceLanguageOfApp(deps.fixedLanguage) : undefined;
         const deviation = detectVoiceDeviation({
           answer: split.body,
           userText,
           ...(fingerprint ? { fingerprint } : {}),
+          ...(fixedTarget ? { userLanguage: fixedTarget } : {}),
         });
         if (
           !shouldRestyle({
@@ -440,13 +451,15 @@ export function createVoicePort(deps: VoicePortDeps): VoicePort {
         // thing that must not decide it is the rewrite itself (runtime
         // `VoiceRewriteMode`): a call made for an ending deviation is a restyle even
         // if the model hands back a translation, and it is refused for being one.
-        const mode = voiceRewriteMode({ deviation, userText });
+        // A fixed language is the user's own choice in Settings, so the notice's
+        // wording cannot count as a language directive that forces 'style'.
+        const mode = fixedTarget ? (deviation === 'language' ? 'language' : 'style') : voiceRewriteMode({ deviation, userText });
         // The target language for a translation comes from the USER's own words,
         // never from the answer. If this turn does not carry enough of them to say
         // (which `detectVoiceDeviation` would not have called a language deviation
         // anyway), the strict mode applies — the fallback direction is always the
         // one that refuses more.
-        const target = mode === 'language' ? voiceUserLanguage(userText) : undefined;
+        const target = mode === 'language' ? (fixedTarget ?? voiceUserLanguage(userText)) : undefined;
         const verifyOptions: VoiceVerifyOptions =
           mode === 'language' && target !== undefined
             ? { mode: 'language', targetLanguage: target }
@@ -457,6 +470,9 @@ export function createVoicePort(deps: VoicePortDeps): VoicePort {
           answer: split.body,
           userText,
           mode: verifyOptions.mode,
+          ...(deps.fixedLanguage && verifyOptions.mode === 'language'
+            ? { targetLanguageName: VOICE_LANGUAGE_NAME[deps.fixedLanguage] }
+            : {}),
           // NO STYLE LINE. The fingerprint describes how the user TYPES prompts
           // ("uses the plain ~다 ending"), and handing it to the rewrite steered
           // polite answers into the plain register — the opposite of what the

@@ -312,7 +312,8 @@ import { readPersonaAutonomy } from '../lib/personaAutonomy';
 import { stageInstruction } from '../lib/stageTurn';
 import { fastGrowthInstruction } from '../lib/fastGrowth';
 import { handoffInstruction } from '../lib/sessionHandoff';
-import { JOB_REPORT_SOURCE, makeJobSink } from '../lib/backgroundJobReport';
+import { JOB_REPORT_SOURCE, makeJobSink, withNamedReportLanguage } from '../lib/backgroundJobReport';
+import { readAppLanguage } from '../lib/appLanguage';
 import { isUnlinkedProjectCwd } from '@cockpit/shared-utils';
 /** Said when a turn is sent in a synced project with no folder on this device. */
 const UNLINKED_PROJECT_MESSAGE =
@@ -2340,7 +2341,14 @@ export function createNabySpec(deps: NabyEngineDeps = {}): EngineSpec {
         // still an address, and the words after it were the user's actual request.
         // Leaving the `@name` in would send the model a handle it has no reason to
         // understand, and stripping the whole line would throw the request away.
-        const turnText = addressedAgent ? addressed!.taskText : ctx.prompt ?? '';
+        // A BACKGROUND-JOB REPORT IS ANSWERED IN THE APP'S LANGUAGE. Its prompt is
+        // our English notice, the only "user" message of the turn, and the model
+        // answered a Korean user in English after every job. Settings › Language
+        // decides instead, named in the prompt, the style line and the voice layer.
+        const reportLanguage = ctx.params.source === JOB_REPORT_SOURCE ? await readAppLanguage(store) : undefined;
+        const turnText = addressedAgent ? addressed!.taskText
+          : reportLanguage ? withNamedReportLanguage(ctx.prompt ?? '', reportLanguage)
+          : ctx.prompt ?? '';
         // ---- one routing model call, raw (multi-agent-chat §8.2) ------------
         //
         // Tool-less, writes nothing; `runRound`'s `accountRoute` records its
@@ -2697,7 +2705,7 @@ export function createNabySpec(deps: NabyEngineDeps = {}): EngineSpec {
                   // An unreadable setting is not a reason to fail a turn.
                   fingerprintLine = undefined;
                 }
-                return [fingerprintLine, renderVoiceLanguageLine()].filter(Boolean).join(' ');
+                return [fingerprintLine, renderVoiceLanguageLine(reportLanguage)].filter(Boolean).join(' ');
               })()
             : undefined;
         if (styleLine) console.log('[engine:naby] style line: injected (+ language directive)');
@@ -3807,6 +3815,7 @@ export function createNabySpec(deps: NabyEngineDeps = {}): EngineSpec {
           // voice, and simply leaves no totals behind.
           learningAllowed: capturesMemory,
           turnText,
+          ...(reportLanguage ? { fixedLanguage: reportLanguage } : {}),
           // Production leaves both unset and the layer resolves the reflection
           // judge's backend for itself. See `NabyEngineDeps.resolveVoiceBackend`
           // for why an injected model resolver silences it instead.

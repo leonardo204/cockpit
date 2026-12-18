@@ -85,6 +85,24 @@
  * the list is as long as this file lets it be.
  */
 export const RELEASE_NOTES_MARKDOWN = `
+## 1.57.2 — 2026-12-18
+
+### en
+
+naby reports finished background work in your language.
+
+**Fixed**
+
+- When a background task finished, naby's report could come back in English even though you use naby in Korean. The report now follows Settings > Language, and if a reply still comes back in the wrong language, naby translates it before you see it.
+
+### ko
+
+백그라운드 작업 결과를 쓰는 언어로 알려 줘요.
+
+**고친 것**
+
+- 백그라운드 작업이 끝난 뒤 나비가 결과를 알려 줄 때, 한국어로 쓰고 있어도 영어로 답하는 일이 있었어요. 이제 설정 > 언어를 따르고, 그래도 다른 언어로 나오면 보여 드리기 전에 옮겨요.
+
 ## 1.57.1 — 2026-12-18
 
 ### en

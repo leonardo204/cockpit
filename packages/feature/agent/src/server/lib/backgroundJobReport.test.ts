@@ -59,6 +59,8 @@ import {
   reportFinishedJob,
   JOB_REPORT_SOURCE,
   type JobReportDispatch,
+  namedReportLanguageLine,
+  withNamedReportLanguage,
 } from './backgroundJobReport';
 import type { JobRecord } from '../../../../../../../dist/naby-runtime.mjs';
 
@@ -306,5 +308,23 @@ describe('the wiring, asserted on the source', () => {
 
   it('stamps the run with a source of its own', () => {
     expect(JOB_REPORT_SOURCE).toBe('background-job');
+  });
+});
+
+describe('the report names the app language', () => {
+  it('swaps the generic line for one that names the language', () => {
+    const prompt = `notice\n${REPORT_LANGUAGE_LINE}`;
+    const ko = withNamedReportLanguage(prompt, 'ko');
+    expect(ko).not.toContain(REPORT_LANGUAGE_LINE);
+    expect(ko).toContain('Write your reply in Korean');
+    expect(withNamedReportLanguage(prompt, 'en')).toContain('Write your reply in English');
+  });
+
+  it('adds the line to a notice that lacks it', () => {
+    expect(withNamedReportLanguage('notice', 'ko')).toBe(`notice\n${namedReportLanguageLine('ko')}`);
+  });
+
+  it('every built report still carries the line the engine swaps', () => {
+    expect(buildJobReportPrompt(finished())).toContain(REPORT_LANGUAGE_LINE);
   });
 });
