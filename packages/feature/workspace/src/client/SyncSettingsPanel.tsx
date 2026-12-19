@@ -20,6 +20,7 @@ import { useTranslation } from 'react-i18next';
 import { BrowserRuntime } from '@cockpit/effect-runtime';
 import { Effect } from 'effect';
 import { syncAction, type SyncAnswer, type SyncDeviceView, type SyncProjectView, type SyncStatusView } from './effect/syncClient';
+import { projectCodeText } from './syncCodeView';
 
 const POLL_MS = 3000;
 
@@ -101,16 +102,29 @@ export function SyncSettingsPanel({ initial }: { initial?: SyncStatusView }) {
       <p className="text-sm font-medium">{t('sync.projectsTitle')}</p>
       <p className="text-xs text-muted-foreground">{t('sync.projectsNote')}</p>
       <ul className="divide-y divide-border rounded-md border border-border">
-        {projects.map((p) => (
+        {projects.map((p) => {
+          const code = projectCodeText(p, t);
+          return (
           <li key={p.commonId} className="flex items-center gap-2 px-3 py-1.5 text-sm">
-            <span className="flex-1 truncate">{p.title}</span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate">{p.title}</span>
+              {code ? (
+                <span
+                  className={`block text-xs ${code.tone === 'warn' ? 'text-amber-600' : 'text-muted-foreground'}`}
+                  data-testid="sync-project-code"
+                >
+                  {code.text}
+                </span>
+              ) : null}
+            </span>
             {p.unlinked && <span className="text-xs text-muted-foreground">{t('sync.linkFolderNeeded')}</span>}
             <label className="flex items-center gap-1 text-xs">
               <input type="checkbox" checked={p.enabled} disabled={busy} onChange={() => void toggleProject(p)} data-testid="sync-project-toggle" />
               {t('sync.projectOn')}
             </label>
           </li>
-        ))}
+          );
+        })}
         <li className="px-3 py-1.5 text-xs text-muted-foreground">{t('sync.teamsNotSynced')}</li>
       </ul>
     </div>

@@ -32,7 +32,7 @@ import { isChatTab, isDiffTab, isMarkdownTab } from './tabKinds';
 import { MarkdownDocument } from './MarkdownDocument';
 import { DiffDocument } from './DiffDocument';
 import { deleteSession } from './projectSessionTree';
-import { isDesktopApp } from '@cockpit/shared-utils';
+import { isDesktopApp, LINK_UNLINKED_PROJECT_EVENT } from '@cockpit/shared-utils';
 import {
   FileBrowserPanel,
   FILES_DEFAULT_WIDTH,
@@ -97,6 +97,16 @@ export function TabManager({ initialCwd, initialSessionId, chatOnly = false, unl
       setLinking(false);
     }
   }, [initialCwd, t]);
+  // The composer's first send in an unlinked project asks for the folder here.
+  useEffect(() => {
+    if (!unlinked) return;
+    const onAsk = (e: Event) => {
+      const cwd = (e as CustomEvent<{ cwd?: string }>).detail?.cwd;
+      if (cwd === initialCwd && !linking) void linkFolder();
+    };
+    window.addEventListener(LINK_UNLINKED_PROJECT_EVENT, onAsk);
+    return () => window.removeEventListener(LINK_UNLINKED_PROJECT_EVENT, onAsk);
+  }, [unlinked, initialCwd, linking, linkFolder]);
   // Tab state management. `activeView` is pinned to 'agent' — the only panel
   // left — so unread bookkeeping keeps treating the chat as foreground.
   const {

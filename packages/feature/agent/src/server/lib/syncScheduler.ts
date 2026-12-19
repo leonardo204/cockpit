@@ -47,7 +47,9 @@ export type SyncIndicator =
   | { state: 'approval' }
   | { state: 'quota' }
   | { state: 'update' }
-  | { state: 'off'; at?: number };
+  | { state: 'off'; at?: number }
+  /** Conversations are in step; some git projects' code is not (plan-naby 2.3b). */
+  | { state: 'code'; at: number; unsynced: number; blocked: number; failed: number; cloning: number };
 
 type Sched = {
   started: boolean;
@@ -102,6 +104,19 @@ function schedule(ms: number): void {
   sched.timer.unref?.();
 }
 
+/** The code half of the last pass (plan-naby 2.3b), or undefined when all is in step. */
+export function codeCounts(last?: SyncRunSummary): { unsynced: number; blocked: number; failed: number; cloning: number } | undefined {
+  if (!last || last.error) return undefined;
+  const code = last.code ?? [];
+  const c = {
+    unsynced: code.filter((x) => x.dirty > 0 || x.ahead > 0).length,
+    blocked: code.filter((x) => x.behind > 0 && (x.blocked === 'dirty' || x.blocked === 'diverged')).length,
+    failed: last.cloneFailed?.length ?? 0,
+    cloning: last.cloning?.length ?? 0,
+  };
+  return c.unsynced + c.blocked + c.failed + c.cloning > 0 ? c : undefined;
+}
+
 /** What the indicator says when no pass is running. */
 async function settleIndicator(store: Store, last?: SyncRunSummary): Promise<void> {
   const st = await syncStatus(store, false);
@@ -121,6 +136,8 @@ async function settleIndicator(store: Store, last?: SyncRunSummary): Promise<voi
   if (!syncAutoOn(store)) return setIndicator({ state: 'off', ...(sched.lastOkAt ? { at: sched.lastOkAt } : {}) });
   const pending = await syncPendingCount(store).catch(() => 0);
   if (pending > 0) return setIndicator({ state: 'pending', count: pending });
+  const code = codeCounts(last);
+  if (sched.lastOkAt && code) return setIndicator({ state: 'code', at: sched.lastOkAt, ...code });
   if (sched.lastOkAt) return setIndicator({ state: 'ok', at: sched.lastOkAt });
   return setIndicator({ state: 'hidden' });
 }

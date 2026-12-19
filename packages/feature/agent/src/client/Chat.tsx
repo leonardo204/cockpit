@@ -1,6 +1,6 @@
 'use client';
 
-import { isUnlinkedProjectCwd } from '@cockpit/shared-utils';
+import { isUnlinkedProjectCwd, LINK_UNLINKED_PROJECT_EVENT } from '@cockpit/shared-utils';
 import { useState, useCallback, useMemo, useRef, useEffect } from 'react';
 import { setSessionWork } from './composerDrafts';
 import { reconcileTurnLimit } from './reconcileWindow';
@@ -919,6 +919,19 @@ export function Chat({ tabId, initialCwd, initialSessionId, engine, planMode: pl
     restoreNonceRef.current += 1;
     setComposerRestore({ nonce: restoreNonceRef.current, content: m.content, ...(m.images ? { images: m.images } : {}) });
   }, []);
+  // AN UNLINKED PROJECT (plan-naby 2.3b): the composer works, but the first
+  // send asks for a folder on this device first — the conversation needs one to
+  // run in. The text goes back into the composer (the composer clears itself on
+  // send), so it is still there once the project reopens in its folder: the
+  // session draft carries it across (device-handoff R11).
+  const handleUnlinkedSend = useCallback(
+    (content: string, images?: ImageInfo[]) => {
+      restoreNonceRef.current += 1;
+      setComposerRestore({ nonce: restoreNonceRef.current, content, ...(images ? { images } : {}) });
+      window.dispatchEvent(new CustomEvent(LINK_UNLINKED_PROJECT_EVENT, { detail: { cwd: initialCwd } }));
+    },
+    [initialCwd],
+  );
   // A dictated message is corrected before it joins the queue, so the queue row
   // already shows what will be sent. (The queue carries text only, so the
   // "corrected · show original" notice is not kept for a queued message.)
@@ -1356,15 +1369,15 @@ export function Chat({ tabId, initialCwd, initialSessionId, engine, planMode: pl
         <QueuedMessages items={queuedItems} onEdit={handleEditQueued} onDelete={handleDeleteQueued} />
 
         {/* Input. A project synced from another device and not linked here yet
-            is read only (plan-naby 2.3): a note takes the composer's place, and
-            the bar at the top links a folder. */}
+            (plan-naby 2.3b): a note says its files are not on this device, and
+            the first send picks a folder for it before anything runs. */}
         {isUnlinkedProjectCwd(initialCwd) ? (
-          <div className="mx-4 mb-4 rounded-md border border-border px-4 py-3 text-sm text-muted-foreground" data-testid="chat-unlinked-note">
+          <div className="mx-4 mb-2 rounded-md border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground" data-testid="chat-unlinked-note">
             {t('sync.unlinkedComposer')}
           </div>
-        ) : (
+        ) : null}
         <ChatInput
-          onSend={wrappedHandleSend}
+          onSend={isUnlinkedProjectCwd(initialCwd) ? handleUnlinkedSend : wrappedHandleSend}
           // #10: while THIS tab streams, or the session runs elsewhere (viewer),
           // a send is QUEUED instead — one active run per session; a concurrent
           // POST would 409. The queue is settled when the run ends.
@@ -1395,7 +1408,6 @@ export function Chat({ tabId, initialCwd, initialSessionId, engine, planMode: pl
           // every screen (device-handoff R11). The popup keeps none.
           draftSessionId={ephemeral ? undefined : liveSessionId || undefined}
         />
-        )}
         {/* Atlassian / Skill Hub at a glance, under the composer
             (org-harness-sync §3.9). Hidden for a user with neither, and in the
             selection popup, which is one throwaway question. */}

@@ -3994,7 +3994,7 @@
     "lastRunForked": "두 기기에서 이어 쓴 대화 {{count}}개를 따로 보관했어요.",
     "unlinkedBadge": "다른 기기에서 받은 프로젝트예요. 폴더를 연결해야 이어 쓸 수 있어요.",
     "unlinkedBanner": "다른 기기에서 받은 프로젝트예요. 이 기기의 폴더를 연결하면 대화를 이어 쓸 수 있어요.",
-    "unlinkedComposer": "폴더를 연결할 때까지는 읽기만 할 수 있어요.",
+    "unlinkedComposer": "다른 기기에서 작업하던 파일은 이 PC에 연결되지 않았어요. 메시지를 보내면 이 PC에서 쓸 폴더를 먼저 고르게 돼요.",
     "linkFolder": "폴더 연결",
     "linkPick": "이 프로젝트에 연결할 폴더를 고르세요",
     "linkError": {
@@ -4028,11 +4028,38 @@
       "approval": "기존 기기에서 이 기기를 승인해 주세요",
       "quota": "저장 공간이 부족해 올리지 못했어요",
       "update": "나비를 업데이트하면 동기화를 계속해요",
-      "off": "자동 동기화가 꺼져 있어요"
+      "off": "자동 동기화가 꺼져 있어요",
+      "codeUnsynced": "대화는 동기화했지만, 올리지 않은 코드가 있는 프로젝트가 {{count}}개 있어요",
+      "codeBlocked": "새 코드를 받지 못한 프로젝트가 {{count}}개 있어요",
+      "cloneFailed": "이 PC로 가져오지 못한 프로젝트가 {{count}}개 있어요",
+      "cloning": "프로젝트 {{count}}개를 이 PC로 가져오고 있어요"
     },
     "labsTitle": "실험 기능",
     "labsDeviceSync": "기기 간 동기화 (미리보기)",
-    "labsDeviceSyncNote": "켜면 설정에 계정과 동기화가 나타나요. 회사 계정으로 로그인해 여러 기기에서 같은 대화를 이어 쓸 수 있어요. 아직 시험 중인 기능이에요."
+    "labsDeviceSyncNote": "켜면 설정에 계정과 동기화가 나타나요. 회사 계정으로 로그인해 여러 기기에서 같은 대화를 이어 쓸 수 있어요. 아직 시험 중인 기능이에요.",
+    "code": {
+      "cloning": "이 PC로 가져오는 중이에요",
+      "cloneFailed": "이 PC로 가져오지 못했어요: {{reason}}",
+      "cloneError": {
+        "auth": "저장소에 접근할 권한이 없어요. 이 PC의 Git 로그인을 확인해 주세요",
+        "network": "저장소에 연결하지 못했어요",
+        "timeout": "시간이 너무 오래 걸렸어요",
+        "path-missing": "저장소에 그 폴더가 없어요",
+        "failed": "Git 오류가 났어요"
+      },
+      "dirty_one": "커밋하지 않은 변경 {{count}}개",
+      "dirty_other": "커밋하지 않은 변경 {{count}}개",
+      "ahead_one": "푸시하지 않은 커밋 {{count}}개",
+      "ahead_other": "푸시하지 않은 커밋 {{count}}개",
+      "notYet": "커밋하고 푸시해야 다른 기기에서 받을 수 있어요.",
+      "noUpstream": "이 브랜치는 원격에 없어서, 푸시해야 다른 기기에서 받을 수 있어요.",
+      "blockedDirty_one": "새 커밋 {{count}}개를 받지 못했어요. 이 PC에 커밋하지 않은 변경이 있어요.",
+      "blockedDirty_other": "새 커밋 {{count}}개를 받지 못했어요. 이 PC에 커밋하지 않은 변경이 있어요.",
+      "blockedDiverged_one": "새 커밋 {{count}}개를 받지 못했어요. 이 PC에만 있는 커밋이 있어 직접 합쳐야 해요.",
+      "blockedDiverged_other": "새 커밋 {{count}}개를 받지 못했어요. 이 PC에만 있는 커밋이 있어 직접 합쳐야 해요.",
+      "pulled_one": "새 커밋 {{count}}개를 받았어요",
+      "pulled_other": "새 커밋 {{count}}개를 받았어요"
+    }
   },
   "desktopNotify": {
     "title": "시스템 알림",

@@ -413,6 +413,7 @@ import { teamsProjectCwd } from './teams/briefing';
 import { announceProjectsChanged } from './projectsChanged';
 import { announceProjectSessionsChanged } from './crossSession';
 import { isRunActive, isRunPending } from '../sessionRunHub';
+import { createSyncGit, projectsBase, type SyncGit } from './syncGit';
 
 const run = promisify(execFile);
 
@@ -428,6 +429,12 @@ export type SyncRunSummary = {
   quotaExceeded?: boolean;
   /** The server's Retry-After (429, 503), in ms. */
   retryAfterMs?: number;
+  /** Git projects whose code is not in step here (plan-naby 2.3b). */
+  code?: sync.CodeReport[];
+  /** Received git projects that could not be cloned, and why. */
+  cloneFailed?: { commonId: string; title?: string; error: string }[];
+  /** Received git projects being cloned now. */
+  cloning?: string[];
 };
 
 async function git(cwd: string, args: string[]): Promise<string | undefined> {
@@ -448,10 +455,22 @@ function prefersEnglish(): boolean {
   }
 }
 
+// The code through git (plan-naby 2.3b). One per process: the fetch clock and
+// the clones in flight outlive a pass. A finished clone wakes a pass to link it
+// (imported lazily: the scheduler imports this module).
+const syncGitHolder = globalThis as { __nabySyncGit?: SyncGit };
+function syncGit(): SyncGit {
+  return (syncGitHolder.__nabySyncGit ??= createSyncGit({
+    base: () => projectsBase(SETTINGS_FILE),
+    normalize: (u) => sync.normalizeGitRemote(u),
+    onCloned: () => void import('./syncScheduler').then((m) => m.wakeSync()).catch(() => {}),
+  }));
+}
+
 /** What the runner asks of this app: runs, folders, git, the sidebar's format. */
 export function syncEnv(store: Store): sync.SyncEnv {
   const teams = teamsProjectCwd();
-  const gitCache = new Map<string, Promise<{ remote: string; relPath: string } | undefined>>();
+  const gitCache = new Map<string, Promise<{ remote: string; relPath: string; branch?: string } | undefined>>();
   const gitInfo = (cwd: string) => {
     if (sync.isPlaceholderCwd(cwd)) return Promise.resolve(undefined);
     let p = gitCache.get(cwd);
@@ -460,7 +479,8 @@ export function syncEnv(store: Store): sync.SyncEnv {
         const remote = await git(cwd, ['remote', 'get-url', 'origin']);
         if (!remote) return undefined;
         const relPath = (await git(cwd, ['rev-parse', '--show-prefix'])) ?? '';
-        return { remote, relPath };
+        const branch = await git(cwd, ['rev-parse', '--abbrev-ref', 'HEAD']);
+        return { remote, relPath, ...(branch && branch !== 'HEAD' ? { branch } : {}) };
       })();
       gitCache.set(cwd, p);
     }
@@ -482,6 +502,13 @@ export function syncEnv(store: Store): sync.SyncEnv {
       return matches.length === 1 ? matches[0] : undefined;
     },
     createChatFolder: (title) => createChatProjectDir(title ?? 'chat'),
+    cloneGitProject: (req) => syncGit().clone(req),
+    gitCheck: (cwd, o) =>
+      syncGit().check(cwd, {
+        fetchNow: o.fetchNow,
+        // A turn in this project may be editing files: no pull under it.
+        busy: store.listSessionsByProject(cwd).some((r) => isRunActive(r.sessionId) || isRunPending(r.sessionId)),
+      }),
     forkTitle: (title) =>
       prefersEnglish() ? `${title ?? 'Conversation'} (continued on another device)` : `${title ?? '대화'} (다른 기기에서 이어 쓴 대화)`,
     readLayout: () => {
@@ -553,6 +580,9 @@ async function doRun(store: SyncCapableStore, onProgress?: (done: number, total:
       forked: report.forked.length,
       deferred: report.deferred,
       ...(report.quotaExceeded ? { quotaExceeded: true } : {}),
+      ...(report.code.length ? { code: report.code } : {}),
+      ...(report.cloneFailed.length ? { cloneFailed: report.cloneFailed } : {}),
+      ...(report.cloning.length ? { cloning: report.cloning } : {}),
     };
   } catch (e) {
     if (e instanceof sync.SyncApiError && e.code === 'device_revoked') {
@@ -637,7 +667,22 @@ export type SyncProjectRow = {
   /** No folder here yet. */
   unlinked: boolean;
   chatOnly: boolean;
+  /** The code (plan-naby 2.3b), from the last pass: absent when in step. */
+  code?: { dirty: number; ahead: number; behind: number; pulled?: number; blocked?: 'dirty' | 'diverged' | 'no-upstream' | 'fetch-failed' };
+  cloning?: boolean;
+  cloneError?: string;
 };
+
+function codeOf(last: SyncRunSummary | undefined, commonId: string): Pick<SyncProjectRow, 'code' | 'cloning' | 'cloneError'> {
+  if (!last) return {};
+  const c = last.code?.find((x) => x.commonId === commonId);
+  const failed = last.cloneFailed?.find((x) => x.commonId === commonId);
+  return {
+    ...(c ? { code: { dirty: c.dirty, ahead: c.ahead, behind: c.behind, ...(c.pulled ? { pulled: c.pulled } : {}), ...(c.blocked ? { blocked: c.blocked } : {}) } } : {}),
+    ...(last.cloning?.includes(commonId) ? { cloning: true } : {}),
+    ...(failed ? { cloneError: failed.error } : {}),
+  };
+}
 
 /** The projects sync knows, for the per-project switches. The Teams project is never listed: it never syncs. */
 export async function syncProjects(store: Store): Promise<SyncProjectRow[]> {
@@ -649,6 +694,7 @@ export async function syncProjects(store: Store): Promise<SyncProjectRow[]> {
     await new sync.SyncRunner({ store: s, client: syncClient(), keys: sync.parseKeyBundle(secrets.keys), userId: secrets.userId, env: syncEnv(store) }).prepareProjects();
   }
   const titles = new Map(store.listProjects().map((p) => [p.cwd, p.title]));
+  const last = lastSyncRun();
   return s
     .syncListProjects()
     .filter((r) => !r.dismissed)
@@ -662,6 +708,7 @@ export async function syncProjects(store: Store): Promise<SyncProjectRow[]> {
         enabled: r.enabled,
         unlinked: !cwd,
         chatOnly: r.chatOnly,
+        ...codeOf(last, r.commonId),
       };
     })
     .sort((a, b) => a.title.localeCompare(b.title));

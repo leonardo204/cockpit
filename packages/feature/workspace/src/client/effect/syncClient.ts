@@ -2,6 +2,7 @@
  * Client side of /api/sync (device sync sign-in and registration, plan-naby
  * 2.2). One POST per action; the answer never carries a token or key.
  */
+import type { SyncCodeView } from "../syncCodeView"
 import { Effect } from "effect"
 import { AppError } from "@cockpit/effect-core"
 
@@ -42,6 +43,7 @@ export type SyncIndicatorView =
   | { state: "quota" }
   | { state: "update" }
   | { state: "off"; at?: number }
+  | { state: "code"; at: number; unsynced: number; blocked: number; failed: number; cloning: number }
 
 export type SyncProjectView = {
   commonId: string
@@ -50,6 +52,10 @@ export type SyncProjectView = {
   enabled: boolean
   unlinked: boolean
   chatOnly: boolean
+  /** The code (plan-naby 2.3b): absent when in step. */
+  code?: SyncCodeView
+  cloning?: boolean
+  cloneError?: string
 }
 
 export type SyncDeviceView = {

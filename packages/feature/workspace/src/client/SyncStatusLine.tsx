@@ -15,6 +15,7 @@ import { BrowserRuntime } from '@cockpit/effect-runtime';
 import { useWebSocket } from '@cockpit/shared-ui';
 import { Effect } from 'effect';
 import { syncAction, type SyncIndicatorView } from './effect/syncClient';
+import { codeIndicatorText } from './syncCodeView';
 
 /**
  * When the last pass finished, as a clock time ("오후 3:42"), with the date once
@@ -56,6 +57,9 @@ export function syncStatusText(
       return t('sync.status.update');
     case 'off':
       return t('sync.status.off');
+    case 'code':
+      // Conversations are done; the code of some git project is not (plan-naby 2.3b).
+      return codeIndicatorText(i, t) ?? t('sync.status.ok', { time: syncedAt(i.at, now, lang) });
   }
 }
 
@@ -80,7 +84,7 @@ export function SyncStatusLine({ onOpen, collapsed = false }: { onOpen: () => vo
 
   // The date appears once the last pass is from another day.
   useEffect(() => {
-    if (indicator.state !== 'ok') return;
+    if (indicator.state !== 'ok' && indicator.state !== 'code') return;
     const id = setInterval(() => setNow(Date.now()), 60_000);
     return () => clearInterval(id);
   }, [indicator.state]);
@@ -94,7 +98,9 @@ export function SyncStatusLine({ onOpen, collapsed = false }: { onOpen: () => vo
 
   const text = syncStatusText(indicator, now, t, i18n.language);
   if (!text) return null;
-  const alert = NEEDS_USER.has(indicator.state);
+  const alert =
+    NEEDS_USER.has(indicator.state) ||
+    (indicator.state === 'code' && indicator.unsynced + indicator.blocked + indicator.failed > 0);
   return (
     <button
       type="button"

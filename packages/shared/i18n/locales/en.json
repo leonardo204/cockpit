@@ -3994,7 +3994,7 @@
     "lastRunForked": "{{count}} conversation(s) continued on two devices were kept separately.",
     "unlinkedBadge": "From another device. Link a folder to continue it.",
     "unlinkedBanner": "This project came from another device. Link a folder on this one to continue its conversations.",
-    "unlinkedComposer": "Read only until a folder is linked.",
+    "unlinkedComposer": "The files you were working on on the other device are not on this PC. When you send, you will first pick a folder on this PC to work in.",
     "linkFolder": "Link folder",
     "linkPick": "Choose the folder for this project",
     "linkError": {
@@ -4028,11 +4028,38 @@
       "approval": "Approve this device on another one",
       "quota": "Not sent: storage is full",
       "update": "Update naby to keep syncing",
-      "off": "Automatic sync is off"
+      "off": "Automatic sync is off",
+      "codeUnsynced": "Conversations are synced, but {{count}} project(s) have code not pushed yet",
+      "codeBlocked": "{{count}} project(s) could not take new code",
+      "cloneFailed": "{{count}} project(s) could not be brought onto this PC",
+      "cloning": "Bringing {{count}} project(s) onto this PC"
     },
     "labsTitle": "Experimental",
     "labsDeviceSync": "Device sync (preview)",
-    "labsDeviceSyncNote": "Shows Account and sync in Settings: sign in with your company account to continue the same conversations on several devices. Still being tested."
+    "labsDeviceSyncNote": "Shows Account and sync in Settings: sign in with your company account to continue the same conversations on several devices. Still being tested.",
+    "code": {
+      "cloning": "Getting it onto this PC",
+      "cloneFailed": "Could not get it onto this PC: {{reason}}",
+      "cloneError": {
+        "auth": "no access to the repository. Check this PC’s git sign-in",
+        "network": "could not reach the repository",
+        "timeout": "it took too long",
+        "path-missing": "the repository has no such folder",
+        "failed": "git failed"
+      },
+      "dirty_one": "{{count}} uncommitted change",
+      "dirty_other": "{{count}} uncommitted changes",
+      "ahead_one": "{{count}} unpushed commit",
+      "ahead_other": "{{count}} unpushed commits",
+      "notYet": "Commit and push them so your other devices can get them.",
+      "noUpstream": "This branch is not on the remote; push it so your other devices can get it.",
+      "blockedDirty_one": "Did not take {{count}} new commit: there are uncommitted changes on this PC.",
+      "blockedDirty_other": "Did not take {{count}} new commits: there are uncommitted changes on this PC.",
+      "blockedDiverged_one": "Did not take {{count}} new commit: this PC has commits of its own; merge them yourself.",
+      "blockedDiverged_other": "Did not take {{count}} new commits: this PC has commits of its own; merge them yourself.",
+      "pulled_one": "Took {{count}} new commit",
+      "pulled_other": "Took {{count}} new commits"
+    }
   },
   "desktopNotify": {
     "title": "System notifications",

@@ -85,6 +85,34 @@
  * the list is as long as this file lets it be.
  */
 export const RELEASE_NOTES_MARKDOWN = `
+## 1.59.0 — 2026-12-19
+
+### en
+
+Projects from your other devices are ready to use here, and git projects bring their code along.
+
+**New**
+
+- **Git projects follow you.** A git project synced from another device is cloned onto this PC by itself (into your default project folder) and linked, on the branch you were using. New commits are taken in when this PC has nothing uncommitted and no commits of its own, and never while a turn is running there.
+- **Code that has not left this device is shown.** When a git project has uncommitted changes or unpushed commits, the sync line and Settings › Account and sync say so. Code travels through your git remote, so commit and push to get it to your other devices.
+
+**Changed**
+
+- **A project with no folder on this PC can be continued.** The composer is open, with a note that the files from the other device are not here; your first message asks you to pick a folder on this PC, and what you wrote stays in the composer.
+
+### ko
+
+다른 기기의 프로젝트를 이 PC에서 바로 이어 쓰고, Git 프로젝트는 코드까지 따라와요.
+
+**새로 생긴 것**
+
+- **Git 프로젝트가 따라와요.** 다른 기기에서 받은 Git 프로젝트를 이 PC의 기본 프로젝트 폴더에 저절로 클론하고 연결해요. 쓰던 브랜치로 받아요. 이 PC에 커밋하지 않은 변경도, 이 PC에만 있는 커밋도 없을 때만 새 커밋을 받고, 그 프로젝트에서 대화가 실행 중일 때는 기다려요.
+- **아직 올리지 않은 코드를 알려 줘요.** Git 프로젝트에 커밋하지 않은 변경이나 푸시하지 않은 커밋이 있으면 동기화 줄과 설정 › 계정과 동기화에 보여요. 코드는 Git 원격 저장소로 옮겨지니, 다른 기기에서 받으려면 커밋하고 푸시해 주세요.
+
+**바뀐 것**
+
+- **폴더가 없는 프로젝트도 이어 쓸 수 있어요.** 입력창이 열려 있고, 다른 기기의 파일은 이 PC에 없다고 알려 줘요. 첫 메시지를 보내면 이 PC에서 쓸 폴더를 고르게 하고, 쓴 글은 입력창에 남아요.
+
 ## 1.58.1 — 2026-12-18
 
 ### en
