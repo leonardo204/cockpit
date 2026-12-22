@@ -85,7 +85,7 @@
  * the list is as long as this file lets it be.
  */
 export const RELEASE_NOTES_MARKDOWN = `
-## 1.59.1 — 2026-12-22
+## 1.59.2 — 2026-12-22
 
 ### en
 
