@@ -100,6 +100,22 @@ describe('the tool', () => {
     expect(String(out.content)).toContain('ses_8');
   });
 
+  it('an old CLI that refuses the options says to run `aside update`, not that the browser is down', async () => {
+    const run: AsideRunner = async () => ({ code: 2, stdout: '', stderr: "Error: Unknown option '--json'\n(add --help for usage)\n" });
+    const out = await buildAsideExecTools({ enabled: true, command: '/a' }, run)!.executors[ASIDE_EXEC_TOOL]!({ prompt: 'x' }, ctx);
+    expect(out.isError).toBe(true);
+    expect(String(out.content)).toContain('aside update');
+    expect(String(out.content)).toContain("Unknown option '--json'");
+    expect(String(out.content)).not.toMatch(/^Aside did not finish: \(add --help/);
+  });
+
+  it('another CLI failure names its real line, not the usage hint', async () => {
+    const run: AsideRunner = async () => ({ code: 3, stdout: '', stderr: 'Error: no Aside host is running\n' });
+    const out = await buildAsideExecTools({ enabled: true, command: '/a' }, run)!.executors[ASIDE_EXEC_TOOL]!({ prompt: 'x' }, ctx);
+    expect(String(out.content)).toContain('no Aside host is running');
+    expect(String(out.content)).not.toContain('aside update');
+  });
+
   it('an empty prompt is refused without running anything', async () => {
     let ran = false;
     const run: AsideRunner = async () => {

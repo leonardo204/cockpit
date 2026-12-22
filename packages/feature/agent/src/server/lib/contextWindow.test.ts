@@ -583,3 +583,11 @@ describe('SDK 0.3.319 models', () => {
     expect(contextWindowFor('dev-claude', 'claude-sonnet-5')).toBe(200_000);
   });
 });
+
+describe('SDK 0.3.355 models', () => {
+  it('sizes Opus 5.6 and Sonnet 5.6 at their 1M default', () => {
+    expect(contextWindowFor('dev-claude', 'claude-opus-5-6')).toBe(1_000_000);
+    expect(contextWindowFor('dev-claude', 'claude-sonnet-5-6')).toBe(1_000_000);
+    expect(contextWindowFor('dev-claude', 'claude-opus-5-6-20261221')).toBe(1_000_000);
+  });
+});

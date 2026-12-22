@@ -85,6 +85,34 @@
  * the list is as long as this file lets it be.
  */
 export const RELEASE_NOTES_MARKDOWN = `
+## 1.59.1 — 2026-12-22
+
+### en
+
+Claude Opus 5.6 and Sonnet 5.6 are here, and an outdated Aside CLI now tells you what to do.
+
+**New**
+
+- **Claude Opus 5.6 and Sonnet 5.6.** The Claude sign-in now runs on the newest models: Opus and Default use Opus 5.6, Sonnet uses Sonnet 5.6, both with a 1M context window. Usage stats price them too.
+
+**Fixed**
+
+- **An old Aside CLI no longer looks like a broken browser.** When the Aside CLI on this computer is too old for the way naby runs it, naby now says so and asks you to run \`aside update\`, instead of reporting that the browser could not be reached.
+- **Auto mode uses Fable 5.2.** When auto mode picked Fable, it sent Fable 5.1; it now sends the newest Fable your sign-in offers.
+
+### ko
+
+Claude Opus 5.6와 Sonnet 5.6을 쓸 수 있고, Aside CLI가 오래됐으면 어떻게 하면 되는지 알려 줘요.
+
+**새로 생긴 것**
+
+- **Claude Opus 5.6과 Sonnet 5.6.** Claude 로그인으로 최신 모델을 써요. Opus와 기본값은 Opus 5.6, Sonnet은 Sonnet 5.6이고, 둘 다 컨텍스트 창이 1M이에요. 사용량 통계에도 요금이 잡혀요.
+
+**고친 것**
+
+- **오래된 Aside CLI를 브라우저 고장으로 알리지 않아요.** 이 컴퓨터의 Aside CLI가 naby가 실행하는 방식보다 오래됐으면, 브라우저에 접근할 수 없다고 하는 대신 \`aside update\`를 실행하라고 알려 줘요.
+- **자동 모드가 Fable 5.2를 써요.** 자동 모드가 Fable을 고르면 Fable 5.1로 보내던 문제를 고쳤어요. 이제 로그인에서 쓸 수 있는 가장 새 Fable로 보내요.
+
 ## 1.59.0 — 2026-12-19
 
 ### en

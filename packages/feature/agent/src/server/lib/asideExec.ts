@@ -167,6 +167,36 @@ export const runAside: AsideRunner = (command, args, signal) =>
     });
   });
 
+/**
+ * AN OLD CLI REFUSES THE ARGV, IT DOES NOT FAIL THE TASK. Aside releases before
+ * `exec --json --agent --timeout` reject one of those options with a usage error
+ * (exit 2, `Error: Unknown option '--json'` then `(add --help for usage)`). Shown
+ * as is, the model read the hint line as a broken browser connection and told
+ * the user so. The fix on the user's side is `aside update`, so say exactly that.
+ */
+const USAGE_ERROR = /add --help for usage|unknown (option|command|argument)|unexpected argument|unrecognized (option|argument)/i;
+
+export function isAsideUsageError(stderr: string): boolean {
+  return USAGE_ERROR.test(stderr);
+}
+
+/** The last stderr line that says something, skipping the `(add --help …)` hint. */
+function meaningfulLine(stderr: string): string | undefined {
+  const lines = stderr.split('\n').map((l) => l.trim()).filter((l) => l && !/^\(add --help/i.test(l));
+  return lines.pop();
+}
+
+export function asideOutdatedMessage(stderr: string): string {
+  const detail = meaningfulLine(stderr);
+  return (
+    'Aside did not run: the Aside CLI on this computer is too old for the options naby uses ' +
+    '(`aside exec --json --agent --timeout`)' + (detail ? ` — it said: ${detail}` : '') + '. ' +
+    'Nothing was opened in the browser and the browser connection itself is not the problem. ' +
+    'Tell the user to update the Aside CLI by running `aside update` in a terminal (or updating the Aside app), ' +
+    'then ask again. Do not retry this tool until they have updated.'
+  );
+}
+
 /** The tool for a turn, when Aside is on and its CLI was found. */
 export function buildAsideExecTools(
   state: AsideState,
@@ -189,7 +219,10 @@ export function buildAsideExecTools(
     if (out.code === 0) {
       return { content: `${answer || '(no answer)'}${sid ? `\n\nsession_id: ${sid} (pass it to continue this task)` : ''}` };
     }
-    const why = out.code === 1 ? 'the task failed or the wait ran out (the Aside session may still be running)' : (out.stderr.trim().split('\n').pop() ?? 'the Aside CLI did not run');
+    if (isAsideUsageError(out.stderr)) {
+      return { content: asideOutdatedMessage(out.stderr), isError: true };
+    }
+    const why = out.code === 1 ? 'the task failed or the wait ran out (the Aside session may still be running)' : (meaningfulLine(out.stderr) ?? 'the Aside CLI did not run');
     return {
       content: `Aside did not finish: ${why}.${answer ? `\n\nWhat it said:\n${answer}` : ''}${sid ? `\n\nsession_id: ${sid}` : ''}`,
       isError: true,

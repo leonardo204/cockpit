@@ -90,7 +90,7 @@
   },
   "dependencies": {
     "@ai-sdk/openai": "^3.0.52",
-    "@anthropic-ai/claude-agent-sdk": "0.3.346",
+    "@anthropic-ai/claude-agent-sdk": "0.3.355",
     "@azure/msal-node": "^7.2.4",
     "@huggingface/tokenizers": "0.2.0",
     "@types/hast": "^3.0.4",
