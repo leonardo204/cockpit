@@ -339,6 +339,7 @@ export const HUB_ROUND_RULES = [
 
 /** The same reading rules for a turn OUTSIDE a round in a session that holds
  *  participants (the user addressed `@naby` directly, or the turn came from a
- *  job or another session). No hand-off happens there, so the hand-off line is
+ *  schedule or another session; a background-job report is a round since
+ *  2026-12-23, `roundTurnKind`). No hand-off happens there, so the hand-off line is
  *  left out rather than promising one. */
 export const HUB_CONTEXT_RULES = HUB_CONTEXT_LINES.join('\n');

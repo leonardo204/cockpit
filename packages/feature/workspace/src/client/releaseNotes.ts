@@ -85,6 +85,24 @@
  * the list is as long as this file lets it be.
  */
 export const RELEASE_NOTES_MARKDOWN = `
+## 1.59.3 — 2026-12-23
+
+### en
+
+Work naby hands to a participant after a background job now actually gets done.
+
+**Fixed**
+
+- **Hand-offs after a background job run.** When a job such as a deploy finished and naby, reporting on it, asked a participant like @aside to take the next step, nobody picked it up and you had to ask again. In a conversation with participants, that hand-off now opens the participant's turn right away.
+
+### ko
+
+백그라운드 작업이 끝난 뒤 나비가 참가자에게 넘긴 일이 이제 실제로 처리돼요.
+
+**고친 것**
+
+- **백그라운드 작업 뒤 넘긴 일이 실행돼요.** 배포 같은 작업이 끝나 나비가 결과를 보고하면서 @aside 같은 참가자에게 다음 일을 부탁해도, 아무도 받지 않아 다시 시켜야 했어요. 참가자가 있는 대화에서는 이제 그 부탁이 바로 참가자 차례로 이어져요.
+
 ## 1.59.2 — 2026-12-22
 
 ### en

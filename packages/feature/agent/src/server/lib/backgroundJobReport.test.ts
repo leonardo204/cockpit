@@ -61,6 +61,7 @@ import {
   type JobReportDispatch,
   namedReportLanguageLine,
   withNamedReportLanguage,
+  roundTurnKind,
 } from './backgroundJobReport';
 import type { JobRecord } from '../../../../../../../dist/naby-runtime.mjs';
 
@@ -326,5 +327,20 @@ describe('the report names the app language', () => {
 
   it('every built report still carries the line the engine swaps', () => {
     expect(buildJobReportPrompt(finished())).toContain(REPORT_LANGUAGE_LINE);
+  });
+});
+
+describe('roundTurnKind (2026-12-23: a report turn can hand work on)', () => {
+  it('a typed message is a round that reads mentions', () => {
+    expect(roundTurnKind('chat', false)).toEqual({ eligible: true, readMentions: true, hostOwns: false });
+    expect(roundTurnKind('telegram', true)).toEqual({ eligible: true, readMentions: true, hostOwns: false });
+  });
+  it('a job report with a participant here is a round, naby first, prompt not read for mentions', () => {
+    expect(roundTurnKind(JOB_REPORT_SOURCE, true)).toEqual({ eligible: true, readMentions: false, hostOwns: true });
+  });
+  it('a job report with no participant, and scheduled or kickoff turns, stay outside rounds', () => {
+    expect(roundTurnKind(JOB_REPORT_SOURCE, false).eligible).toBe(false);
+    expect(roundTurnKind('scheduled', true).eligible).toBe(false);
+    expect(roundTurnKind('kickoff', true).eligible).toBe(false);
   });
 });

@@ -49,6 +49,27 @@ import { reserveRun, releaseRun } from '../sessionRunHub';
 export const JOB_REPORT_SOURCE = 'background-job';
 
 /**
+ * HOW A TURN TAKES PART IN A ROUND, by where it came from (multi-agent-chat §8.2).
+ *
+ * A typed message (chat, Telegram) may start a round and its `@names` are
+ * mentions. A background-job report in a session that holds a participant is a
+ * round too, but naby speaks first (`hostOwns`) and the report's prompt — our
+ * own notice — is never read for mentions: only naby's answer can hand work on.
+ * Field report 2026-12-23: naby's "@aside …" hand-off in a report turn went
+ * nowhere, because report turns were never rounds. Scheduled and kickoff turns
+ * stay outside rounds.
+ */
+export function roundTurnKind(source: string, sessionHasParticipants: boolean): {
+  eligible: boolean;
+  readMentions: boolean;
+  hostOwns: boolean;
+} {
+  if (source === 'chat' || source === 'telegram') return { eligible: true, readMentions: true, hostOwns: false };
+  if (source === JOB_REPORT_SOURCE && sessionHasParticipants) return { eligible: true, readMentions: false, hostOwns: true };
+  return { eligible: false, readMentions: false, hostOwns: false };
+}
+
+/**
  * How many times the dispatch may be re-tried when the session is busy.
  *
  * The only expected refusal is the one-active-run-per-session guard, and the

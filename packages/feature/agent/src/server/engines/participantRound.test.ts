@@ -1139,6 +1139,19 @@ describe('naby\'s own work is not routed away (2026-12-16 Teams report)', () => 
     expect(h.logged('participant_route')[0]!.fields).toMatchObject({ decision: 'host-owns' });
   });
 
+  it('hostOwns (a job report): naby speaks first, and its line-start @mention hands the work on', async () => {
+    const h = harness({
+      rows: [active(TRANSLATOR)],
+      nabySpeech: ['The deploy finished.\n\n@번역가 please translate the release summary.', 'Done.'],
+      routes: ['{"action":"end","reason":"done"}'],
+    });
+    h.input.hostOwns = true;
+    await runParticipantRound(h.input);
+    expect(h.calls.naby[0]).toEqual({ reason: 'answer' });
+    expect(h.calls.participant.map((p) => p.agent.name)).toEqual(['번역가']);
+    expect(h.logged('participant_route').map((l) => l.fields.decision).slice(0, 2)).toEqual(['host-owns', 'hub-mention']);
+  });
+
   it('a user @mention still wins over hostOwns', async () => {
     const h = harness({ rows: [active(TRANSLATOR)], mentions: ['번역가'] });
     h.input.hostOwns = true;

@@ -121,6 +121,6 @@ describe('Teams requests belong to naby (2026-12-16)', () => {
     expect(isTeamsRequest(s, 'chat-s', '새 소식?')).toBe(true);
     expect(isTeamsRequest(s, 'other', '이 페이지 확인해 줘')).toBe(false);
     const engine = readFileSync(join(__dirname, '../../engines/naby.ts'), 'utf8');
-    expect(engine).toMatch(/const hostOwns = teamsOn && isTeamsRequest\(store, sessionId, turnText\);/);
+    expect(engine).toMatch(/const hostOwns = roundKind\.hostOwns \|\| \(teamsOn && isTeamsRequest\(store, sessionId, turnText\)\);/);
   });
 });

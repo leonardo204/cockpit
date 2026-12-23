@@ -315,7 +315,7 @@ import { readPersonaAutonomy } from '../lib/personaAutonomy';
 import { stageInstruction } from '../lib/stageTurn';
 import { fastGrowthInstruction } from '../lib/fastGrowth';
 import { handoffInstruction } from '../lib/sessionHandoff';
-import { JOB_REPORT_SOURCE, makeJobSink, withNamedReportLanguage } from '../lib/backgroundJobReport';
+import { JOB_REPORT_SOURCE, makeJobSink, roundTurnKind, withNamedReportLanguage } from '../lib/backgroundJobReport';
 import { readAppLanguage } from '../lib/appLanguage';
 import { isUnlinkedProjectCwd } from '@cockpit/shared-utils';
 /** Said when a turn is sent in a synced project with no folder on this device. */
@@ -1491,6 +1491,15 @@ export function createNabySpec(deps: NabyEngineDeps = {}): EngineSpec {
         // Only conversational turns: a scheduled task, a background-job report and
         // a fast-growth kickoff are naby working on its own, not a message someone
         // could want a participant to answer.
+        //
+        // ONE EXCEPTION: a background-job report in a session that HOLDS a
+        // participant runs as a round, naby first (`hostOwns`, no routing call).
+        // Field report 2026-12-23: naby read a finished deploy and wrote
+        // "@aside 보안점검 페이지에 댓글을 등록해 주십시오" — the hand-off the round
+        // rules promise always runs — but a report turn was never a round, so the
+        // paragraph went nowhere and the user had to say "aside 동작 안했네요".
+        // The report's PROMPT is still our own notice, so `@` in it is never read
+        // as a mention; only naby's own words can hand work on.
         const participantSettings = readParticipantSettings(store);
         const registeredParticipants: Agent[] = (() => {
           try {
@@ -1514,9 +1523,10 @@ export function createNabySpec(deps: NabyEngineDeps = {}): EngineSpec {
         })();
         const sessionHasParticipants = registeredParticipants.some((a) => activeParticipantIds.has(a.id));
         const turnSource = typeof ctx.params.source === 'string' ? ctx.params.source : 'chat';
-        const roundEligible = turnSource === 'chat' || turnSource === 'telegram';
+        const roundKind = roundTurnKind(turnSource, sessionHasParticipants);
+        const roundEligible = roundKind.eligible;
         const participantMentions =
-          roundEligible && registeredParticipants.length > 0
+          roundKind.readMentions && registeredParticipants.length > 0
             ? parseMentions(ctx.prompt ?? '', registeredParticipants.map((a) => a.name))
             : [];
         const rawAddress = parseAgentAddress(ctx.prompt ?? '');
@@ -2471,7 +2481,8 @@ export function createNabySpec(deps: NabyEngineDeps = {}): EngineSpec {
         // A request that is naby's own by construction skips routing entirely.
         const teamsOn = roundMode ? await teamsSignedIn(store) : false;
         const hostAbilities = teamsOn ? [TEAMS_HOST_ABILITY] : [];
-        const hostOwns = teamsOn && isTeamsRequest(store, sessionId, turnText);
+        // A job report is naby's to read first (`roundTurnKind`).
+        const hostOwns = roundKind.hostOwns || (teamsOn && isTeamsRequest(store, sessionId, turnText));
         const routePrefetch: { system: string; raw: Promise<RawRouteCall> } | undefined = (() => {
           const onSubscription = engineId === 'dev-claude';
           if (!roundMode || participantMentions.length > 0 || !onSubscription || hostOwns) return undefined;
