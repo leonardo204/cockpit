@@ -13,6 +13,8 @@ import { refreshOrgMemoryPages } from './orgMemoryPages';
 import { resumeEmbeddings } from './memoryEmbeddings';
 import { startTeamsWatch } from './teams/watcher';
 import { startSyncScheduler } from './syncScheduler';
+import { ensureOwedReports } from './backgroundJobReport';
+import { restoreOwedReports } from './owedReports';
 
 /** Settle what an unclean shutdown left behind. Never throws — a boot that
  *  cannot tidy is still a boot. */
@@ -26,6 +28,15 @@ export function runBootReconcile(): void {
     }
   } catch (e) {
     console.warn(`[boot] reconcile skipped: ${e instanceof Error ? e.message : String(e)}`);
+  }
+  // Background-work reports the last run of the app still owed (owedReports.ts):
+  // every session is idle at boot, so they go out now.
+  try {
+    ensureOwedReports();
+    const n = restoreOwedReports();
+    if (n) console.log(`[boot] ${n} owed background report(s) will be delivered`);
+  } catch (e) {
+    console.warn(`[boot] owed reports not restored: ${e instanceof Error ? e.message : String(e)}`);
   }
   // memory-pages §13.2: file the existing facts into pages, once. No model
   // call; one revision group, so the whole step can be undone from the history.

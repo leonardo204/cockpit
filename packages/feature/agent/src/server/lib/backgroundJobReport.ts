@@ -31,18 +31,18 @@
 // which is also what makes the turn's reasoning visible in the transcript.
 //
 // IT IS NOT A POLLER. The trigger is the child process's own exit — an interrupt
-// the OS delivers once. The one place a timer appears is `retryDelayMs`, and it
-// exists for a single race: the user may be mid-conversation in that very session
-// when the job lands, and `dispatchChat` refuses a second concurrent run (409).
-// That is a BOUNDED retry of one specific dispatch, not a standing sweep: it
-// stops at `MAX_DISPATCH_ATTEMPTS`, it only ever runs while a report is owed, and
-// no report means no timer exists at all.
+// the OS delivers once. If the session is mid-turn when the job lands,
+// `dispatchChat` refuses a second concurrent run (409) and the report waits in
+// `owedReports.ts` for that turn to end — an event, not a retry clock. It used
+// to retry 5 × 30s and then drop the report, and a long turn outlived that
+// (field report 2026-12-23, see `owedReports.ts`).
 
 import {
   READ_JOB_OUTPUT_TOOL_NAME,
   type JobRecord,
 } from '../../../../../../../dist/naby-runtime.mjs';
 import { reserveRun, releaseRun } from '../sessionRunHub';
+import { configureOwedReports, deliverReport, type ReportDispatch } from './owedReports';
 
 /** The `source` stamped on the run, so the activity log can tell a job report
  *  apart from something the user typed. */
@@ -69,21 +69,6 @@ export function roundTurnKind(source: string, sessionHasParticipants: boolean): 
   return { eligible: false, readMentions: false, hostOwns: false };
 }
 
-/**
- * How many times the dispatch may be re-tried when the session is busy.
- *
- * The only expected refusal is the one-active-run-per-session guard, and the
- * thing it is waiting for is a turn a human is having right now. Five attempts
- * over ~2.5 minutes covers an ordinary exchange; past that the report is dropped
- * with a log line rather than queued forever, because a report that arrives after
- * the user has moved on is noise, and an unbounded retry is the standing loop
- * this design refuses to become.
- */
-export const MAX_DISPATCH_ATTEMPTS = 5;
-
-/** Gap between those attempts. */
-export const DISPATCH_RETRY_MS = 30_000;
-
 /** Start a turn. Production supplies `dispatchChat(nabySpec, …)`; a test supplies
  *  its own, so no model, key or network is involved. */
 export type JobReportDispatch = (input: {
@@ -94,11 +79,6 @@ export type JobReportDispatch = (input: {
 
 export interface JobReportDeps {
   dispatch: JobReportDispatch;
-  /** Overridable so a test does not wait 30 seconds to observe the retry. */
-  retryDelayMs?: number;
-  maxAttempts?: number;
-  /** Injected so a test can observe the reservation renewal without the run hub. */
-  reserve?: (sessionId: string) => void;
   log?: (msg: string) => void;
 }
 
@@ -108,7 +88,7 @@ export type JobReportOutcome =
   | { started: true; attempts: number }
   | {
       started: false;
-      reason: 'no-session' | 'still-running' | 'busy' | 'refused' | 'threw';
+      reason: 'no-session' | 'still-running' | 'queued' | 'refused';
       error?: string;
       attempts: number;
     };
@@ -231,11 +211,21 @@ export function buildJobReportPrompt(job: JobRecord): string {
 // The dispatch
 // ---------------------------------------------------------------------------
 
-const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
+/**
+ * Hand the owed-report queue its dispatch. Idempotent; every path that may
+ * report (the job sink, the task runner, boot) calls it first.
+ */
+export function ensureOwedReports(dispatch?: ReportDispatch, log?: (msg: string) => void): void {
+  configureOwedReports({
+    dispatch: dispatch ?? (async (input) => (await jobReportDispatch())(input)),
+    languageLine: REPORT_LANGUAGE_LINE,
+    ...(log ? { log } : {}),
+  });
+}
 
 /**
- * Report one finished job into its own session, retrying only the busy-session
- * race. Awaitable for the tests; the sink does not await it.
+ * Report one finished job into its own session — now, or when the turn in the
+ * way ends (`owedReports.ts`). Awaitable for the tests; the sink does not await it.
  *
  * IT DOES NOT RELEASE THE RESERVATION on a failure — `makeJobSink` does, on
  * every path, exactly as `startFastGrowthKickoff` owns the release for
@@ -250,7 +240,6 @@ export async function reportFinishedJob(
 ): Promise<JobReportOutcome> {
   const log = deps.log ?? ((msg: string) => console.log(msg));
   const sessionId = job.sessionId;
-  const maxAttempts = deps.maxAttempts ?? MAX_DISPATCH_ATTEMPTS;
 
   // A job started outside a conversation (a spike, a future CLI) has nowhere to
   // report to. It still ran and is still readable with naby_check_job.
@@ -263,47 +252,18 @@ export async function reportFinishedJob(
     return { started: false, reason: 'still-running', attempts: 0 };
   }
 
-  const prompt = buildJobReportPrompt(job);
-  let attempts = 0;
-  let lastError: string | undefined;
-  for (;;) {
-    attempts += 1;
-    try {
-      const outcome = await deps.dispatch({
-        sessionId,
-        prompt,
-        ...(job.cwd ? { cwd: job.cwd } : {}),
-      });
-      if (outcome.ok) {
-        log(`[jobs] reporting ${job.id} (${job.status}) into session ${sessionId}`);
-        return { started: true, attempts };
-      }
-      lastError = outcome.status ? `${outcome.error} (${outcome.status})` : (outcome.error ?? 'refused');
-      // 409 is the one-run-per-session guard: the user is talking to naby right
-      // now. Everything else (no engine configured, a refused preflight) will not
-      // improve by being asked again.
-      const busy = outcome.status === 409;
-      if (!busy) {
-        log(`[jobs] report for ${job.id} refused: ${lastError}`);
-        return { started: false, reason: 'refused', error: lastError, attempts };
-      }
-      if (attempts >= maxAttempts) {
-        log(
-          `[jobs] session ${sessionId} stayed busy for ${attempts} attempts; dropping the report for ${job.id}`,
-        );
-        return { started: false, reason: 'busy', error: lastError, attempts };
-      }
-      await sleep(deps.retryDelayMs ?? DISPATCH_RETRY_MS);
-      // The reservation is renewed before each retry: it has a TTL, and a report
-      // waiting out a long conversation must not let the indicator lapse and then
-      // reappear.
-      (deps.reserve ?? reserveRun)(sessionId);
-    } catch (e) {
-      const why = e instanceof Error ? e.message : String(e);
-      log(`[jobs] report for ${job.id} threw: ${why}`);
-      return { started: false, reason: 'threw', error: why, attempts };
-    }
+  ensureOwedReports(deps.dispatch, deps.log);
+  const result = await deliverReport({
+    id: job.id,
+    sessionId,
+    prompt: buildJobReportPrompt(job),
+    ...(job.cwd ? { cwd: job.cwd } : {}),
+  });
+  if (result === 'started') {
+    log(`[jobs] reporting ${job.id} (${job.status}) into session ${sessionId}`);
+    return { started: true, attempts: 1 };
   }
+  return { started: false, reason: result, attempts: 1 };
 }
 
 /**

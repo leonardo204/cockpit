@@ -41,7 +41,8 @@ import {
 } from '../../../../../../../dist/naby-runtime.mjs';
 import { delegatedSessionTitle, runNestedTurn, type NestedRunDeps } from './delegation';
 import { reserveRun, releaseRun } from '../sessionRunHub';
-import { JOB_REPORT_SOURCE, REPORT_LANGUAGE_LINE } from './backgroundJobReport';
+import { ensureOwedReports, JOB_REPORT_SOURCE, REPORT_LANGUAGE_LINE } from './backgroundJobReport';
+import { deliverReport } from './owedReports';
 
 const run = promisify(execFile);
 
@@ -403,19 +404,12 @@ async function runTask(deps: BackgroundTaskDeps, task: TaskState, brief: string,
     'The user did not send this message; it is the task reporting back.',
     REPORT_LANGUAGE_LINE,
   ].join('\n');
-  for (let attempt = 1; attempt <= REPORT_MAX_ATTEMPTS; attempt++) {
-    reserveRun(task.sessionId);
-    try {
-      const outcome = await (deps.dispatchReport ?? defaultDispatch)({ sessionId: task.sessionId, prompt, cwd: deps.cwd });
-      if (outcome.ok) return;
-      releaseRun(task.sessionId);
-      if (outcome.status !== 409) return;
-    } catch {
-      releaseRun(task.sessionId);
-      return;
-    }
-    await new Promise((r) => setTimeout(r, REPORT_RETRY_MS));
-  }
+  // A busy session (often naby's own long turn) gets the report when that turn
+  // ends, not after a retry budget: 20 × 30s used to drop it (owedReports.ts).
+  reserveRun(task.sessionId);
+  ensureOwedReports((i) => (deps.dispatchReport ?? defaultDispatch)({ ...i, cwd: i.cwd ?? deps.cwd }));
+  const result = await deliverReport({ id: task.id, sessionId: task.sessionId, prompt, cwd: deps.cwd });
+  if (result !== 'started') releaseRun(task.sessionId);
 }
 
 function pushActivity(task: TaskState, kind: TaskActivity['kind'], text: string): void {
@@ -516,9 +510,6 @@ export function activityFromTranscript(messages: readonly unknown[]): TaskActivi
   }
   return out.slice(-TASK_ACTIVITY_MAX);
 }
-
-const REPORT_MAX_ATTEMPTS = 20;
-const REPORT_RETRY_MS = 30_000;
 
 async function defaultDispatch(input: { sessionId: string; prompt: string; cwd: string }) {
   const [{ dispatchChat }, { nabySpec }] = await Promise.all([import('../engines/orchestrator'), import('../engines/naby')]);

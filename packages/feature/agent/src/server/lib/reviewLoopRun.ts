@@ -39,7 +39,8 @@ import {
 } from '../../../../../../../dist/naby-runtime.mjs';
 import { runNestedTurn, type NestedRunDeps } from './delegation';
 import { reserveRun, releaseRun } from '../sessionRunHub';
-import { JOB_REPORT_SOURCE, REPORT_LANGUAGE_LINE } from './backgroundJobReport';
+import { ensureOwedReports, JOB_REPORT_SOURCE, REPORT_LANGUAGE_LINE } from './backgroundJobReport';
+import { deliverReport } from './owedReports';
 
 /** A loop that runs longer than this is stopped and reports what it has. */
 export const REVIEW_LOOP_MAX_MS = 3 * 60 * 60 * 1000;
@@ -193,30 +194,15 @@ async function runInBackground(
 
   // Report back the way a finished background job does: reserve the session so a
   // user message cannot slip in between, dispatch, release on failure.
-  // A busy session (the user is mid-turn) answers 409; wait and retry, the same
-  // policy as a background job's report.
   const prompt = buildReviewLoopReportPrompt(id, path || '(not written)', result);
-  for (let attempt = 1; attempt <= REPORT_MAX_ATTEMPTS; attempt++) {
-    reserveRun(deps.sessionId);
-    try {
-      const outcome = await (deps.dispatchReport ?? defaultDispatch)({ sessionId: deps.sessionId, prompt, cwd: deps.cwd });
-      if (outcome.ok) return;
-      releaseRun(deps.sessionId);
-      if (outcome.status !== 409) {
-        log(`report turn refused: ${outcome.error ?? outcome.status}`);
-        return;
-      }
-    } catch (e) {
-      releaseRun(deps.sessionId);
-      log(`report turn threw: ${e instanceof Error ? e.message : String(e)}`);
-      return;
-    }
-    await new Promise((r) => setTimeout(r, REPORT_RETRY_MS));
-  }
-  log(`session stayed busy; the report is at ${path}`);
+  // A busy session gets the report when its turn ends (owedReports.ts), not
+  // after a retry budget that a long turn outlives.
+  reserveRun(deps.sessionId);
+  ensureOwedReports((i) => (deps.dispatchReport ?? defaultDispatch)({ ...i, cwd: i.cwd ?? deps.cwd }));
+  const delivered = await deliverReport({ id: id, sessionId: deps.sessionId, prompt, cwd: deps.cwd });
+  if (delivered !== 'started') releaseRun(deps.sessionId);
+  if (delivered === 'refused') log(`report turn refused; the report is at ${path}`);
 }
 
-const REPORT_MAX_ATTEMPTS = 10;
-const REPORT_RETRY_MS = 30_000;
 
 export { REVIEW_LOOP_TOOL_NAME, REVIEW_LOOP_RULE };

@@ -85,6 +85,24 @@
  * the list is as long as this file lets it be.
  */
 export const RELEASE_NOTES_MARKDOWN = `
+## 1.59.4 — 2026-12-23
+
+### en
+
+When background work finishes while naby is busy, naby still tells you.
+
+**Fixed**
+
+- **Reports from background work are no longer lost.** If a background task finished while naby was in the middle of a long reply, its report was dropped after a few minutes of waiting, and naby could go on to say the work was still running. The report now waits for that reply to end and then comes in. Several finished at once arrive as one report, and a report still waiting when you quit the app is delivered the next time it starts.
+
+### ko
+
+나비가 바쁠 때 끝난 백그라운드 작업도 이제 빠짐없이 보고해요.
+
+**고친 것**
+
+- **백그라운드 작업 보고가 사라지지 않아요.** 나비가 긴 답을 쓰는 동안 백그라운드 작업이 끝나면, 몇 분 기다리다 보고를 버렸어요. 그래서 나비가 끝난 작업을 아직 진행 중이라고 말하기도 했어요. 이제는 보고가 그 답이 끝날 때까지 기다렸다가 들어와요. 여러 작업이 함께 끝나면 한 번에 보고하고, 보고를 기다리는 중에 앱을 껐다면 다음에 켤 때 보고해요.
+
 ## 1.59.3 — 2026-12-23
 
 ### en

@@ -24,8 +24,9 @@ import { join } from 'node:path';
  *      to read it.
  *   4. A job with no session reports nowhere, and a job still running never
  *      produces a turn that states an outcome nobody has.
- *   5. The busy-session race retries and then STOPS. A refusal that will not
- *      improve (no engine configured) is not retried at all.
+ *   5. A busy session QUEUES the report until its turn ends (owedReports.ts);
+ *      it is never dropped on a clock. A refusal that will not improve (no
+ *      engine configured) is not queued.
  *   6. The wiring is really in the engine: the workspace toolset is built with a
  *      job sink and this session's id.
  */
@@ -63,6 +64,7 @@ import {
   withNamedReportLanguage,
   roundTurnKind,
 } from './backgroundJobReport';
+import { flushOwedReports, owedReportsFor, resetOwedReportsForTest } from './owedReports';
 import type { JobRecord } from '../../../../../../../dist/naby-runtime.mjs';
 
 const finished = (over: Partial<JobRecord> = {}): JobRecord => ({
@@ -89,6 +91,7 @@ function recordingDispatch(answers: Array<{ ok: boolean; error?: string; status?
 }
 
 beforeEach(() => {
+  resetOwedReportsForTest();
   h.reserved.length = 0;
   h.released.length = 0;
   h.order.length = 0;
@@ -171,28 +174,31 @@ describe('dispatching the report', () => {
     expect(calls).toHaveLength(0);
   });
 
-  it('retries only the busy-session race, and stops', async () => {
+  it('queues the report while the session is busy, and sends it when the turn ends', async () => {
     const { dispatch, calls } = recordingDispatch([
       { ok: false, status: 409, error: 'session is already running' },
+      { ok: true },
     ]);
-    const outcome = await reportFinishedJob(
-      { dispatch, retryDelayMs: 0, maxAttempts: 3, reserve: () => {}, log: () => {} },
-      finished(),
-    );
-    expect(outcome).toMatchObject({ started: false, reason: 'busy', attempts: 3 });
-    expect(calls).toHaveLength(3);
+    const outcome = await reportFinishedJob({ dispatch, log: () => {} }, finished());
+    expect(outcome).toMatchObject({ started: false, reason: 'queued' });
+    expect(calls).toHaveLength(1);
+    expect(owedReportsFor('sess-deploy')).toHaveLength(1);
+    // The turn in the way ends: the queue sends what it owes, once.
+    await flushOwedReports();
+    expect(calls).toHaveLength(2);
+    expect(calls[1]).toMatchObject({ sessionId: 'sess-deploy', cwd: '/tmp/project' });
+    expect(calls[1].prompt).toContain('job-1a2b3c4d');
+    expect(owedReportsFor('sess-deploy')).toHaveLength(0);
   });
 
   it('gives up at once on a refusal that will not improve', async () => {
     const { dispatch, calls } = recordingDispatch([
       { ok: false, status: 503, error: 'no engine configured' },
     ]);
-    const outcome = await reportFinishedJob(
-      { dispatch, retryDelayMs: 0, log: () => {} },
-      finished(),
-    );
+    const outcome = await reportFinishedJob({ dispatch, log: () => {} }, finished());
     expect(outcome).toMatchObject({ started: false, reason: 'refused', attempts: 1 });
     expect(calls).toHaveLength(1);
+    expect(owedReportsFor('sess-deploy')).toHaveLength(0);
   });
 
   it('answers with a reason rather than throwing when the dispatch explodes', async () => {
@@ -205,20 +211,7 @@ describe('dispatching the report', () => {
       },
       finished(),
     );
-    expect(outcome).toMatchObject({ started: false, reason: 'threw' });
-  });
-
-  it('succeeds on a retry once the session frees up', async () => {
-    const { dispatch, calls } = recordingDispatch([
-      { ok: false, status: 409, error: 'busy' },
-      { ok: true },
-    ]);
-    const outcome = await reportFinishedJob(
-      { dispatch, retryDelayMs: 0, reserve: () => {}, log: () => {} },
-      finished(),
-    );
-    expect(outcome).toEqual({ started: true, attempts: 2 });
-    expect(calls).toHaveLength(2);
+    expect(outcome).toMatchObject({ started: false, reason: 'refused' });
   });
 });
 
