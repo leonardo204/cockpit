@@ -85,6 +85,26 @@
  * the list is as long as this file lets it be.
  */
 export const RELEASE_NOTES_MARKDOWN = `
+## 1.59.5 — 2026-12-24
+
+### en
+
+YouTube links are read in seconds now, instead of being watched in a browser.
+
+**Improved**
+
+- **YouTube videos in seconds.** Give naby a YouTube link and it reads the video's title, description, chapters and full timed transcript straight away, the way other Claude apps do. It used to hand the video to Aside, which played it and screenshotted it frame by frame, often taking many minutes.
+- **Just the frames you need.** When the picture matters, like a slide, a demo or a figure for a document, naby takes sharp stills (up to 1080p) at the moments it picks, about a second each, inside the app.
+
+### ko
+
+이제 YouTube 링크를 브라우저로 돌려 보지 않고 몇 초 만에 읽어요.
+
+**나아진 것**
+
+- **YouTube 영상을 몇 초 만에 읽어요.** YouTube 링크를 주면 나비가 제목, 설명, 챕터, 시간이 붙은 자막 전체를 바로 읽어요. 다른 Claude 앱과 같은 방식이에요. 전에는 Aside에 영상을 넘겨, 영상을 재생하며 장면을 하나씩 캡처하느라 몇 분씩 걸렸어요.
+- **필요한 장면만 뽑아요.** 슬라이드, 시연, 문서에 넣을 그림처럼 화면이 중요할 때는 나비가 고른 시각의 장면만 앱 안에서 선명하게(최대 1080p) 뽑아요. 한 장에 1초 정도 걸려요.
+
 ## 1.59.4 — 2026-12-23
 
 ### en

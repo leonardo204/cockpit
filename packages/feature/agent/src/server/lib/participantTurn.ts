@@ -335,6 +335,10 @@ export const HUB_ROUND_RULES = [
   // … 따로 부탁드릴 일이 없습니다"; 34 of them made @aside run a whole turn to say
   // "알겠습니다", and naby closed the round once more after it).
   '- Never start a line with @name only to thank a participant or to tell them there is nothing more to do: that line is a hand-off and makes them run again. Address a participant only with a new task; otherwise refer to them inside a sentence.',
+  // A VIDEO IS READ, NOT WATCHED (field report 2026-12-24: naby asked @aside to
+  // check a talk's "subtitles, description and screen"; Aside played it frame by
+  // frame for eight minutes while the transcript takes seconds).
+  '- A YouTube link: read it yourself first with naby_youtube_transcript, and take stills of the moments you need with naby_youtube_frames. Do not ask a participant to watch a video or capture its screen; hand on only the part that needs them (a signed-in site, a page to edit).',
 ].join('\n');
 
 /** The same reading rules for a turn OUTSIDE a round in a session that holds

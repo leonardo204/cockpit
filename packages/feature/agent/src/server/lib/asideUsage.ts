@@ -43,6 +43,9 @@ export const ASIDE_USAGE_BLOCK = [
   "- exec does not see this conversation. Write its prompt as a complete brief: the user's own request in their words, the URLs, what is already known, what \"done\" looks like, and what must not be changed. Ask it to report what it opened and what it saw.",
   '- For a follow-up on the same task (a fix, a second check), pass the session_id exec returned instead of starting a new session.',
   "- Aside's agent knows the user's sites and remembers past work; you can ask it, in the brief, to use what it knows.",
+  // 2026-12-24: a YouTube talk went to exec to "check subtitles, description and
+  // screen"; Aside watched it frame by frame for eight minutes.
+  '- Not for YouTube videos: read one with naby_youtube_transcript (seconds) and take stills with naby_youtube_frames. Send a video to exec only if the user asks for something those cannot give.',
 ].join('\n');
 
 /** The block when the toolset holds the Aside tools; otherwise nothing. */

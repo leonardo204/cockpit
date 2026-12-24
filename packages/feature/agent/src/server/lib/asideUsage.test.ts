@@ -101,3 +101,19 @@ describe('the turn wires it (source facts)', () => {
     expect(src).toContain('withAsideUsage(withRules, subagentAside)');
   });
 });
+
+describe('a YouTube video is read, not watched (2026-12-24)', () => {
+  it('the Aside block sends a video to the transcript and frames tools, not to exec', () => {
+    expect(ASIDE_USAGE_BLOCK).toContain('naby_youtube_transcript');
+    expect(ASIDE_USAGE_BLOCK).toContain('naby_youtube_frames');
+  });
+  it('naby, handing work on, reads the video itself and does not ask a participant to watch it', async () => {
+    const { HUB_ROUND_RULES } = await import('./participantTurn');
+    expect(HUB_ROUND_RULES).toMatch(/YouTube link: read it yourself first with naby_youtube_transcript/);
+    expect(HUB_ROUND_RULES).toMatch(/Do not ask a participant to watch a video/);
+  });
+  it('the tools the rules name exist in the runtime', async () => {
+    const rt = await import('../../../../../../../dist/naby-runtime.mjs');
+    expect(rt.YOUTUBE_TOOL_NAMES).toEqual(['naby_youtube_transcript', 'naby_youtube_frames']);
+  });
+});
