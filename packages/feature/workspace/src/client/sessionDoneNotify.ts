@@ -63,6 +63,8 @@ export interface SessionStatusRow {
   status: string;
   title?: string;
   lastUserMessage?: string;
+  /** The first sentence of the run's last reply (server `replyHeadline`). */
+  lastReply?: string;
 }
 
 /** The status that means "a run just ended and nobody has looked at it". */
@@ -163,15 +165,26 @@ export function notifiableFinishedSessions(input: {
   return out;
 }
 
-/** What the banner names: the session's title, else the last thing the user
- *  asked, else the project folder. Never the full text of anything — the main
- *  process truncates again, and this is a label, not content. */
+/** What the banner says the run did: the first sentence of its last reply
+ *  (naby leads with the outcome), else the session's title, else the last thing
+ *  the user asked. Never the full text of anything — the main process truncates
+ *  again, and this is a label, not content.
+ *
+ *  2026-12-28: the banner named the session by its title, which is the user's
+ *  first message — "사용자의 업무 전체를 대시보드화해서 관리하는 시스템을…" on
+ *  every run of a week-long session. The reply says what THIS run did. */
 export function notificationLabel(row: SessionStatusRow): string {
+  const reply = row.lastReply?.trim();
+  if (reply) return reply;
   const title = row.title?.trim();
   if (title) return title;
-  const asked = row.lastUserMessage?.trim();
-  if (asked) return asked;
-  return projectNameFromCwd(row.cwd);
+  return row.lastUserMessage?.trim() ?? '';
+}
+
+/** The project the banner is about: the folder name, or '' for a conversation
+ *  with no project. Banners are grouped by it (electron/notifications.ts). */
+export function notificationProject(row: Pick<SessionStatusRow, 'cwd'> | undefined): string {
+  return row?.cwd ? projectNameFromCwd(row.cwd) : '';
 }
 
 /** The two languages the app has words for. Anything else is English. */
@@ -186,9 +199,9 @@ export function notifyLocale(language: string | undefined): 'en' | 'ko' {
  * this answers undefined, and the app falls back to the badge it always had.
  */
 type NotifyBridge = {
-  sessionDone(input: { locale: 'en' | 'ko'; label: string }): Promise<unknown>;
+  sessionDone(input: { locale: 'en' | 'ko'; label: string; project?: string }): Promise<unknown>;
   /** Absent on a desktop build older than the needs-you banner. */
-  needsYou?(input: { locale: 'en' | 'ko'; label: string }): Promise<unknown>;
+  needsYou?(input: { locale: 'en' | 'ko'; label: string; project?: string }): Promise<unknown>;
 };
 
 export function desktopNotifications(): NotifyBridge | undefined {
@@ -209,7 +222,7 @@ export function notifySessionDone(row: SessionStatusRow, language: string | unde
   if (!bridge) return;
   try {
     void bridge
-      .sessionDone({ locale: notifyLocale(language), label: notificationLabel(row) })
+      .sessionDone({ locale: notifyLocale(language), label: notificationLabel(row), project: notificationProject(row) })
       .catch(() => {});
   } catch {
     /* no bridge, no banner, no error */
@@ -268,18 +281,20 @@ export function needsYouDecision(input: {
   return { notify, seen };
 }
 
-/** The label for a paused session: its row's label when this screen has seen
- *  the row, else nothing (the catalogue has a no-label sentence). */
+/** The label for a paused session: the session's title (what is waiting, not
+ *  what the last reply said) when this screen has seen the row, else nothing
+ *  (the catalogue has a no-label sentence). */
 export function needsYouLabel(row: SessionStatusRow | undefined): string {
-  return row ? notificationLabel(row) : '';
+  if (!row) return '';
+  return row.title?.trim() || row.lastUserMessage?.trim() || '';
 }
 
 /** Report ONE paused turn to the desktop. Swallows everything. */
-export function notifyNeedsYou(label: string, language: string | undefined): void {
+export function notifyNeedsYou(label: string, language: string | undefined, project = ''): void {
   const bridge = desktopNotifications();
   if (!bridge?.needsYou) return;
   try {
-    void bridge.needsYou({ locale: notifyLocale(language), label }).catch(() => {});
+    void bridge.needsYou({ locale: notifyLocale(language), label, project }).catch(() => {});
   } catch {
     /* no bridge, no banner, no error */
   }

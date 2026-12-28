@@ -171,3 +171,35 @@ describe('buildRecentSessions never reads a full transcript when it can avoid it
     expect(base.reads).toEqual([]);
   });
 });
+
+describe('lastReply — what a finished run did, for the desktop banner (2026-12-28)', () => {
+  it('is the first sentence of the last reply, only on an unread row, and read only there', () => {
+    const asked: string[] = [];
+    const store = {
+      ...fakeStore(
+        [session({ sessionId: 'done', lastUsedAt: 9 }), session({ sessionId: 'quiet', lastUsedAt: 8 })],
+        {},
+        { [statusKey('done')]: 'unread' },
+      ),
+      getLastAssistantText: (id: string) => {
+        asked.push(id);
+        return '## 결과\n\n**담당 선정 기능을 배포했고**, 실제 모델로 확인했습니다. 주소는 http://example.test 입니다.\n\n- 세부';
+      },
+    };
+    const rows = buildRecentSessions(undefined, store);
+    expect(rows.find((r) => r.sessionId === 'done')!.lastReply).toBe('담당 선정 기능을 배포했고, 실제 모델로 확인했습니다.');
+    expect(rows.find((r) => r.sessionId === 'quiet')!.lastReply).toBeUndefined();
+    expect(asked).toEqual(['done']);
+  });
+});
+
+describe('replyHeadline', () => {
+  it('drops markdown, code and tables, and keeps one sentence', async () => {
+    const { replyHeadline } = await import('./recentSessions');
+    expect(replyHeadline('```ts\ncode();\n```\n| a | b |\n> **배포했습니다.** 다음은 확인입니다.')).toBe('배포했습니다.');
+    expect(replyHeadline('[문서](https://x.test/a.b)를 올렸어요! 나머지')).toBe('문서를 올렸어요!');
+    expect(replyHeadline('비용은 0.002달러였습니다. 끝')).toBe('비용은 0.002달러였습니다.');
+    expect(replyHeadline('가'.repeat(200)).length).toBe(120);
+    expect(replyHeadline(undefined)).toBe('');
+  });
+});

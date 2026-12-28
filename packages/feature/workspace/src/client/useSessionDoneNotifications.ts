@@ -30,6 +30,7 @@ import {
   parseNeedsYou,
   notifiableFinishedSessions,
   notificationLabel,
+  notificationProject,
   notifySessionDone,
   rememberStatuses,
   type SessionStatusRow,
@@ -105,16 +106,18 @@ export function useSessionDoneNotifications({
         });
         needsYouSeenRef.current = decision.seen;
         if (!decision.notify) return;
-        const label = needsYouLabel(rowsRef.current.get(pause.sessionId));
+        const pausedRow = rowsRef.current.get(pause.sessionId);
+        const label = needsYouLabel(pausedRow);
+        const project = notificationProject(pausedRow);
         const here = screenRef.current;
         if (!here) {
-          notifyNeedsYou(label, languageRef.current);
+          notifyNeedsYou(label, languageRef.current, project);
           return;
         }
         void shouldNotifyHere(here).then((yes) => {
           if (!yes) return;
-          if (here.kind === 'app') notifyNeedsYou(label, languageRef.current);
-          else showBrowserNeedsYou(label, tRef.current);
+          if (here.kind === 'app') notifyNeedsYou(label, languageRef.current, project);
+          else showBrowserNeedsYou(label, project, tRef.current);
         });
         return;
       }
@@ -175,9 +178,13 @@ function showBrowserNotification(row: SessionStatusRow, t: (key: string, opts?: 
   if (browserNotifyPermission() !== 'granted') return;
   try {
     const label = notificationLabel(row);
+    const project = notificationProject(row);
+    const line = label ? t('browserAccess.notifyBody', { label }) : t('browserAccess.notifyBodyNoLabel');
+    // A browser notification has no subtitle: the project is the body's first
+    // line, and each project keeps its own notification (`tag`), as on the desktop.
     new Notification(t('browserAccess.notifyTitle'), {
-      body: label ? t('browserAccess.notifyBody', { label }) : t('browserAccess.notifyBodyNoLabel'),
-      tag: 'naby-session-done',
+      body: project ? `${project}\n${line}` : line,
+      tag: `naby-session-done:${project}`,
     });
   } catch {
     /* a notification that cannot be shown is not an error */
@@ -186,12 +193,13 @@ function showBrowserNotification(row: SessionStatusRow, t: (key: string, opts?: 
 
 /** The browser twin of the desktop needs-you banner (same catalogue words, from
  *  the locale files). Its own `tag`, so it never replaces a finished-run notice. */
-function showBrowserNeedsYou(label: string, t: (key: string, opts?: Record<string, unknown>) => string): void {
+function showBrowserNeedsYou(label: string, project: string, t: (key: string, opts?: Record<string, unknown>) => string): void {
   if (browserNotifyPermission() !== 'granted') return;
   try {
+    const line = label ? t('browserAccess.needsYouBody', { label }) : t('browserAccess.needsYouBodyNoLabel');
     new Notification(t('browserAccess.needsYouTitle'), {
-      body: label ? t('browserAccess.needsYouBody', { label }) : t('browserAccess.needsYouBodyNoLabel'),
-      tag: 'naby-needs-you',
+      body: project ? `${project}\n${line}` : line,
+      tag: `naby-needs-you:${project}`,
     });
   } catch {
     /* a notification that cannot be shown is not an error */

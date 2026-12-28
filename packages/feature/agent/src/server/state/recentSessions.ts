@@ -49,6 +49,10 @@ export interface RecentSession {
   lastMessages?: string[];
   searchText?: string;
   engine?: string;
+  /** The first sentence of the session's last reply — only on an `unread`
+   *  row, where it is what the desktop banner says the finished run did
+   *  (`replyHeadline`). Absent everywhere else, so the snapshot stays cheap. */
+  lastReply?: string;
 }
 
 /** Where a session's coarse status lives. The engine writes it, both views read
@@ -72,7 +76,36 @@ export interface RecentSessionsStore {
   /** User rows only. Optional so a test double may omit it; the real store has
    *  it, and the builder then never reads a full transcript (see store.ts). */
   getUserMessages?(sessionId: string): RuntimeMessage[];
+  /** The last reply's text, read from the end. Optional for test doubles. */
+  getLastAssistantText?(sessionId: string): string | undefined;
   getSetting(key: string): string | undefined;
+}
+
+/**
+ * The first sentence of a reply, as plain text: what a notification can say a
+ * finished run did. naby leads with the conclusion ("배포했고, 확인했습니다."),
+ * so the first sentence is the news. Markdown, code and tables are dropped; the
+ * banner truncates again, this only keeps the payload small. Pure.
+ */
+export function replyHeadline(text: string | undefined, max = 120): string {
+  if (!text) return '';
+  const body = text.replace(/```[\s\S]*?```/g, ' ');
+  let line = '';
+  for (const raw of body.split('\n')) {
+    const l = raw.trim();
+    // A heading names a section ("## 결과"), it is not the news.
+    if (!l || l.startsWith('|') || /^#{1,6}\s/.test(l) || /^[-=*_]{3,}$/.test(l)) continue;
+    line = l.replace(/^(>\s*|[-*+]\s+|\d+[.)]\s+)+/, '');
+    if (line) break;
+  }
+  const plain = line
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/(\*\*|__|`)/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const first = /^(.+?[.!?。])(?=\s|$)/.exec(plain)?.[1] ?? plain;
+  return first.length <= max ? first : `${first.slice(0, max - 1)}…`;
 }
 
 /**
@@ -152,6 +185,12 @@ export function buildRecentSessions(
         ? { searchText: [cwd, title, ...texts].join('\n').toLowerCase() }
         : {}),
       engine: engineFromProvider(ref.providerId),
+      ...(status === 'unread' && store.getLastAssistantText
+        ? (() => {
+            const lastReply = replyHeadline(store.getLastAssistantText(ref.sessionId));
+            return lastReply ? { lastReply } : {};
+          })()
+        : {}),
     };
   });
 }

@@ -46,9 +46,9 @@ describe('useSessionDoneNotifications wiring', () => {
     expect(hook).toMatch(/if \(here\.kind === 'app'\) notifySessionDone\(row, languageRef\.current\);\s*else showBrowserNotification\(row, tRef\.current\);/);
   });
 
-  it('shows a browser notification only with permission, as one replaceable banner', () => {
+  it('shows a browser notification only with permission, as one replaceable banner per project', () => {
     expect(hook).toMatch(/if \(browserNotifyPermission\(\) !== 'granted'\) return;/);
-    expect(hook).toContain("tag: 'naby-session-done'");
+    expect(hook).toContain('tag: `naby-session-done:${project}`');
   });
 
   it('the workspace reports presence and hands its screen to the hook', () => {
@@ -57,9 +57,9 @@ describe('useSessionDoneNotifications wiring', () => {
   });
 
   it('uses the desktop banner copy in both locales (R21)', () => {
-    expect(i18n.getFixedT('ko')('browserAccess.notifyTitle')).toBe('나비가 알려드릴 게 있어요');
-    expect(i18n.getFixedT('en')('browserAccess.notifyTitle')).toBe('naby has an update');
-    expect(i18n.getFixedT('ko')('browserAccess.notifyBody', { label: 'X' })).toBe('작업이 끝났어요: X');
+    expect(i18n.getFixedT('ko')('browserAccess.notifyTitle')).toBe('나비 알림');
+    expect(i18n.getFixedT('en')('browserAccess.notifyTitle')).toBe('naby');
+    expect(i18n.getFixedT('ko')('browserAccess.notifyBody', { label: 'X' })).toBe('X');
   });
 });
 

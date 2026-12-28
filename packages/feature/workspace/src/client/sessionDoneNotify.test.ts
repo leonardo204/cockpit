@@ -6,6 +6,7 @@ import {
   newlyDoneSessions,
   notifiableFinishedSessions,
   notificationLabel,
+  notificationProject,
   notifyLocale,
   notifySessionDone,
   rememberStatuses,
@@ -154,11 +155,18 @@ describe('which of a batch reaches the desktop', () => {
 });
 
 describe('what the banner says', () => {
-  it('prefers the title, then the last thing asked, then the folder', () => {
+  it('says what the run did (its reply\'s first sentence), then the title, then the last thing asked', () => {
+    expect(notificationLabel(row({ lastReply: '배포를 마쳤습니다.', title: 'Deploy prod' }))).toBe('배포를 마쳤습니다.');
     expect(notificationLabel(row({ title: 'Deploy prod' }))).toBe('Deploy prod');
     expect(notificationLabel(row({ lastUserMessage: '배포해줘' }))).toBe('배포해줘');
-    expect(notificationLabel(row())).toBe('naby');
-    expect(notificationLabel(row({ cwd: 'C:\\Users\\me\\naby' }))).toBe('naby');
+    expect(notificationLabel(row())).toBe('');
+  });
+
+  it('names the project by its folder, on either platform, and nothing without one', () => {
+    expect(notificationProject(row())).toBe('naby');
+    expect(notificationProject(row({ cwd: 'C:\\Users\\me\\naby' }))).toBe('naby');
+    expect(notificationProject(row({ cwd: '' }))).toBe('');
+    expect(notificationProject(undefined)).toBe('');
   });
 
   it('picks Korean only for a Korean UI', () => {
@@ -170,15 +178,15 @@ describe('what the banner says', () => {
 });
 
 describe('the bridge', () => {
-  it('sends kind-free data: a locale and a label, never a title or body', async () => {
+  it('sends kind-free data: a locale, a label and the project, never a title or body', async () => {
     const sessionDone = vi.fn().mockResolvedValue({ ok: true });
     (globalThis as { window?: unknown }).window = { naby: { notifications: { sessionDone } } };
     notifySessionDone(row({ title: 'Deploy prod' }), 'ko');
-    expect(sessionDone).toHaveBeenCalledWith({ locale: 'ko', label: 'Deploy prod' });
+    expect(sessionDone).toHaveBeenCalledWith({ locale: 'ko', label: 'Deploy prod', project: 'naby' });
     // The renderer cannot compose what the OS shows — that is the whole point of
     // the channel's shape.
     const payload = sessionDone.mock.calls[0]![0] as Record<string, unknown>;
-    expect(Object.keys(payload).sort()).toEqual(['label', 'locale']);
+    expect(Object.keys(payload).sort()).toEqual(['label', 'locale', 'project']);
   });
 
   it('does nothing at all in a plain browser', () => {
@@ -257,14 +265,14 @@ describe('the wiring, asserted on the source', () => {
     expect(flush.indexOf('new Notification(')).toBeLessThan(flush.indexOf('notification.show()'));
   });
 
-  it('posts every banner under one fixed id, so the OS replaces rather than stacks', () => {
-    // macOS `UNNotificationRequest.identifier` / Windows toast `Tag`. One line,
-    // both platforms — there must be no `process.platform` branch in here.
-    // One fixed id PER KIND: a finished run must not replace a pending answer.
+  it('posts every banner under one fixed id per kind per project, so the OS replaces rather than stacks', () => {
+    // macOS `UNNotificationRequest.identifier` / Windows toast `Tag`. A finished
+    // run must not replace a pending answer, nor another project's banner.
     expect(notifications).toMatch(/'session-done':\s*'naby\.runs-finished'/);
     expect(notifications).toMatch(/'needs-you':\s*'naby\.needs-you'/);
-    expect(notifications).toMatch(/new Notification\(\{\s*id:\s*BANNER_ID\[kind\]/);
-    expect(notifications).not.toContain('process.platform');
+    expect(notifications).toMatch(/id:\s*bannerId\(kind,\s*slot\.project\)/);
+    // The only platform difference is the pure layout (subtitle on macOS).
+    expect(notifications).not.toMatch(/if\s*\(\s*process\.platform/);
   });
 
   it('resets the count on focus and on click, and NOT on dismissal', () => {

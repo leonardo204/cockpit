@@ -85,6 +85,24 @@
  * the list is as long as this file lets it be.
  */
 export const RELEASE_NOTES_MARKDOWN = `
+## 1.59.6 — 2026-12-28
+
+### en
+
+Notifications now tell you which project and what was done.
+
+**Improved**
+
+- **Notifications by project.** A finished run now shows "naby", the project name, and the first sentence of what naby did, for example "job-manager — deployed the lead selection feature". Runs finishing in the same project update one notification with a count, and each project gets its own. It used to show one banner for everything, named after the conversation's first message.
+
+### ko
+
+알림이 어느 프로젝트에서 무엇을 했는지 알려 줘요.
+
+**나아진 것**
+
+- **프로젝트별로 알려요.** 작업이 끝나면 "나비 알림" 아래에 프로젝트 이름과 나비가 한 일의 첫 문장이 나와요. 예를 들면 job-manager 아래에 그 작업의 결과가 한 줄로 나와요. 같은 프로젝트에서 끝난 작업은 알림 하나로 묶어 개수를 세고, 프로젝트가 다르면 따로 알려요. 전에는 모든 작업을 알림 하나에 모았고, 대화의 첫 메시지를 이름으로 썼어요.
+
 ## 1.59.5 — 2026-12-24
 
 ### en

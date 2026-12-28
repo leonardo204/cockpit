@@ -72,6 +72,6 @@ describe('needs-you: a paused turn reaches the desktop', () => {
     expect(readFileSync(join(root, 'lib/checkinTurn.ts'), 'utf8')).toMatch(/reason: 'checkin'/);
     const hook = readFileSync(join(__dirname, 'useSessionDoneNotifications.ts'), 'utf8');
     expect(hook).toMatch(/parseNeedsYou\(raw\)/);
-    expect(hook).toMatch(/tag: 'naby-needs-you'/);
+    expect(hook).toMatch(/tag: `naby-needs-you:\$\{project\}`/);
   });
 });
