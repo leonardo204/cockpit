@@ -54,6 +54,7 @@ export { useJsonSearch, JsonSearchBar } from './useJsonSearch';
 
 // naby's own avatar — the cute butterfly mark (multi-agent-chat MAC-M3b)
 export { NabyAvatar, type NabyAvatarProps } from './NabyAvatar';
+export { useBeat, acquireBeat, PulseDot, BEAT_MS, BEAT_ATTR } from './beat';
 
 // Status dot (success / warning / danger / neutral / active)
 export { StatusDot, statusToneClass, type StatusTone } from './StatusDot';

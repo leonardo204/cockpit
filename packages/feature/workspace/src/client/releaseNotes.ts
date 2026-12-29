@@ -85,6 +85,34 @@
  * the list is as long as this file lets it be.
  */
 export const RELEASE_NOTES_MARKDOWN = `
+## 1.59.7 — 2026-12-30
+
+### en
+
+naby is lighter and quieter while it works, and starts faster.
+
+**Improved**
+
+- **Less CPU while waiting for an answer.** The speaking avatars and the running dots now blink on one slow shared beat instead of animating every frame. CPU use while waiting dropped from about 49% to about 5% in our measurement. The indicators blink rather than glow.
+- **Less memory with semantic search on.** The search model now runs on its own thread and is unloaded after 5 minutes without use, returning about 500MB. The first search after a long pause takes about 0.7 seconds longer while it loads again.
+- **Faster start.** Compiled server code is kept on disk, so the app opens about 13% faster from the second launch on.
+- **Smaller install.** A compiler the app never runs is no longer shipped, saving about 130MB.
+- **Fewer disk writes.** Saving a setting to the value it already has no longer writes to the database or the activity log.
+- **Spell check is off.** The red underlines in input fields are gone, and typing no longer runs the system spell checker.
+
+### ko
+
+일할 때 더 가볍고 조용해졌고, 더 빨리 켜져요.
+
+**나아진 것**
+
+- **답을 기다리는 동안 CPU를 덜 써요.** 말하는 아바타와 실행 중 점이 매 프레임 움직이지 않고, 느린 박자 하나에 맞춰 깜빡여요. 측정해 보니 기다리는 동안 CPU 사용이 약 49%에서 약 5%로 줄었어요. 표시는 부드럽게 빛나는 대신 깜빡여요.
+- **의미 검색을 켜도 메모리를 덜 써요.** 검색 모델이 별도 스레드에서 돌고, 5분 동안 쓰지 않으면 내려가서 약 500MB를 돌려줘요. 오래 쉬고 난 뒤 첫 검색은 모델을 다시 올리느라 0.7초쯤 더 걸려요.
+- **더 빨리 켜져요.** 컴파일한 서버 코드를 디스크에 남겨 두어서, 두 번째 실행부터 약 13% 빨리 열려요.
+- **설치 용량이 줄었어요.** 앱이 실행할 때 쓰지 않는 컴파일러를 빼서 약 130MB 줄었어요.
+- **디스크에 덜 써요.** 설정을 이미 같은 값으로 저장하면 데이터베이스와 활동 기록에 다시 쓰지 않아요.
+- **맞춤법 검사를 껐어요.** 입력창의 빨간 밑줄이 사라지고, 입력할 때 시스템 맞춤법 검사기가 돌지 않아요.
+
 ## 1.59.6 — 2026-12-28
 
 ### en

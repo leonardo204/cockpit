@@ -11,10 +11,13 @@
 // its three files (≈164 MB) into `~/.naby/models/<id>/`, each checked against a
 // pinned sha256. Nothing is downloaded until the user asks.
 //
-// ONE PROCESS. The model runs in the app server (deviation from R55's memory
-// process): the turn needs a query embedding on its way in, and two processes
-// would load the model twice. Indexing is incremental and polite — one text at a
-// time, a pause between texts, and none while a turn is running.
+// ONE PROCESS, ITS OWN THREAD. The model runs in the app server's process
+// (deviation from R55's memory process): the turn needs a query embedding on its
+// way in, and two processes would load the model twice. Inside that process it
+// runs on a worker thread (R55a, embeddingWorkerSource.ts): on the server's own
+// thread it held ~500 MB for the app's life and blocked the event loop for every
+// embedding. Indexing is incremental and polite — one text at a time, a pause
+// between texts, and none while a turn is running.
 //
 // STATUS IS ALWAYS VISIBLE (R58a): off / downloading / indexing / ready /
 // degraded / error, with the reason; a self-check at start and every 6 hours;
@@ -23,6 +26,7 @@
 import { createHash } from 'node:crypto';
 import { createWriteStream, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { Worker } from 'node:worker_threads';
 import { fileURLToPath } from 'node:url';
 import {
   embeddingModel,
@@ -43,22 +47,20 @@ import {
   type Store,
 } from '../../../../../../../dist/naby-runtime.mjs';
 import { anyRunActive } from '../sessionRunHub';
+import { EMBEDDING_WORKER_SOURCE, type EmbeddingWorkerData } from './embeddingWorkerSource';
 
 const SELF_CHECK_EVERY_MS = 6 * 3_600_000;
 const INDEX_PAUSE_MS = 40;
 const INDEX_TICK_MS = 120_000;
+/** Unload the model after this long unused (R55a): a loaded model holds ~700 MB. */
+export const EMBED_IDLE_MS = 5 * 60_000;
 
-type OrtSession = {
-  inputNames: readonly string[];
-  outputNames: readonly string[];
-  run(feeds: Record<string, unknown>): Promise<Record<string, { data: Float32Array; dims: readonly number[] }>>;
-  release?: () => Promise<void>;
-};
+/** The loaded model: a worker thread that embeds one text at a time. */
 type Loaded = {
   model: EmbeddingModel;
-  session: OrtSession;
-  encode: (text: string) => number[];
-  Tensor: new (type: string, data: unknown, dims: number[]) => unknown;
+  /** Mean-pooled, not yet normalized. */
+  embed: (text: string) => Promise<Float32Array>;
+  close: () => Promise<void>;
 };
 
 type EngineState = {
@@ -197,6 +199,85 @@ export function ortWasmCandidates(): string[] {
   return out;
 }
 
+/**
+ * onnxruntime-web's and the tokenizer's ESM entries, next to the wasm the
+ * packaging rule found (`<node_modules>/onnxruntime-web/dist/<wasm>`): the
+ * worker cannot use the Next bundle's module resolution.
+ */
+export function embeddingWorkerEntries(wasmPath: string): { ortEntry: string; tokenizersEntry: string } {
+  const nodeModules = dirname(dirname(dirname(wasmPath)));
+  return {
+    ortEntry: join(nodeModules, 'onnxruntime-web', 'dist', 'ort.wasm.bundle.min.mjs'),
+    tokenizersEntry: join(nodeModules, '@huggingface', 'tokenizers', 'dist', 'tokenizers.mjs'),
+  };
+}
+
+/** Start the model's worker and wait until it has loaded the model. */
+function spawnEmbedder(model: EmbeddingModel, data: EmbeddingWorkerData): Promise<Loaded> {
+  return new Promise<Loaded>((resolve, reject) => {
+    const worker = new Worker(EMBEDDING_WORKER_SOURCE, { eval: true, workerData: data });
+    worker.unref(); // never holds a server shutdown
+    const pending = new Map<number, { ok: (v: Float32Array) => void; no: (e: Error) => void }>();
+    let nextId = 0;
+    let booted = false;
+    let dead: Error | undefined;
+    let lastUse = Date.now();
+    // Unload when unused: terminating the worker gives its memory back to the
+    // OS (measured: ~990 MB → ~240 MB process footprint), a released session
+    // inside a live worker does not. Never while a request or an index pass runs.
+    const idle = setInterval(() => {
+      if (dead || pending.size > 0 || Date.now() - lastUse < EMBED_IDLE_MS) return;
+      if (S.loaded === loaded) void unloadEmbeddingModel();
+    }, Math.min(60_000, EMBED_IDLE_MS));
+    idle.unref?.();
+    const loaded: Loaded = {
+      model,
+      embed: (text) =>
+        dead
+          ? Promise.reject(dead)
+          : new Promise<Float32Array>((ok, no) => {
+              const id = ++nextId;
+              lastUse = Date.now();
+              pending.set(id, { ok, no });
+              worker.postMessage({ id, text });
+            }),
+      close: async () => {
+        dead ??= new Error('the embedding model was unloaded');
+        clearInterval(idle);
+        await worker.terminate();
+      },
+    };
+    const die = (e: Error) => {
+      clearInterval(idle);
+      dead ??= e;
+      for (const p of pending.values()) p.no(e);
+      pending.clear();
+      if (!booted) reject(e);
+      // A model that dies after loading reads as an error; the timed retry reloads it.
+      else if (S.loaded === loaded) fail(e.message);
+    };
+    worker.on('message', (m: { type?: string; error?: string; id?: number; vector?: Float32Array }) => {
+      if (m.type === 'ready') {
+        booted = true;
+        resolve(loaded);
+        return;
+      }
+      if (m.type === 'boot-error') {
+        die(new Error(m.error ?? 'the embedding model did not load'));
+        void worker.terminate();
+        return;
+      }
+      const p = m.id === undefined ? undefined : pending.get(m.id);
+      if (!p) return;
+      pending.delete(m.id!);
+      if (m.vector) p.ok(m.vector);
+      else p.no(new Error(m.error ?? 'embedding failed'));
+    });
+    worker.on('error', (e) => die(e instanceof Error ? e : new Error(String(e))));
+    worker.on('exit', (code) => die(new Error(`the embedding worker stopped (exit ${code})`)));
+  });
+}
+
 /** Load the runtime and the model (lazily, once). */
 async function load(model: EmbeddingModel = embeddingModel()): Promise<Loaded> {
   if (S.loaded && S.loaded.model.id === model.id) return S.loaded;
@@ -206,22 +287,21 @@ async function load(model: EmbeddingModel = embeddingModel()): Promise<Loaded> {
     if (!modelFilesReady(model, dir)) throw new Error('the model files are missing or damaged — download them again');
     const wasmPath = ortWasmCandidates().find((p) => existsSync(p));
     if (!wasmPath) throw new Error('the embedding runtime (onnxruntime-web) is missing from this install');
-    const ort = (await import('onnxruntime-web/wasm')) as unknown as {
-      env: { wasm: { numThreads: number; wasmBinary?: Uint8Array; proxy?: boolean } };
-      InferenceSession: { create(model: Uint8Array, opts: unknown): Promise<OrtSession> };
-      Tensor: Loaded['Tensor'];
-    };
-    ort.env.wasm.numThreads = 1;
-    ort.env.wasm.wasmBinary = readFileSync(wasmPath);
-    const { Tokenizer } = (await import('@huggingface/tokenizers')) as unknown as {
-      Tokenizer: new (json: unknown, cfg: unknown) => { encode(text: string): { ids: number[] } };
-    };
-    const tok = new Tokenizer(
-      JSON.parse(readFileSync(join(dir, 'tokenizer.json'), 'utf8')),
-      JSON.parse(readFileSync(join(dir, 'tokenizer_config.json'), 'utf8')),
-    );
-    const session = await ort.InferenceSession.create(readFileSync(join(dir, 'model.onnx')), { executionProviders: ['wasm'] });
-    const loaded: Loaded = { model, session, encode: (t) => tok.encode(t).ids, Tensor: ort.Tensor };
+    const entries = embeddingWorkerEntries(wasmPath);
+    if (!existsSync(entries.ortEntry) || !existsSync(entries.tokenizersEntry)) {
+      throw new Error('the embedding runtime (onnxruntime-web or the tokenizer) is incomplete in this install');
+    }
+    const previous = S.loaded;
+    S.loaded = undefined;
+    void previous?.close().catch(() => undefined);
+    const loaded = await spawnEmbedder(model, {
+      ...entries,
+      wasmPath,
+      modelPath: join(dir, 'model.onnx'),
+      tokenizerJson: join(dir, 'tokenizer.json'),
+      tokenizerConfig: join(dir, 'tokenizer_config.json'),
+      maxTokens: model.maxTokens,
+    });
     S.loaded = loaded;
     return loaded;
   })().finally(() => {
@@ -230,20 +310,40 @@ async function load(model: EmbeddingModel = embeddingModel()): Promise<Loaded> {
   return S.loading;
 }
 
-/** Embed one text → unit vector (mean pooling over the tokens). */
+/** Whether the model is loaded right now (it is unloaded after EMBED_IDLE_MS unused). */
+export function embeddingModelLoaded(): boolean {
+  return S.loaded !== undefined;
+}
+
+/** Unload the model now, unless an index pass is using it. The status stays as
+ *  it is: the next search or index pass loads it again. */
+export async function unloadEmbeddingModel(): Promise<boolean> {
+  const l = S.loaded;
+  if (!l || S.indexing || S.loading) return false;
+  S.loaded = undefined;
+  await l.close().catch(() => undefined);
+  return true;
+}
+
+/** The model for a search or an index pass, loading it again if it was unloaded
+ *  while idle. Undefined when semantic search is not usable right now. */
+async function usableModel(): Promise<Loaded | undefined> {
+  const st = S.status.state;
+  if (st !== 'ready' && st !== 'degraded' && st !== 'indexing') return undefined;
+  if (S.loaded) return S.loaded;
+  const store = S.storeRef;
+  if (store && !readEmbeddingsEnabled(store)) return undefined;
+  try {
+    return await load(embeddingModel(store?.getSetting(MEMORY_EMBEDDINGS_MODEL_KEY)));
+  } catch (e) {
+    fail(e instanceof Error ? e.message : String(e));
+    return undefined;
+  }
+}
+
+/** Embed one text → unit vector (mean pooling over the tokens, in the worker). */
 async function embedWith(l: Loaded, text: string): Promise<Float32Array> {
-  const ids = l.encode(text).slice(0, l.model.maxTokens);
-  const n = Math.max(1, ids.length);
-  const feeds: Record<string, unknown> = {
-    input_ids: new l.Tensor('int64', BigInt64Array.from(ids.map((x) => BigInt(x))), [1, n]),
-    attention_mask: new l.Tensor('int64', BigInt64Array.from(Array.from({ length: n }, () => BigInt(1))), [1, n]),
-  };
-  if (l.session.inputNames.includes('token_type_ids')) feeds.token_type_ids = new l.Tensor('int64', new BigInt64Array(n), [1, n]);
-  const out = (await l.session.run(feeds))[l.session.outputNames[0]!]!;
-  const dim = out.dims[out.dims.length - 1]!;
-  const v = new Float32Array(dim);
-  for (let i = 0; i < n; i += 1) for (let d = 0; d < dim; d += 1) v[d] = v[d]! + out.data[i * dim + d]!;
-  for (let d = 0; d < dim; d += 1) v[d] = v[d]! / n;
+  const v = await l.embed(text);
   if (!normalize(v)) throw new Error('the model returned an empty vector');
   return v;
 }
@@ -265,6 +365,7 @@ function fail(reason: string): void {
   S.consecutiveErrors += 1;
   const retryAt = Date.now() + embeddingRetryDelayMs(S.consecutiveErrors);
   setStatus({ state: 'error', error: reason, retryAt });
+  void S.loaded?.close().catch(() => undefined);
   S.loaded = undefined;
   console.warn(`[embeddings] ${reason} — lexical search only; retry at ${new Date(retryAt).toISOString()}`);
 }
@@ -308,7 +409,7 @@ async function tick(store: Store): Promise<void> {
     const problem = await selfCheck(S.loaded);
     if (problem) return fail(problem);
   }
-  if (S.loaded) void indexPass(store);
+  void indexPass(store);
 }
 
 /** Embed what is missing or changed, drop what is gone (R58). One at a time,
@@ -316,14 +417,18 @@ async function tick(store: Store): Promise<void> {
 function indexPass(store: Store): Promise<void> {
   if (S.indexing) return S.indexing;
   S.indexing = (async () => {
-    const l = S.loaded;
-    if (!l) return;
-    const { todo, gone, total } = embeddingWork(store, l.model.id);
-    for (const g of gone) store.deleteMemoryEmbeddings({ modelId: l.model.id, targetKind: g.kind, targetIds: [g.id] });
+    const st = S.status.state;
+    if (st !== 'ready' && st !== 'degraded' && st !== 'indexing') return;
+    // Work out what is missing BEFORE loading: an idle-unloaded model is only
+    // brought back when there is something to embed.
+    const modelId = embeddingModel(store.getSetting(MEMORY_EMBEDDINGS_MODEL_KEY)).id;
+    const { todo, gone, total } = embeddingWork(store, modelId);
+    for (const g of gone) store.deleteMemoryEmbeddings({ modelId, targetKind: g.kind, targetIds: [g.id] });
     if (todo.length === 0) {
       setStatus({ state: (S.status.failures ?? 0) > 0 ? 'degraded' : 'ready', indexed: total, total });
       return;
     }
+    const l = S.loaded ?? (await load(embeddingModel(store.getSetting(MEMORY_EMBEDDINGS_MODEL_KEY))));
     let failures = 0;
     setStatus({ state: 'indexing', indexed: total - todo.length, total, failures: 0 });
     for (const t of todo) {
@@ -378,7 +483,7 @@ export async function disableEmbeddings(store: Store, removeFiles = false): Prom
   store.setSetting(MEMORY_EMBEDDINGS_ENABLED_KEY, 'false');
   S.abortDownload?.abort();
   try {
-    await S.loaded?.session.release?.();
+    await S.loaded?.close();
   } catch {
     /* already gone */
   }
@@ -408,10 +513,10 @@ export async function retryEmbeddings(store: Store): Promise<EmbeddingStatus> {
 /** R59: id → cosine of the query against stored fact and page embeddings, or
  *  undefined when semantic search is not usable right now (lexical only). */
 export async function semanticScores(store: Store, query: string): Promise<Map<string, number> | undefined> {
-  const st = S.status.state;
-  const l = S.loaded;
-  if (!l || (st !== 'ready' && st !== 'degraded' && st !== 'indexing') || !query.trim()) return undefined;
+  if (!query.trim()) return undefined;
   const t0 = Date.now();
+  const l = await usableModel();
+  if (!l) return undefined;
   try {
     const q = await embedWith(l, `${l.model.queryPrefix}${query.slice(0, 2000)}`);
     const scores = scoreEmbeddings(q, store.listMemoryEmbeddings({ modelId: l.model.id }));
@@ -435,9 +540,8 @@ export async function embedTextsForTeams(
   texts: string[],
   kind: 'query' | 'passage',
 ): Promise<{ modelId: string; vectors: Float32Array[] } | undefined> {
-  const st = S.status.state;
-  const l = S.loaded;
-  if (!l || (st !== 'ready' && st !== 'degraded' && st !== 'indexing')) return undefined;
+  const l = await usableModel();
+  if (!l) return undefined;
   const prefix = kind === 'query' ? l.model.queryPrefix : l.model.passagePrefix;
   const vectors: Float32Array[] = [];
   try {

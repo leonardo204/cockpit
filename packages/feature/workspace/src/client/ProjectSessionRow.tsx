@@ -1,6 +1,7 @@
 'use client';
 
 import { memo } from 'react';
+import { PulseDot } from '@cockpit/shared-ui';
 import { useTranslation } from 'react-i18next';
 
 /**
@@ -53,9 +54,9 @@ export const ProjectSessionRow = memo(function ProjectSessionRow({
     >
       <span className="flex-1 truncate text-xs">{label}</span>
       {isRunning && (
-        <span
+        <PulseDot
           data-testid="sidebar-session-running"
-          className="flex-shrink-0 w-1.5 h-1.5 rounded-full bg-orange-9 animate-pulse"
+          className="flex-shrink-0 w-1.5 h-1.5 rounded-full bg-orange-9"
         />
       )}
       {/* Hover-revealed delete. Same affordance as the tab bar's close ×, and

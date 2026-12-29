@@ -12,6 +12,7 @@
  */
 
 import { memo } from 'react';
+import { useBeat } from '@cockpit/shared-ui';
 import type { ParticipantAvatar as Avatar } from './participants';
 
 const SIZES = {
@@ -39,6 +40,7 @@ export const ParticipantAvatar = memo(function ParticipantAvatar({
   speaking?: boolean;
   className?: string;
 }) {
+  useBeat(speaking);
   return (
     <span
       className={`relative inline-grid shrink-0 place-items-center rounded-full leading-none select-none ${SIZES[size]} ${

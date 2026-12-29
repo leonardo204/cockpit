@@ -6,6 +6,7 @@ import { RecentSessionsModal } from './RecentSessionsModal';
 import { RecentSessionDeleteButton } from './RecentSessionDeleteButton';
 import { recentTooltipPosition } from './recentTooltipAnchor';
 import { projectNameFromCwd } from '@cockpit/shared-utils';
+import { useBeat } from '@cockpit/shared-ui';
 
 export interface GlobalSession {
   cwd: string;
@@ -102,6 +103,8 @@ export function GlobalSessionMonitor({ currentCwd, onSwitchProject, collapsed, s
   }, [onDeleteSession]);
 
   const loadingCount = sessions.filter(s => s.status === 'loading').length;
+  // Running badge and dots blink on the shared beat, not an infinite CSS animation.
+  useBeat(loadingCount > 0);
   const unreadCount = sessions.filter(s => s.status === 'unread').length;
 
   // Format timestamp
@@ -135,7 +138,7 @@ export function GlobalSessionMonitor({ currentCwd, onSwitchProject, collapsed, s
         {!collapsed && <span className="text-sm flex-1 text-left">{t('sessions.recentSessions')}</span>}
         {/* Badge: loading orange pulse + unread red static, displayed independently */}
         {loadingCount > 0 && (
-          <span className={`min-w-[18px] h-[18px] px-1 text-white text-xs font-medium rounded-full flex items-center justify-center bg-orange-9 animate-pulse ${
+          <span className={`min-w-[18px] h-[18px] px-1 text-white text-xs font-medium rounded-full flex items-center justify-center bg-orange-9 beat-pulse ${
             collapsed ? 'absolute -top-1 -right-1' : ''
           }`}>
             {loadingCount}
@@ -207,7 +210,7 @@ export function GlobalSessionMonitor({ currentCwd, onSwitchProject, collapsed, s
                     {/* Status indicator: loading blinking orange dot / unread red static dot / normal gray dot */}
                     <span className={`mt-1.5 w-2 h-2 rounded-full flex-shrink-0 ${
                       session.status === 'loading'
-                        ? 'bg-orange-9 animate-pulse'
+                        ? 'bg-orange-9 beat-pulse'
                         : session.status === 'unread'
                           ? 'bg-destructive'
                           : 'bg-muted-foreground/30'

@@ -3,7 +3,7 @@
 import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ChevronRight, Folder, Monitor, Pin, Plus, Settings, Sun, Moon } from 'lucide-react';
-import { useWebSocket, useTheme } from '@cockpit/shared-ui';
+import { PulseDot, useWebSocket, useTheme } from '@cockpit/shared-ui';
 import { usePinnedSessions } from '../usePinnedSessions';
 import { MobileTelegramHint, useTelegramOn } from './MobileTelegramHint';
 import type { GlobalSession } from '../GlobalSessionMonitor';
@@ -243,7 +243,7 @@ export function MobileSessionList({ onOpen, onUseDesktop, initialSessions, activ
                     <span className="min-w-0 flex-1 truncate text-sm font-medium">{project.name}</span>
                     {project.running > 0 && (
                       <span className="flex flex-shrink-0 items-center gap-1 text-xs text-orange-11">
-                        <span className="h-2 w-2 animate-pulse rounded-full bg-orange-9" />
+                        <PulseDot className="h-2 w-2 rounded-full bg-orange-9" />
                         {project.running}
                       </span>
                     )}
@@ -291,7 +291,7 @@ export function MobileSessionList({ onOpen, onUseDesktop, initialSessions, activ
                             <span
                               className={`h-2 w-2 flex-shrink-0 rounded-full ${
                                 row.status === 'loading'
-                                  ? 'animate-pulse bg-orange-9'
+                                  ? 'beat-pulse bg-orange-9'
                                   : row.status === 'unread'
                                     ? 'bg-destructive'
                                     : 'bg-muted-foreground/30'

@@ -539,16 +539,25 @@ body {
 /* multi-agent-chat (MAC-M3): the speaking participant's avatar pulses in its
    own colour (--participant-color, set inline by ParticipantAvatar), and the
    round strip carries a moving brand bar while the round runs. */
-@keyframes participant-speak {
-  0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--participant-color) 60%, transparent); }
-  50% { box-shadow: 0 0 0 5px transparent; }
+/* No CSS animation here on purpose: an infinite animation makes the page draw
+   every frame for the whole wait (~50% CPU on 1.59.6). The ring and the running
+   dots blink on one shared beat instead — `useBeat` in @cockpit/shared-ui flips
+   `data-beat` on <html> every 600 ms while an indicator is mounted. Outline,
+   not box-shadow: ParticipantAvatar keeps its own 1px ring in an inline
+   box-shadow. */
+:root[data-beat] .participant-speaking {
+  outline: 3px solid color-mix(in srgb, var(--participant-color) 45%, transparent);
+  outline-offset: 1px;
 }
-.participant-speaking {
-  animation: participant-speak 1s ease-in-out infinite;
+:root[data-beat] .beat-pulse {
+  opacity: 0.4;
 }
 @media (prefers-reduced-motion: reduce) {
-  .participant-speaking {
-    animation: none;
+  :root[data-beat] .participant-speaking {
+    outline: none;
+  }
+  :root[data-beat] .beat-pulse {
+    opacity: 1;
   }
 }
 

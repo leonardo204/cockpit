@@ -1,5 +1,7 @@
 'use client';
 
+import { useBeat } from './beat';
+
 /**
  * StatusDot — a small filled circle that says "how is this doing" at a glance.
  *
@@ -48,8 +50,9 @@ export function StatusDot({
   label?: string;
   className?: string;
 }) {
+  useBeat(pulse);
   const dim = size === 'md' ? 'w-2 h-2' : 'w-1.5 h-1.5';
-  const cls = `${dim} rounded-full shrink-0 ${TONE_CLASS[tone]}${pulse ? ' animate-pulse' : ''}${className ? ` ${className}` : ''}`;
+  const cls = `${dim} rounded-full shrink-0 ${TONE_CLASS[tone]}${pulse ? ' beat-pulse' : ''}${className ? ` ${className}` : ''}`;
   return label ? (
     <span className={cls} role="img" aria-label={label} data-tone={tone} />
   ) : (

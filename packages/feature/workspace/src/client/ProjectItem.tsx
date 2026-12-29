@@ -10,6 +10,7 @@ import {
   type Ref,
 } from 'react';
 import { createPortal } from 'react-dom';
+import { PulseDot } from '@cockpit/shared-ui';
 import { useTranslation } from 'react-i18next';
 import { GroupNameInput } from './ProjectGroupHeader';
 import { PROJECT_TITLE_MAX } from './projectTitle';
@@ -282,7 +283,7 @@ export function ProjectItem({
         )}
         {/* Running orange dot - top-right of number icon */}
         {isLoading && (
-          <span className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-orange-9 animate-pulse" />
+          <PulseDot className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-orange-9" />
         )}
       </div>
 

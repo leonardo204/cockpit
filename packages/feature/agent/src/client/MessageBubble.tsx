@@ -10,7 +10,7 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from 'react';
-import { NabyAvatar, Portal, toast } from '@cockpit/shared-ui';
+import { NabyAvatar, Portal, PulseDot, toast } from '@cockpit/shared-ui';
 import { MessageCircleQuestion, Circle, Loader, CheckCircle2, ChevronDown, ChevronRight, RotateCw, Pencil } from 'lucide-react';
 import { setComposerText } from './fileRefBus';
 import { ToolCallModal } from './ToolCallModal';
@@ -272,7 +272,7 @@ const MessageBalloon = memo(function MessageBalloon({
               enableFileLinks
               onFilePathClick={onFilePathClick}
             />
-            {isStreaming && <span className="inline-block w-2 h-4 ml-1 bg-current animate-pulse" />}
+            {isStreaming && <PulseDot className="inline-block w-2 h-4 ml-1 bg-current" />}
           </div>
         )}
         {extras}

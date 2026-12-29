@@ -12,6 +12,7 @@ import {
 import { RecentSessionDeleteButton } from './RecentSessionDeleteButton';
 import { withoutRecentSession } from './recentSessionDelete';
 import { projectNameFromCwd } from '@cockpit/shared-utils';
+import { useBeat } from '@cockpit/shared-ui';
 
 interface RecentSessionsModalProps {
   isOpen: boolean;
@@ -177,6 +178,8 @@ export function RecentSessionsModal({ isOpen, onClose, onSwitchProject, onDelete
     );
   });
 
+  useBeat(isOpen && sessions.some((s) => s.status === 'loading'));
+
   if (!isOpen) return null;
 
   return (
@@ -321,7 +324,7 @@ export function RecentSessionsModal({ isOpen, onClose, onSwitchProject, onDelete
                   <div className="flex items-center gap-1.5 mb-1">
                     <span className={`w-2 h-2 rounded-full flex-shrink-0 ${
                       session.status === 'loading'
-                        ? 'bg-orange-9 animate-pulse'
+                        ? 'bg-orange-9 beat-pulse'
                         : session.status === 'unread'
                           ? 'bg-destructive'
                           : 'bg-muted-foreground/30'

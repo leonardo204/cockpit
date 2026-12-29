@@ -4,7 +4,7 @@ import React, { useEffect, useState } from 'react';
 
 import { TabInfo } from './useTabState';
 import { isMarkdownTab } from './tabKinds';
-import { Tooltip } from '@cockpit/shared-ui';
+import { PulseDot, Tooltip } from '@cockpit/shared-ui';
 import { useTranslation } from 'react-i18next';
 
 /**
@@ -251,7 +251,7 @@ export function TabBar({
                 />
                 {/* Loading pulse dot - top-right */}
                 {tab.isLoading && (
-                  <span className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-orange-9 animate-pulse" />
+                  <PulseDot className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-orange-9" />
                 )}
                 {/* Unread red dot badge - top-right (hidden while loading to avoid overlap) */}
                 {!tab.isLoading && unreadTabs.has(tab.id) && tab.id !== activeTabId && (

@@ -25,6 +25,7 @@
  */
 
 import { memo, useId, type CSSProperties } from 'react';
+import { useBeat } from './beat';
 
 export interface NabyAvatarProps {
   /** Rendered size in px (square). Designed for 20, 28 and 40. */
@@ -58,6 +59,7 @@ export const NabyAvatar = memo(function NabyAvatar({
   className = '',
 }: NabyAvatarProps) {
   // `useId` yields `_r_0_`-style ids; keep only what is safe inside `url(#…)`.
+  useBeat(speaking);
   const gid = `naby-wing-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
   const fill = `url(#${gid})`;
   const style: CSSProperties = {

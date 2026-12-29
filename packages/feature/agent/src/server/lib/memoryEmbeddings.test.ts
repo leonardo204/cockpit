@@ -10,9 +10,12 @@ import {
   enableEmbeddings,
   modelDir,
   modelFilesReady,
+  embeddingModelLoaded,
+  embeddingWorkerEntries,
   ortWasmCandidates,
   retryEmbeddings,
   semanticScores,
+  unloadEmbeddingModel,
 } from './memoryEmbeddings';
 import { embeddingModel, migrateMemoryToPages, MEMORY_PAGES_MIGRATED_KEY } from '../../../../../../../dist/naby-runtime.mjs';
 
@@ -39,6 +42,14 @@ describe('model download', () => {
 
   it('finds the onnxruntime-web wasm in this install', () => {
     expect(ortWasmCandidates().some((p) => require('node:fs').existsSync(p))).toBe(true);
+  });
+
+  it('finds the worker thread\'s ESM entries next to that wasm (R55a)', () => {
+    const fs = require('node:fs');
+    const wasm = ortWasmCandidates().find((p) => fs.existsSync(p))!;
+    const e = embeddingWorkerEntries(wasm);
+    expect(fs.existsSync(e.ortEntry)).toBe(true);
+    expect(fs.existsSync(e.tokenizersEntry)).toBe(true);
   });
 });
 
@@ -91,7 +102,16 @@ describe.runIf(!!realDir)('the real model (opt-in)', () => {
     console.log('scores', JSON.stringify([slide, trip, commit].map((f) => [f.value.slice(0, 12), scores?.get(f.id)])));
     expect(best).toBe(slide.id);
     expect(embeddingsView(store).lastSearchMs).toBeGreaterThanOrEqual(0);
+    // R55a: unloaded when idle, the status stays ready and the next search loads it again.
+    expect(embeddingModelLoaded()).toBe(true);
+    expect(await unloadEmbeddingModel()).toBe(true);
+    expect(embeddingModelLoaded()).toBe(false);
+    expect(embeddingsView(store).state).toBe('ready');
+    const again = await semanticScores(store, '프레젠테이션 슬라이드 색상 규칙');
+    expect(again?.get(slide.id)).toBeCloseTo(scores!.get(slide.id)!, 5);
+    expect(embeddingModelLoaded()).toBe(true);
     await disableEmbeddings(store);
+    expect(embeddingModelLoaded()).toBe(false);
     expect(embeddingsView(store).state).toBe('off');
     rmSync(dest, { recursive: true, force: true });
   }, 120_000);
