@@ -85,6 +85,40 @@
  * the list is as long as this file lets it be.
  */
 export const RELEASE_NOTES_MARKDOWN = `
+## 1.59.8 — 2026-12-30
+
+### en
+
+naby no longer keeps growing in memory as you move between projects.
+
+**New**
+
+- **Save Memory Report.** View → Save Memory Report… writes what naby's memory is made of to the logs folder on this computer. It is for finding out why a naby left running for a long time uses a lot of memory. naby freezes while it saves and uses more memory afterwards, so restart it when it is done. The file can contain your conversations and keys, so do not send it to anyone.
+
+**Improved**
+
+- **Memory stays level across projects.** naby keeps the 5 most recent projects open in the background and closes the rest; a project with a run in progress is never closed. Going back to a closed project loads it again on the session you were in, with your draft in place. In our measurement, memory leveled off after 5 projects instead of growing by about 26MB with each one.
+
+**Fixed**
+
+- **Closed project screens now give their memory back.** Voice input and menu listeners held on to a screen after it was gone.
+
+### ko
+
+프로젝트를 오가도 메모리가 계속 늘지 않아요.
+
+**새로 생긴 것**
+
+- **메모리 보고서 저장.** 메뉴의 View → Save Memory Report…를 누르면 나비가 메모리를 어디에 쓰고 있는지 이 컴퓨터의 logs 폴더에 저장해요. 오래 켜 둔 나비가 메모리를 많이 쓰는 원인을 찾을 때 써요. 저장하는 동안 나비가 멈추고, 저장한 뒤에는 메모리를 더 쓰니 나비를 다시 켜 주세요. 파일에 대화 내용과 키가 들어 있을 수 있으니 다른 사람에게 보내지 마세요.
+
+**나아진 것**
+
+- **프로젝트를 많이 열어도 메모리가 일정해요.** 최근에 본 프로젝트 5개만 뒤에 열어 두고 나머지는 닫아요. 작업이 실행 중인 프로젝트는 닫지 않아요. 닫힌 프로젝트로 돌아가면 보던 세션을 다시 불러오고, 쓰던 글도 그대로 있어요. 측정해 보니 전에는 프로젝트를 하나 열 때마다 약 26MB씩 늘었는데, 이제 5개부터는 거의 늘지 않아요.
+
+**고친 것**
+
+- **닫힌 프로젝트 화면이 메모리를 돌려줘요.** 음성 입력과 메뉴가 이미 사라진 화면을 붙잡고 있었어요.
+
 ## 1.59.7 — 2026-12-30
 
 ### en

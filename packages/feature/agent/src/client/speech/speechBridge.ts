@@ -158,6 +158,45 @@ function createSocketBridge(url: string): SpeechBridge {
 
 let socketBridge: SpeechBridge | undefined
 
+const scopedDesktop = new WeakMap<SpeechBridge, SpeechBridge>()
+
+type PageHideHost = {
+  addEventListener?: (type: 'pagehide', fn: () => void) => void
+  removeEventListener?: (type: 'pagehide', fn: () => void) => void
+}
+
+/**
+ * The desktop bridge, with every event subscription also dropped when THIS
+ * page goes away (1.59.8).
+ *
+ * A project iframe can reach the bridge of its parent window
+ * (`desktopBridge()` falls back to `window.parent.naby`), and its subscription
+ * then lives in the parent's preload, which outlives the iframe. Removing an
+ * iframe does not run its React cleanups, so the unsubscribe never came and the
+ * parent kept the iframe's callback — and through it the iframe's whole JS
+ * realm, about 16MB, once the workspace started unmounting project iframes it no
+ * longer shows (liveProjectFrames.ts). `pagehide` does fire in a removed iframe,
+ * on this module's own window.
+ */
+export function frameScopedEvents(bridge: SpeechBridge, host: PageHideHost | undefined = globalThis as PageHideHost): SpeechBridge {
+  if (!host?.addEventListener) return bridge
+  return {
+    ...bridge,
+    onEvent: (fn) => {
+      const off = bridge.onEvent(fn)
+      let done = false
+      const drop = (): void => {
+        if (done) return
+        done = true
+        host.removeEventListener?.('pagehide', drop)
+        off()
+      }
+      host.addEventListener?.('pagehide', drop)
+      return drop
+    },
+  }
+}
+
 /** Can this page record at all? A browser needs a secure context for the mic. */
 function browserCanRecord(): boolean {
   const g = globalThis as {
@@ -173,7 +212,11 @@ function browserCanRecord(): boolean {
 /** The bridge for this page, or undefined where voice input cannot work. */
 export function getSpeechBridge(): SpeechBridge | undefined {
   const desktop = desktopBridge<{ speech?: SpeechBridge }>()?.speech
-  if (desktop) return desktop
+  if (desktop) {
+    let scoped = scopedDesktop.get(desktop)
+    if (!scoped) scopedDesktop.set(desktop, (scoped = frameScopedEvents(desktop)))
+    return scoped
+  }
   if (!browserCanRecord()) return undefined
   if (!socketBridge) {
     const loc = (globalThis as unknown as { location: Location }).location

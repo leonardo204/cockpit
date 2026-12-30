@@ -11,6 +11,7 @@ import {
 } from './ProjectSidebar';
 import { ResizeHandle, ServerDisconnectedBanner, toast, useReloadOnNewBuild, useWebSocket } from '@cockpit/shared-ui';
 import { activeIndexAfter, reconcileProjectList } from './projectListReconcile';
+import { busyCwdsFrom, droppedFrames, nextLiveFrames } from './liveProjectFrames';
 import { EmptyState } from './EmptyState';
 import { SessionBrowser } from './SessionBrowser';
 import { useProjectFolderMenu } from './ProjectFolderMenu';
@@ -133,8 +134,13 @@ export function Workspace({ initialCwd, initialSessionId }: WorkspaceProps) {
   // `handleAddProject`, `OPEN_PROJECT`) already clears this flag, so picking a
   // recent from home still enters the project; `GO_HOME` still sets it back.
   const [showHome, setShowHome] = useState(!initialCwd);
-  // Lazy load: only render project iframes that have been activated before (ever-growing set)
-  const [loadedCwds, setLoadedCwds] = useState<Set<string>>(new Set());
+  // Lazy load, BOUNDED: only the most recently shown few projects keep their
+  // iframe mounted; a project with a run in progress is always kept
+  // (liveProjectFrames.ts). Most recently shown first.
+  const [liveCwds, setLiveCwds] = useState<readonly string[]>([]);
+  // Folders with a run in progress, from /ws/global-state. Kept as a sorted key
+  // so an unchanged snapshot does not re-run the trim below.
+  const [busyKey, setBusyKey] = useState('');
   const iframeRefs = useRef<Map<string, HTMLIFrameElement>>(new Map());
   // Initial session (and view intent) for a project, frozen at the moment the project
   // is first added. Read by getProjectUrl to build the iframe src, so the selected
@@ -232,6 +238,8 @@ export function Workspace({ initialCwd, initialSessionId }: WorkspaceProps) {
   }, []);
   const onGlobalPush = useCallback((raw: unknown) => {
     if ((raw as { type?: unknown } | null)?.type === 'projects-changed') void refreshProjectList();
+    const busy = busyCwdsFrom(raw);
+    if (busy) setBusyKey([...busy].sort().join('\n'));
   }, [refreshProjectList]);
   useWebSocket({ url: '/ws/global-state', onMessage: onGlobalPush });
 
@@ -334,13 +342,26 @@ export function Workspace({ initialCwd, initialSessionId }: WorkspaceProps) {
     [saveSidebarWidth]
   );
 
-  // When activeIndex changes, add the corresponding project to the loaded set
+  // When the shown project changes (or a run ends), recompute the mounted set.
+  // A project dropped from it gets the session it was on frozen into its iframe
+  // URL, so showing it again lands back on that session, not the newest one.
+  const liveCwdsRef = useRef(liveCwds);
   useEffect(() => {
-    const cwd = projects[activeIndex]?.cwd;
-    if (cwd) {
-      setLoadedCwds(prev => prev.has(cwd) ? prev : new Set(prev).add(cwd));
+    const before = liveCwdsRef.current;
+    const after = nextLiveFrames(
+      before,
+      projects[activeIndex]?.cwd,
+      new Set(projects.map((p) => p.cwd)),
+      new Set(busyKey ? busyKey.split('\n') : []),
+    );
+    if (after === before) return;
+    for (const cwd of droppedFrames(before, after)) {
+      const sessionId = projectSessionIdsRef.current.get(cwd);
+      if (sessionId) initialSessionIdsRef.current.set(cwd, { sessionId });
     }
-  }, [activeIndex, projects]);
+    liveCwdsRef.current = after;
+    setLiveCwds(after);
+  }, [activeIndex, projects, busyKey]);
 
   // Notify iframes of visibility changes (hidden iframes pause WebSocket and other resource-intensive operations)
   useEffect(() => {
@@ -919,14 +940,14 @@ export function Workspace({ initialCwd, initialSessionId }: WorkspaceProps) {
           />
         )}
         {projects.length > 0 && (
-          // Project iframe container (lazy load: only render projects that have been activated).
+          // Project iframe container (lazy load, bounded: only the recently shown few, see liveProjectFrames.ts).
           // HIDDEN rather than unmounted while the home screen is up: unmounting
           // would tear down every project's iframe — websockets, scroll position,
           // in-flight streams and all — and rebuild them on return. Going home is
           // a navigation, not a reset.
           <div className={`flex-1 relative overflow-hidden ${showHome ? 'hidden' : ''}`}>
             {projects.map((project, index) => (
-              loadedCwds.has(project.cwd) && (
+              liveCwds.includes(project.cwd) && (
                 <iframe
                   key={project.cwd}
                   ref={(el) => {
