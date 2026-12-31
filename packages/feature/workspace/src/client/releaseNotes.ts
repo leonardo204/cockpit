@@ -85,6 +85,24 @@
  * the list is as long as this file lets it be.
  */
 export const RELEASE_NOTES_MARKDOWN = `
+## 1.59.9 — 2026-12-31
+
+### en
+
+naby gives back about 500MB while it rests, even with Teams connected.
+
+**Fixed**
+
+- **The search model no longer stays loaded all day.** With semantic search on and Teams connected, the regular Teams check woke the search model every time, even with nothing new, so it was never unloaded. It is now loaded only when there are new messages to index or something to search.
+
+### ko
+
+Teams를 연결해 두어도 쉬는 동안 약 500MB를 돌려줘요.
+
+**고친 것**
+
+- **검색 모델이 하루 종일 올라와 있지 않아요.** 의미 검색을 켜고 Teams를 연결하면, 새 메시지가 없어도 Teams를 확인할 때마다 검색 모델을 깨워서 모델이 내려가지 못했어요. 이제 새로 정리할 메시지가 있거나 검색할 때만 올려요.
+
 ## 1.59.8 — 2026-12-30
 
 ### en

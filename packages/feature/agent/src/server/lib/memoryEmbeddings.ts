@@ -325,6 +325,20 @@ export async function unloadEmbeddingModel(): Promise<boolean> {
   return true;
 }
 
+/**
+ * The id of the model that would embed right now, or undefined when semantic
+ * search is not usable. NEVER loads it: periodic work asks this first, so that
+ * looking for something to embed does not itself keep the model in memory.
+ */
+export function usableEmbeddingModelId(): string | undefined {
+  const st = S.status.state;
+  if (st !== 'ready' && st !== 'degraded' && st !== 'indexing') return undefined;
+  if (S.loaded) return S.loaded.model.id;
+  const store = S.storeRef;
+  if (store && !readEmbeddingsEnabled(store)) return undefined;
+  return embeddingModel(store?.getSetting(MEMORY_EMBEDDINGS_MODEL_KEY)).id;
+}
+
 /** The model for a search or an index pass, loading it again if it was unloaded
  *  while idle. Undefined when semantic search is not usable right now. */
 async function usableModel(): Promise<Loaded | undefined> {

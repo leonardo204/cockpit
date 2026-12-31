@@ -14,7 +14,7 @@
 
 import { createHash } from 'node:crypto';
 import type { Store } from '../../../../../../../../dist/naby-runtime.mjs';
-import { embedTextsForTeams } from '../memoryEmbeddings';
+import { embedTextsForTeams, usableEmbeddingModelId } from '../memoryEmbeddings';
 import { parseChannelWatchId } from './channels';
 import { graphDepsFor, myTeamsId } from './chats';
 import { teamsDb, type MessageInput, type StoredMessage, type TeamsDb } from './db';
@@ -241,10 +241,12 @@ export async function syncRoom(
 
 /** Embed up to `limit` chunks that are not embedded for the loaded model yet. */
 export async function embedPendingChunks(db: TeamsDb = teamsDb(), limit = 150): Promise<number> {
-  // Ask the model which id it is by embedding nothing heavy: one probe text.
-  const probe = await embedTextsForTeams(['.'], 'passage');
-  if (!probe) return 0;
-  const todo = db.chunksToEmbed(probe.modelId, limit);
+  // Only the id, without loading the model: this runs every couple of minutes,
+  // and embedding a probe text here kept ~500 MB loaded all day with nothing to
+  // embed (it was used again before the 5-minute idle unload, every time).
+  const modelId = usableEmbeddingModelId();
+  if (!modelId) return 0;
+  const todo = db.chunksToEmbed(modelId, limit);
   if (todo.length === 0) return 0;
   const out = await embedTextsForTeams(todo.map((c) => c.text), 'passage');
   if (!out) return 0;
